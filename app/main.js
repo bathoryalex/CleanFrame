@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.53.3';
+  var APP_VERSION = '0.53.4';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -4040,7 +4040,8 @@
       step = done ? 3 : n && n.onWay ? 2 : n && n.title ? 1 : 0;
       el.kick.textContent = 'Kifli · ' + (done ? T('Delivered') : n ? (n.delayed ? T('Delayed') : n.onWay ? T('On the way') : kfDay(n.slot.day)) : T('Next delivery'));
       el.big.className = 'kf-big' + (n && n.delayed ? ' is-late' : '') + (done ? ' is-done' : '');
-      setHTML(el.big, esc(n ? kfWhen(n) : done ? (kif.done.noTime ? T('Delivered') : fmtHM(kif.done.at)) : T('No delivery on the way')));
+      /* The estimate in large type, its "about" small in front, so it fits on one line in every language. */
+      setHTML(el.big, n && n.eta ? '<span class="kf-about">' + esc(T('about {0}', '').trim()) + '</span> ' + esc(kfTime(n.eta)) : esc(n ? kfSlot(n) : done ? (kif.done.noTime ? T('Delivered') : fmtHM(kif.done.at)) : T('No delivery on the way')));
       mins = n && n.onWay && n.eta ? Math.round((kfAt(n.slot, n.eta) - Date.now()) / 60000) : 0;
       setHTML(el.slot, esc(o && o.slot ? kfDay(o.slot.day) + ' · ' + T('Slot {0}', kfSlot(o)) + (mins > 0 ? ' · ' + T('{0} min to go', mins) : '') : ''));
       setHTML(el.tl, o ? [[T('Placed'), o.placed ? kfTime(o.placed) : ''], [T('Packed'), step === 1 ? n.title : ''], [T('On the way'), step >= 2 && o.extra ? o.extra : ''], [T('Delivered'), done && !kif.done.noTime ? fmtHM(kif.done.at) : '']].map(function (s, i) {

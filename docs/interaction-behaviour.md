@@ -488,3 +488,8 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **Close is reachable.** On the TV the arrows could not reach *Close* after delivery. Now Left from the left column goes to *Close*; Right, Up or Down from it go back to the list; OK on it closes. Before delivery the sheet opens on *Close* (OK closes at once) and the arrows also move between the products, so long names can be read; only after delivery does OK tick.
 - **Long names run.** On the focused row a name that does not fit runs like the song title on Home (the same ticker: a short pause, then a loop with soft edges); the other rows end with an ellipsis.
 
+## 0.53.4
+
+- **The estimate on one line.** In English *about 18:34* broke onto two lines in the Kifli details; *about* (*kb.*) is now set small in front of the time, which keeps its large size.
+- **README screenshots:** Home now shows the Kifli card in the top Dock bar, and two new screenshots show the Kifli details on the way and after delivery with items ticked. The Dock layout screenshot is gone. The Kifli screenshots use a sample order with product pictures drawn for the README; Kifli's own product photos are not used.
+
