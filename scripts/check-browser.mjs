@@ -1377,12 +1377,14 @@ try {
   await run('BKK phone page: search a stop, pick routes and send them encrypted', async () => {
     const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [];
     await phone.route('https://ntfy.sh/**', async route => { posts.push({ url: route.request().url(), body: route.request().postData(), tags: route.request().headers()['tags'] }); await route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }); });
-    const stops = { BKK_F01234: { name: 'Sample square', deps: [['BKK_R7E', 'Sample terminus', 3], ['BKK_R4', 'Sample bridge', 5], ['BKK_R7E', 'Sample terminus', 11]] }, BKK_F05678: { name: 'Sample station', deps: [['BKK_RM2', 'Sample end', 1]] } };
-    const routes = { BKK_R7E: { shortName: '7E', color: '0A5FA8', textColor: 'FFFFFF', type: 'BUS' }, BKK_R4: { shortName: '4', color: 'FFD800', textColor: '000000', type: 'TRAM' }, BKK_RM2: { shortName: 'M2', color: 'E41F18', textColor: 'FFFFFF', type: 'SUBWAY' } };
+    const stops = { BKK_F01234: { name: 'Sample square', deps: [['BKK_R7E', 'Sample terminus', 3], ['BKK_R4', 'Sample bridge', 5], ['BKK_R7E', 'Sample terminus', 11]] }, BKK_F05678: { name: 'Sample station', deps: [['BKK_RM2', 'Sample end', 1]] }, BKK_F09999: { name: 'Sample night stop', deps: [], sched: [['BKK_R9', 'Sample night end']], also: ['BKK_R4'] } };
+    const routes = { BKK_R7E: { shortName: '7E', color: '0A5FA8', textColor: 'FFFFFF', type: 'BUS' }, BKK_R4: { shortName: '4', color: 'FFD800', textColor: '000000', type: 'TRAM' }, BKK_RM2: { shortName: 'M2', color: 'E41F18', textColor: 'FFFFFF', type: 'SUBWAY' }, BKK_R9: { shortName: '9', color: '009FE3', textColor: 'FFFFFF', type: 'BUS' } };
     await phone.route('https://futar.bkk.hu/**', route => { const u = new URL(route.request().url()), h = { 'Access-Control-Allow-Origin': '*' };
       if (u.searchParams.get('key') !== 'BKKKEY12345') return route.fulfill({ status: 401, headers: h, body: 'Invalid API key' });
-      if (u.pathname.endsWith('/search.json')) return route.fulfill({ headers: h, contentType: 'application/json', body: JSON.stringify({ data: { entry: { stopIds: Object.keys(stops) }, references: { routes, stops: Object.fromEntries(Object.entries(stops).map(([id, s]) => [id, { id, name: s.name, routeIds: [...new Set(s.deps.map(d => d[0]))] }])) } } }) });
+      if (u.pathname.endsWith('/search.json')) return route.fulfill({ headers: h, contentType: 'application/json', body: JSON.stringify({ data: { entry: { stopIds: Object.keys(stops) }, references: { routes, stops: Object.fromEntries(Object.entries(stops).map(([id, s]) => [id, { id, name: s.name, routeIds: [...new Set(s.deps.map(d => d[0]).concat((s.sched || []).map(d => d[0]), s.also || []))] }])) } } }) });
       const id = u.searchParams.get('stopId'), trips = {};
+      if (u.pathname.endsWith('/schedule-for-stop.json')) return route.fulfill({ headers: h, contentType: 'application/json', body: JSON.stringify({ data: { entry: { stopId: id, date: u.searchParams.get('date'),
+        schedules: (stops[id].sched || []).map(d => ({ routeId: d[0], directions: [{ directionId: '0', groups: { g1: { groupId: 'g1', headsign: d[1] } }, stopTimes: [] }] })) }, references: { routes } } }) });
       const stopTimes = stops[id].deps.map((d, i) => { trips[id + i] = { routeId: d[0], tripHeadsign: d[1] }; return { tripId: id + i, stopHeadsign: d[1], departureTime: 1 }; });
       return route.fulfill({ headers: h, contentType: 'application/json', body: JSON.stringify({ data: { entry: { stopId: id, stopTimes }, references: { routes, trips } } }) }); });
     const topic = 'framehome-bkk-abcdefghijklmnopqrst', k = Buffer.alloc(32, 7).toString('base64url');
@@ -1391,19 +1393,22 @@ try {
       await phone.fill('#key', 'WRONG'); await phone.fill('#q', 'Sample'); await phone.click('#find');
       await phone.waitForFunction(() => /did not accept|nem fogadta el/.test(document.getElementById('fstatus').textContent));
       check('A wrong API key is reported on the phone', true);
-      await phone.fill('#key', 'BKKKEY12345'); await phone.click('#find'); await phone.waitForFunction(() => document.querySelectorAll('.stop').length === 2);
+      await phone.fill('#key', 'BKKKEY12345'); await phone.click('#find'); await phone.waitForFunction(() => document.querySelectorAll('.stop').length === 3);
       check('Search lists the stops with their route colours', await phone.evaluate(() => /Sample square/.test(document.querySelector('.stop').textContent) && document.querySelectorAll('.stop')[0].querySelectorAll('.chip').length === 2));
       await phone.click('.stop .stop-head'); await phone.waitForFunction(() => document.querySelectorAll('.route').length === 2);
       check('A stop shows each route once with where it goes', await phone.evaluate(() => [...document.querySelectorAll('.route')].map(r => r.querySelector('.chip').textContent + ' ' + r.querySelector('.to').textContent).join('|') === '7E → Sample terminus|4 → Sample bridge'));
       await phone.click('.route'); await phone.click('.stop:nth-child(2) .stop-head'); await phone.waitForFunction(() => document.querySelectorAll('.route').length === 3);
       await phone.click('.stop:nth-child(2) .route');
-      check('Chosen routes are listed with a count', await phone.evaluate(() => document.querySelectorAll('.pick').length === 2 && /2 \/ 3/.test(document.getElementById('count').textContent)));
+      await phone.click('.stop:nth-child(3) .stop-head'); await phone.waitForFunction(() => document.querySelectorAll('.stop:nth-child(3) .route').length === 2);
+      check('A stop with nothing in the next two hours still offers its routes, from the timetable and the search', await phone.evaluate(() => [...document.querySelectorAll('.stop:nth-child(3) .route')].map(r => r.querySelector('.chip').textContent + ' ' + r.querySelector('.to').textContent).join('|')) === '9 → Sample night endNothing in the next two hours; the TV shows it when it runs.|4 Sample night stopNothing in the next two hours; the TV shows it when it runs.', await phone.evaluate(() => [...document.querySelectorAll('.stop:nth-child(3) .route')].map(r => r.textContent)));
+      await phone.click('.stop:nth-child(3) .route');
+      check('Chosen routes are listed with a count', await phone.evaluate(() => document.querySelectorAll('.pick').length === 3 && /3 \/ 3/.test(document.getElementById('count').textContent)));
       await phone.click('#send'); await phone.waitForFunction(() => /Done|Kész/.test(document.getElementById('status').textContent));
       const msg = JSON.parse(posts[0].body), key = Buffer.alloc(32, 7), nonce = Buffer.from(msg.n, 'base64url'), data = Buffer.from(msg.code, 'base64url'), out = Buffer.alloc(data.length);
       for (let i = 0; i < data.length; i++) { const ctr = Buffer.alloc(4); ctr.writeUInt32BE(Math.floor(i / 32)); out[i] = data[i] ^ createHash('sha256').update(Buffer.concat([key, nonce, ctr])).digest()[i % 32]; }
       const got = JSON.parse(out.toString('utf8'));
       check('The phone sends the key and the routes, encrypted, to the TV channel only', posts.length === 1 && posts[0].url === 'https://ntfy.sh/' + topic && posts[0].tags === 'frame-home-bkk' && !/BKKKEY/.test(posts[0].body)
-        && got.k === 'BKKKEY12345' && got.p.length === 2 && got.p[0].route === '7E' && got.p[1].route === 'M2' && got.p[1].dir === 'Sample end', got);
+        && got.k === 'BKKKEY12345' && got.p.length === 3 && got.p[0].route === '7E' && got.p[1].route === 'M2' && got.p[1].dir === 'Sample end' && got.p[2].route === '9' && got.p[2].dir === 'Sample night end', got);
     } finally { await phone.close(); }
   });
   await run('Calendar: the panel takes focus and opens the month, months turn', async () => {

@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.56.1';
+  var APP_VERSION = '0.56.2';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2387,7 +2387,7 @@
       reason: T('Shows the next departures of up to three routes under the calendar. FUTÁR needs a free personal API key from opendata.bkk.hu.') }];
     return [
       { id: 'bkkShow', title: T('Departures on Home'), horizontal: true, items: [choice('bkkShow', 'on'), choice('bkkShow', 'off')], reason: tr.err ? trErrText(tr.err) : '' },
-      { id: 'bkk-routes', title: T('Routes'), items: FT.picks().map(function (p) { return { action: 'bkk.connect', label: p.route + ' → ' + p.dir, description: p.stop }; })
+      { id: 'bkk-routes', title: T('Routes'), items: FT.picks().map(function (p) { return { action: 'bkk.connect', label: p.dir ? p.route + ' → ' + p.dir : p.route, description: p.stop }; })
         .concat([{ action: 'bkk.connect', label: T('Change routes'), description: T('On your phone') }]) },
       { id: 'bkk-account', title: T('API key'), items: [{ action: 'bkk.signout', label: T('Forget the BKK departures'), description: T('The API key and the routes') }] }
     ];

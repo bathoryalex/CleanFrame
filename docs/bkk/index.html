@@ -97,7 +97,7 @@
   var EN = {
     sending: 'Sending…', sent: 'Done. Look at the TV.', failed: 'Could not reach the relay. Try again.', nocrypto: 'This browser cannot encrypt. Open the page in Chrome or Safari.',
     nokey: 'Enter your API key first.', badkey: 'BKK did not accept this API key.', searching: 'Searching…', none: 'No stop found.', offline: 'BKK did not answer. Try again.',
-    full: 'Three routes are chosen. Remove one first.', loading: 'Loading the routes here…', noroutes: 'No departures here in the next two hours.', remove: 'Remove', keyOnTv: 'The TV already has a key. Leave this empty to keep it.', empty: 'Nothing chosen yet.'
+    full: 'Three routes are chosen. Remove one first.', loading: 'Loading the routes here…', noroutes: 'No routes found at this stop.', later: 'Nothing in the next two hours; the TV shows it when it runs.', remove: 'Remove', keyOnTv: 'The TV already has a key. Leave this empty to keep it.', empty: 'Nothing chosen yet.'
   };
   var TEXT = {
     hu: {
@@ -107,7 +107,7 @@
       s2: 'Keresd meg a megállód', find: 'Keresés', s3: 'Kiválasztott járatok', send: 'Küldés a TV-re', missing: 'Ezt az oldalt a TV-n lévő QR-kód beolvasásával nyisd meg.',
       sending: 'Küldés…', sent: 'Kész. Nézd a TV-t.', failed: 'Nem értem el a továbbítót. Próbáld újra.', nocrypto: 'Ez a böngésző nem tud titkosítani. Nyisd meg Chrome-ban vagy Safariban.',
       nokey: 'Előbb add meg az API-kulcsot.', badkey: 'A BKK nem fogadta el ezt az API-kulcsot.', searching: 'Keresés…', none: 'Nincs ilyen megálló.', offline: 'A BKK nem válaszolt. Próbáld újra.',
-      full: 'Már három járat van kiválasztva. Előbb vegyél ki egyet.', loading: 'A járatok betöltése…', noroutes: 'A következő két órában nincs innen indulás.', remove: 'Kivesz', keyOnTv: 'A TV-n már van kulcs. Ha üresen hagyod, az marad.', empty: 'Még nincs kiválasztva semmi.'
+      full: 'Már három járat van kiválasztva. Előbb vegyél ki egyet.', loading: 'A járatok betöltése…', noroutes: 'Ennél a megállónál nem találtam járatot.', later: 'A következő két órában nem indul; a TV mutatja, amikor jár.', remove: 'Kivesz', keyOnTv: 'A TV-n már van kulcs. Ha üresen hagyod, az marad.', empty: 'Még nincs kiválasztva semmi.'
     }
   };
   var lang = /^hu\b/i.test(navigator.language || '') ? 'hu' : 'en';
@@ -160,23 +160,46 @@
       Array.prototype.forEach.call($('stops').querySelectorAll('.stop'), function (el) { el.querySelector('.stop-head').addEventListener('click', function () { openStop(el, stops[el.getAttribute('data-id')]); }); });
     });
   }
-  /* A stop's routes with where they go, from its next departures. */
+  /* A stop's routes with where they go. The next two hours' departures give the live directions; today's
+     timetable adds routes that are not running now (late evening, night routes); the routes the search
+     listed for the stop are the last resort, so a route can be chosen even when nothing leaves now. */
+  function vals(o) { return Array.isArray(o) ? o : o && typeof o === 'object' ? Object.keys(o).map(function (k) { return o[k]; }) : []; }
+  function ymd(d) { var z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()); }
   function openStop(el, s) {
-    var box = el.querySelector('.routes'), id = el.getAttribute('data-id');
+    var box = el.querySelector('.routes'), id = el.getAttribute('data-id'), seen = {}, has = {}, rows = [], routes = {}, failed = 0;
     if (box.innerHTML) { box.innerHTML = ''; return; }
     box.innerHTML = '<p class="muted">' + esc(t('loading')) + '</p>';
+    function add(routeId, to, soon) {
+      var r = routes[routeId];
+      if (!r || seen[routeId + '|' + to] || (!to && has[routeId])) return;
+      seen[routeId + '|' + to] = 1; has[routeId] = 1;
+      rows.push({ stopId: id, stop: s.name, routeId: routeId, route: r.shortName || '', color: hex(r.color) || '009FE3', text: hex(r.textColor) || 'FFFFFF', type: r.type || 'BUS', dir: to, soon: soon, about: r.description || '' });
+    }
+    function refs(j) { var rr = j && j.data && j.data.references && j.data.references.routes || {}; Object.keys(rr).forEach(function (k) { routes[k] = rr[k]; }); }
     get('arrivals-and-departures-for-stop.json?stopId=' + encodeURIComponent(id) + '&minutesBefore=0&minutesAfter=120&limit=60&onlyDepartures=true&includeReferences=routes,trips', function (status, j) {
-      var entry = j && j.data && j.data.entry, refs = j && j.data && j.data.references || {}, trips = refs.trips || {}, routes = refs.routes || {}, seen = {}, rows = [];
-      if (!entry) { box.innerHTML = '<p class="muted">' + esc(t(status === 401 ? 'badkey' : 'offline')) + '</p>'; return; }
-      (entry.stopTimes || []).forEach(function (st) {
-        var tr = trips[st.tripId] || {}, r = routes[tr.routeId], to = st.stopHeadsign || tr.tripHeadsign || '';
-        if (!r || seen[tr.routeId + '|' + to]) return;
-        seen[tr.routeId + '|' + to] = 1;
-        rows.push({ stopId: id, stop: s.name, routeId: tr.routeId, route: r.shortName || '', color: hex(r.color) || '009FE3', text: hex(r.textColor) || 'FFFFFF', type: r.type || 'BUS', dir: to });
+      if (status === 401 || status === 403) { box.innerHTML = '<p class="muted">' + esc(t('badkey')) + '</p>'; return; }
+      var entry = j && j.data && j.data.entry, trips = j && j.data && j.data.references && j.data.references.trips || {};
+      refs(j);
+      if (!entry) failed++;
+      (entry && entry.stopTimes || []).forEach(function (st) { var tr = trips[st.tripId] || {}; add(tr.routeId, st.stopHeadsign || tr.tripHeadsign || '', true); });
+      get('schedule-for-stop.json?stopId=' + encodeURIComponent(id) + '&date=' + ymd(new Date()) + '&includeReferences=routes', function (status2, j2) {
+        var e2 = j2 && j2.data && j2.data.entry;
+        refs(j2);
+        if (!e2) failed++;
+        vals(e2 && e2.schedules).forEach(function (sc) {
+          var heads = [];
+          vals(sc.directions).forEach(function (d) { vals(d.groups).forEach(function (g) { if (g && g.headsign && heads.indexOf(g.headsign) < 0) heads.push(g.headsign); }); });
+          if (!heads.length) heads.push('');
+          heads.forEach(function (h) { add(sc.routeId, h, false); });
+        });
+        (s.routeIds || []).forEach(function (r) { add(r, '', false); });
+        if (!rows.length) { box.innerHTML = '<p class="muted">' + esc(t(failed === 2 ? 'offline' : 'noroutes')) + '</p>'; return; }
+        box.innerHTML = rows.map(function (p, i) {
+          return '<button class="route' + (isPicked(p) ? ' on' : '') + '" type="button" data-i="' + i + '">' + chip(p) + '<span class="to">' + (p.dir ? '→ ' + esc(p.dir) : esc(p.about || p.stop))
+            + (p.soon ? '' : '<br><span class="muted">' + esc(t('later')) + '</span>') + '</span><span class="tick">' + (isPicked(p) ? '✓' : '') + '</span></button>';
+        }).join('');
+        Array.prototype.forEach.call(box.querySelectorAll('.route'), function (b) { b.addEventListener('click', function () { toggle(rows[+b.getAttribute('data-i')], b); }); });
       });
-      if (!rows.length) { box.innerHTML = '<p class="muted">' + esc(t('noroutes')) + '</p>'; return; }
-      box.innerHTML = rows.map(function (p, i) { return '<button class="route' + (isPicked(p) ? ' on' : '') + '" type="button" data-i="' + i + '">' + chip(p) + '<span class="to">→ ' + esc(p.dir) + '</span><span class="tick">' + (isPicked(p) ? '✓' : '') + '</span></button>'; }).join('');
-      Array.prototype.forEach.call(box.querySelectorAll('.route'), function (b) { b.addEventListener('click', function () { toggle(rows[+b.getAttribute('data-i')], b); }); });
     });
   }
   function isPicked(p) { return picks.some(function (x) { return x.stopId === p.stopId && x.routeId === p.routeId; }); }
@@ -218,7 +241,7 @@
     if (!apiKey() && frag.h !== '1') { say(st, t('nokey'), 'warn'); return; }
     if (!window.crypto || !crypto.subtle) { say(st, t('nocrypto'), 'warn'); return; }
     send.disabled = true; say(st, t('sending'));
-    var msg = { p: picks.map(function (p) { return { stopId: p.stopId, stop: p.stop.slice(0, 40), routeId: p.routeId, route: p.route, color: p.color, text: p.text, type: p.type, dir: p.dir.slice(0, 40) }; }) };
+    var msg = { p: picks.map(function (p) { return { stopId: p.stopId, stop: p.stop.slice(0, 40), routeId: p.routeId, route: p.route, color: p.color, text: p.text, type: p.type, dir: (p.dir || '').slice(0, 40) }; }) };
     if (apiKey()) msg.k = apiKey();
     encrypt(JSON.stringify(msg)).then(function (m) {
       var x = new XMLHttpRequest();

@@ -522,3 +522,8 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **The whole month, scrolled.** The twelve-event cut is gone; the list holds every coming event of the month. When it does not fit, a scroll bar shows on the right, the bottom fades, and Up and Down move it one event at a time (the day heading moves with its first event); it stops once the last event is in view. Turning the month starts the list from the top.
 - **The events get the room.** The grid is smaller (600 px wide, its days showing only the date and the dots); the event list takes the rest, in larger type, with the times in one column so the titles line up.
 
+## 0.56.2
+
+- **A stop with nothing leaving soon can still be chosen.** The phone page listed a stop's routes only from its next two hours of departures, so late in the evening (or at a stop of night routes) it said *No departures here in the next two hours* and nothing could be picked. It now also reads the stop's timetable for the day (`schedule-for-stop`) for the routes and destinations not running now, and finally the routes the stop search listed for the stop (without a destination). Routes with nothing in the next two hours are marked *Nothing in the next two hours; the TV shows it when it runs.* On the TV such a route shows *No departure soon* until it runs again.
+- Settings → Connections → BKK departures shows a route picked without a destination by its number only (was "7E → ").
+

@@ -93,7 +93,7 @@ Settings → **Connections** → **Spotify** → **Connect Spotify** shows a QR 
 
 ## BKK departures
 
-Settings → **Connections** → **BKK departures** → **Choose departures** shows a QR code. On the [phone page](docs/bkk/index.html) enter your BKK FUTÁR API key (free: register at [opendata.bkk.hu](https://opendata.bkk.hu) and copy the key from Key management), search a stop, open it to see its routes with where they go, and tick up to three. **Send to TV**.
+Settings → **Connections** → **BKK departures** → **Choose departures** shows a QR code. On the [phone page](docs/bkk/index.html) enter your BKK FUTÁR API key (free: register at [opendata.bkk.hu](https://opendata.bkk.hu) and copy the key from Key management), search a stop, open it to see its routes with where they go (also the ones not running in the next two hours, such as night routes), and tick up to three. **Send to TV**.
 
 - **On Home** the routes sit on a panel under the calendar (and under the name days), one row each: the route number in BKK's colours, the destination, the next departure in minutes (*now* when it is leaving) with a green dot when FUTÁR has live data for it, and the next two after it. Settings → BKK departures → *Departures on Home* hides it.
 - **OK on the panel** (Up from the apps focuses it first, then the calendar, then the weather) opens a column per stop with its next nine departures in the next hour and a half, the chosen routes in full colour and the others dimmed, each with the minutes and the clock time. A remote button can open it too.
