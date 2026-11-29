@@ -453,5 +453,4 @@ Events are one grid, so names, times and titles line up in columns across both d
 ## 0.52.3
 
 - **Kifli works on the TV.** With 0.52.2 the QR code appears at once, the sign-in with the pasted address goes through, and the card shows the real delivery.
-- The sample name in the calendar name field and in the calendar checks is now *Éva* (it keeps an accented capital in the checks).
 

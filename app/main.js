@@ -2992,7 +2992,7 @@
     if (t.field === 'pass' || t.field === 'bkpass') return t.draft ? Array(t.draft.length + 1).join('•') : T(t.field === 'bkpass' ? 'Choose a pass-phrase' : 'No password');
     if (t.field === 'group') return t.draft || T('Group name');
     if (t.field === 'swname') return t.draft || T('Name on Home');
-    if (t.field === 'calname') return t.draft || T('For example: Éva');
+    if (t.field === 'calname') return t.draft || T('For example: Ági');
     return t.draft || T('Network name');
   }
 

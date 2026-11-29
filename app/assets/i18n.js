@@ -337,7 +337,7 @@ window.CleanFrameI18n = {
     'Name': 'Név',
     'Disconnect this calendar': 'A naptár leválasztása',
     'Its name and colour show beside its events on Home, so you can tell whose they are.': 'A neve és a színe az eseményei mellett látszik a Kezdőlapon, így tudod, kié.',
-    'For example: Éva': 'Például: Éva',
+    'For example: Ági': 'Például: Ági',
     'Calendar name': 'Naptár neve',
     'Home and time': 'Kezdőlap és idő',
     'Date and time': 'Dátum és idő',
