@@ -70,7 +70,7 @@
     if (!force && state.access && Date.now() < state.until) { done(null, state.access); return; }
     tokenRequest({ grant_type: 'refresh_token', refresh_token: state.refresh, client_id: cfg.clientId || state.client, resource: MCP }, done);
   }
-  function forget() { state.refresh = ''; state.access = ''; state.until = 0; session = ''; persist(); }
+  function forget() { state.refresh = ''; state.access = ''; state.until = 0; state.done = null; session = ''; persist(); }
 
   /* A JSON-RPC answer, as JSON or as server-sent events (the last `data:` line with our id). */
   function rpcAnswer(r, id) {
@@ -185,18 +185,24 @@
     });
   }
   /* After an order leaves the upcoming list: was it delivered (and not cancelled)? */
+  /* done(err, order) with order null unless Kifli reports it delivered. A delivered order lists its
+     products with `quantity` and without photos. */
   function delivered(id, done) {
     call('fetch_orders', { order_id: id, context: 'Check whether the delivery shown on the TV has arrived.' }, function (err, j) {
       if (err) { done(err); return; }
       var o = (j.orders || [])[0];
-      done(null, !!(o && +o.id === +id && /DELIVERED/i.test(o.state || '')));
+      done(null, o && +o.id === +id && /DELIVERED/i.test(o.state || '') ? summary(o, [], false) : null);
     });
   }
+  /* The last delivered order's number and when the TV noticed it, so the "Delivered" card and its list
+     survive a restart. Only these two numbers are stored; the products are asked for again. */
+  function markDone(id, at) { state.done = id ? { id: +id, at: +at } : null; persist(); }
+  function lastDone() { var d = state.done; return d && d.id && d.at ? { id: d.id, at: d.at } : null; }
 
   window.FrameKifli = {
     configured: !!cfg.page,
     connected: function () { return !!state.refresh; },
-    pair: pair, forget: forget, next: next, delivered: delivered,
+    pair: pair, forget: forget, next: next, delivered: delivered, markDone: markDone, lastDone: lastDone,
     _test: { etaOf: etaOf, plain: plain, toolData: toolData }
   };
 }());

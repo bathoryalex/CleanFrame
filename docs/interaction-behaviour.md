@@ -459,3 +459,9 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **Kifli's message once the courier has left**, seen on a real order: the title becomes *A rendelésed úton van!* and the text *A rendelésed körülbelül <span>17</span> percen belül érkezik, kb. <span>16:34-kor</span>.*, with an extra line on how many bags the courier brings. The first highlighted part is now the minutes, so the estimate is taken from the first highlighted part that is a time (else the first time anywhere). The card says *On the way* (*Úton*) instead of the day, and the details show Kifli's extra line under the message.
 - While packing, the message was *Készül a rendelésed!* with *…várhatóan <span>16:49-kor</span> kézbesíti a futár…*; once on the way the estimate moved earlier (16:34, before the 16:45–17:00 slot).
 
+## 0.52.5
+
+- **Delivered stays for two hours, with the products.** When Kifli reports the order delivered, the card shows *Delivered* and the time for two hours (was half an hour). OK opens the details with the product list, with the photos from while the order was on its way, so the bags can be checked.
+- **After a restart** within those two hours the card comes back: the TV stores only the delivered order's number and the time it noticed the delivery (`cleanframe.kifli.v1`), and asks Kifli for that order again; Kifli lists a delivered order's products without photos. Signing out clears it.
+- When there is nothing on its way, Kifli answers `{ success: true, data: null, is_empty: true }` with no `orders` list; this is what the checks now use.
+

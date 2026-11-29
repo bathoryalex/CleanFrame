@@ -161,7 +161,7 @@ async function page(options = {}) {
     upcoming: { success: true, orders: [{ id: 1020000001, itemsCount: 25, deliveryType: 'COURIER', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' }, state: 'UPCOMING', items: [{ name: 'Sample bread', textualAmount: '500 g', amount: 2, images: ['https://cdn.kifli.hu/images/grocery/products/1/1.jpg'] }, { name: 'Sample juice', textualAmount: '1 l', amount: 1, images: ['https://cdn.kifli.hu/images/grocery/products/2/2.jpg'] }, { name: 'Sample photo elsewhere', textualAmount: '1 db', amount: 1, images: ['https://example.com/x.jpg'] }].concat(Array.from({ length: 9 }, (_, i) => ({ name: 'Sample item ' + (i + 4), textualAmount: '100 g', amount: 1 }))), address: 'Sample street 1', deliveryNote: 'Sample note' }],
       message: 'Found 1 upcoming orders.', deliveryAnnouncements: [{ type: 'positive', closable: false, title: 'Készül a rendelésed!', content: 'A termékeket most helyezzük a táskákba. A rendelésed várhatóan <span>17:22-kor</span> kézbesíti a futár. Nemsokára találkozunk!',
         buttons: [{ text: 'A rendeléshez', link: '/felhasznalo/rendelesek?orderId=1020000001' }], updatedAt: '2026-11-26T13:49:19+01:00', isDelayed: false }] },
-    byId: { success: true, orders: [{ id: 1020000001, itemsCount: 25, state: 'DELIVERED', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' } }], message: 'Found 1 order.' } };
+    byId: { success: true, orders: [{ id: 1020000001, itemsCount: 25, state: 'DELIVERED', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' }, items: [{ name: 'Sample bread', textualAmount: '500 g', quantity: 2 }, { name: 'Sample juice', textualAmount: '1 l', quantity: 1 }], address: 'Sample street 1' }], message: 'Found 1 order.' } };
   const kh = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type, accept, mcp-session-id, mcp-protocol-version', 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Expose-Headers': 'Mcp-Session-Id' };
   await current.route('https://identity.kifli.hu/**', route => {
     const r = route.request(), K = current.__kifli;
@@ -1182,8 +1182,18 @@ try {
     check('After delivery Kifli is asked about that one order', K.calls.some(c => c.method === 'tools/call' && c.args.order_id === 1020000001));
     await nav('back'); await current.waitForFunction(() => document.querySelector('.cap-kifli.is-done'));
     check('The card says Delivered with a tick', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kifli-k').textContent) && !!document.querySelector('.cap-kifli.is-done .kifli-mark svg')));
+    await nav('up'); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-row').length);
+    check('After delivery the details still list the products, with their photos', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kf-big').textContent)
+      && document.querySelectorAll('.kf-row').length === 12 && !!document.querySelector('.kf-row img.kf-img')));
+    await nav('back');
+    check('Only the delivered order’s number and time are stored', await current.evaluate(() => { const k = JSON.parse(localStorage.getItem('cleanframe.kifli.v1')); return k.done && k.done.id === 1020000001 && typeof k.done.at === 'number' && !/Sample/.test(JSON.stringify(localStorage)); }));
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli.is-done'), null, { timeout: 10000 });
+    await nav('up'); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-row').length === 2);
+    check('After a restart the Delivered card and its list come back from Kifli', await current.evaluate(() => document.querySelector('.kf-row .kf-qty').textContent === '2 × 500 g'));
+    await nav('back');
+    await current.evaluate(() => { const k = JSON.parse(localStorage.getItem('cleanframe.kifli.v1')); k.done.at = Date.now() - 3 * 3600000; localStorage.setItem('cleanframe.kifli.v1', JSON.stringify(k)); });
     await current.reload(); await ready(); await current.waitForTimeout(800);
-    check('With nothing on its way the card stays away', await current.evaluate(() => !document.querySelector('.cap-kifli')));
+    check('Two hours after delivery, with nothing on its way, the card stays away', await current.evaluate(() => !document.querySelector('.cap-kifli')));
     await group('connections'); await act('conn.kifli');
     check('Settings say no delivery is on the way', await current.evaluate(() => /No delivery on the way|Nincs úton rendelés/.test(document.body.innerText)));
     await act('kifli.signout'); await nav('right'); await nav('ok');
