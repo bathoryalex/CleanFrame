@@ -1614,4 +1614,40 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .trs-when b{font-size:28px;font-weight:600}
 .trs-when small{font-size:19px;opacity:.6}
 .trs-empty{font-size:22px;opacity:.65}
+/* 0.56 The calendar panel and the departures panel are separate cards: when the departures follow, the
+   calendar panel loses its downward fade (which otherwise ran under the departures) and both get full
+   corners and a soft shadow, with a clear gap between them. Either can take focus. */
+.cap-panel.has-next,.tr-panel{border-radius:18px!important;box-shadow:0 12px 32px rgba(4,8,10,.22)!important}
+.stage.bg-dark .cap-panel.has-next,.stage.bg-dark .tr-panel{box-shadow:0 12px 32px rgba(0,0,0,.25)!important}
+.tr-panel{margin-top:22px!important}
+.cap-panel{transition:background-color 140ms linear,box-shadow 160ms linear}
+.cap-panel.is-focus{background:rgba(255,255,255,.16)!important;box-shadow:inset 0 0 0 3px #fff,0 8px 22px rgba(4,8,10,.28)!important;border-radius:18px;pointer-events:auto}
+.cap-panel .cap-none{grid-column:1/-1;font-size:20px;line-height:28px;opacity:.7}
+/* The month sheet: the month on the left, its coming events on the right. */
+.cms{position:absolute;left:120px;right:120px;top:100px;bottom:120px;display:flex;gap:48px;color:var(--ink,#f6f1e7)}
+.cms-left{flex:none;width:1000px;display:flex;flex-direction:column}
+.cms-head{display:flex;align-items:center;gap:22px;margin-bottom:22px}
+.cms-title{font-size:56px;font-weight:600;letter-spacing:-1px;min-width:520px;text-align:center}
+.cms-arrow{display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.10)}
+.cms-arrow .ico{width:30px;height:30px}
+.cms-wd{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.cms-wd span{text-align:center;font-size:20px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.6}
+.cms-wd .is-weekend{opacity:.85;color:#f3cf96}
+.cms-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:1fr;gap:10px;flex:1}
+.cms-day{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:18px;background:rgba(255,255,255,.06)}
+.cms-day b{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}
+.cms-day.is-weekend b{color:#f3cf96}
+.cms-day.is-out{opacity:.3}
+.cms-day.is-today{background:#f3efe6;color:#14181a}
+.cms-day.is-today b{color:#14181a}
+.cms-dots{display:flex;gap:6px;min-height:10px}
+.cms-dots i{width:10px;height:10px;border-radius:50%}
+.cms-right{flex:1;min-width:0;display:flex;flex-direction:column;padding:28px 30px;border-radius:26px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);overflow:hidden}
+.cms-right .kf-k{margin-bottom:10px}
+.cms-date{margin:18px 0 8px;font-size:22px;font-weight:600;opacity:.75}
+.cms-ev{display:flex;align-items:center;gap:14px;min-height:46px}
+.cms-ev .cap-cal-who{flex:none;min-width:90px}
+.cms-dot{flex:none;width:14px;height:14px;border-radius:50%}
+.cms-time{flex:none;min-width:84px;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.cms-what{flex:1;min-width:0;font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 

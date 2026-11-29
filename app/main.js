@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.55.0';
+  var APP_VERSION = '0.56.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -459,7 +459,7 @@
   function safeId(id) { return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,160}$/.test(id) && ['constructor', 'prototype', '__proto__'].indexOf(id) < 0; }
   function endpointId(id) { return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:#@-]{0,200}$/.test(id); }
   function prefText(v, n) { return typeof v === 'string' ? v.slice(0, n) : ''; }
-  function prefTarget(t) { return t && typeof t === 'object' && (endpointId(t.id) || /^group:g[a-z0-9]{1,16}$/.test(t.id) || /^spotify:(toggle|next|prev)$/.test(t.id) || (t.id === 'frame:home' || t.id === 'frame:weather' || t.id === 'frame:transit') || /^app:[A-Za-z0-9][A-Za-z0-9._-]{0,160}$/.test(t.id)) ? { id: t.id, name: prefText(t.name, 80) } : null; }
+  function prefTarget(t) { return t && typeof t === 'object' && (endpointId(t.id) || /^group:g[a-z0-9]{1,16}$/.test(t.id) || /^spotify:(toggle|next|prev)$/.test(t.id) || (t.id === 'frame:home' || t.id === 'frame:weather' || t.id === 'frame:transit' || t.id === 'frame:calendar') || /^app:[A-Za-z0-9][A-Za-z0-9._-]{0,160}$/.test(t.id)) ? { id: t.id, name: prefText(t.name, 80) } : null; }
   /* 0.13 kept one sensor and one light; they become the first reading and switch. */
   function cleanReadings(s) {
     var list = Array.isArray(s.alexaReadings) ? s.alexaReadings : endpointId(s.alexaTemp) ? [{ id: s.alexaTemp, key: 'temp', name: s.alexaTempName, label: 'Temperature' }] : [];
@@ -814,30 +814,22 @@
         S.lastUtil = f.u;
         return;
       }
-      if (f.zone === 'weather') {
-        if (!weatherFocusable()) f.zone = 'apps';
+      /* The caption's widgets, bottom up: departures, the calendar, the weather; Up from the apps walks
+         them, then the top row; Down walks back. */
+      var cz = capZones(), ci = cz.indexOf(f.zone);
+      if (CAP_OPEN[f.zone]) {
+        if (ci < 0) f.zone = 'apps';
         else {
-          if (k === 'ok') openWeather();
+          if (k === 'ok') CAP_OPEN[f.zone]();
+          else if (k === x.out && ci + 1 < cz.length) f.zone = cz[ci + 1];
           else if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
-          else if (k === x.inn && transitVisible()) f.zone = 'transit';
-          else if (k === x.inn || k === 'back') f.zone = 'apps';
-          return;
-        }
-      }
-      if (f.zone === 'transit') {
-        if (!transitVisible()) f.zone = 'apps';
-        else {
-          if (k === 'ok') openTransit();
-          else if (k === x.out && weatherFocusable()) f.zone = 'weather';
-          else if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
-          else if (k === x.inn || k === 'back') f.zone = 'apps';
+          else if (k === x.inn) f.zone = ci > 0 ? cz[ci - 1] : 'apps';
+          else if (k === 'back') f.zone = 'apps';
           return;
         }
       }
       f.zone = 'apps';
-      /* Up from the apps: first the departures, then the weather under the clock, then the top row. */
-      if (k === x.out && transitVisible()) f.zone = 'transit';
-      else if (k === x.out && weatherFocusable()) f.zone = 'weather';
+      if (k === x.out && cz.length) f.zone = cz[0];
       else if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
       else if (k === 'back') openMessage('leave');
       else if (!h.length) { if (k === 'ok') addAppsRoute(); }
@@ -850,6 +842,7 @@
       if (z === 'kifli') { t.f.zone = 'kifli'; openKifli(); return; }
       if (z === 'weather') { t.f.zone = 'weather'; openWeather(); return; }
       if (z === 'transit') { t.f.zone = 'transit'; openTransit(); return; }
+      if (z === 'calendar') { t.f.zone = 'calendar'; openCalMonth(); return; }
       if (z === 'util') { t.f.zone = 'util'; t.f.u = i; S.lastUtil = i; }
       else if (z === 'app') { t.f.zone = 'apps'; setSel(S.c.home[i]); }
       else if (z === 'empty') t.f.zone = 'apps';
@@ -1528,6 +1521,7 @@
     if (t.id === 'frame:home') return T('Home screen');
     if (t.id === 'frame:weather') return T('Weather forecast');
     if (t.id === 'frame:transit') return T('BKK departures');
+    if (t.id === 'frame:calendar') return T('Calendar month');
     if (S.c.alexaNames && S.c.alexaNames[t.id]) return S.c.alexaNames[t.id];
     if (isGroup(t.id)) { var g = groupOf(t.id); return g ? g.name : ''; }
     return t.name || '';
@@ -1641,6 +1635,7 @@
     if (t && isSpotify(t.id)) { if (spotifyOn()) spotifyKey(t.id.slice(8)); return; }
     if (t && t.id === 'frame:home') { goHome(); focusStage(); return; }
     if (t && t.id === 'frame:weather') { if (top().id !== 'weather') openWeather(); return; }
+    if (t && t.id === 'frame:calendar') { if (FC && FC.connected() && top().id !== 'calmonth') openCalMonth(); return; }
     if (t && t.id === 'frame:transit') { if (FT && bkkOn() && top().id !== 'transit') openTransit(); return; }
     if (!t || !alexaOn() || (isGroup(t.id) && !groupOf(t.id))) { showToast(T('{0} has nothing assigned. Settings → Connections → Remote buttons.', T(COLOUR_NAMES[colour]))); return; }
     toggleTarget(t);
@@ -2405,6 +2400,29 @@
     point: function (t, z) { if (z === 'act') this.key(t, 'ok'); }
   };
 
+  /* ---------- Calendar month ----------
+     OK on the calendar panel (or a remote button) opens a month: the days with a dot per event in the
+     calendar's colour, today ringed, and the month's coming events listed beside it. Left and Right turn
+     the months. */
+  var CM_WD = { en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], hu: ['H', 'K', 'Sze', 'Cs', 'P', 'Szo', 'V'] };
+  function openCalMonth() { var d = new Date(); push({ id: 'calmonth', f: { y: d.getFullYear(), m: d.getMonth() } }); }
+  function cmTitle(y, m) { var name = (MONTHS[S.c.lang] || MONTHS.en)[m]; return S.c.lang === 'hu' ? y + '. ' + name.toLowerCase() : name + ' ' + y; }
+  function cmKey(d) { return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
+  function cmDayName(d) {
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - today.getTime()) / 86400000);
+    var wd = (WEEKDAYS[S.c.lang] || WEEKDAYS.en)[d.getDay()], date = S.c.lang === 'hu' ? (MONTHS.hu[d.getMonth()].toLowerCase() + ' ' + d.getDate() + '.') : d.getDate() + ' ' + MONTHS.en[d.getMonth()];
+    return (diff === 0 ? T('Today') : diff === 1 ? T('Tomorrow') : wd) + ', ' + date;
+  }
+  V.calmonth = {
+    sheet: true,
+    key: function (t, k) {
+      if (k === 'left' || k === 'right') { var d = new Date(t.f.y, t.f.m + (k === 'left' ? -1 : 1), 1); t.f.y = d.getFullYear(); t.f.m = d.getMonth(); }
+      else if (k === 'back' || k === 'ok') pop();
+    },
+    point: function (t, z) { if (z === 'act') pop(); }
+  };
+
   /* ---------- Weather forecast ----------
      OK on the weather (or a remote button set to it) opens the coming hours and days, from the same
      Open-Meteo answer as the caption. */
@@ -2579,7 +2597,7 @@
       .concat([{ id: 'test', label: T('Test the remote buttons'), value: '', forward: true }]);
     else if (t.mode === 'keytarget') {
       var cur = S.c.alexaKeys[t.colour], is = function (id) { return !!cur && cur.id === id; };
-      rows = [{ id: '', label: T('Nothing'), ticked: !cur }, { id: 'h-frame', label: 'Frame Home', header: true }, { id: 'frame:home', label: T('Home screen'), ticked: is('frame:home'), spotify: true }, { id: 'frame:weather', label: T('Weather forecast'), ticked: is('frame:weather'), spotify: true }].concat(FT ? [{ id: 'frame:transit', label: T('BKK departures'), ticked: is('frame:transit'), spotify: true }] : []);
+      rows = [{ id: '', label: T('Nothing'), ticked: !cur }, { id: 'h-frame', label: 'Frame Home', header: true }, { id: 'frame:home', label: T('Home screen'), ticked: is('frame:home'), spotify: true }, { id: 'frame:weather', label: T('Weather forecast'), ticked: is('frame:weather'), spotify: true }].concat(FC ? [{ id: 'frame:calendar', label: T('Calendar month'), ticked: is('frame:calendar'), spotify: true }] : []).concat(FT ? [{ id: 'frame:transit', label: T('BKK departures'), ticked: is('frame:transit'), spotify: true }] : []);
       if (spotifyOn()) rows = rows.concat([{ id: 'h-spotify', label: 'Spotify', header: true }]).concat(Object.keys(SPOTIFY_ACTIONS).map(function (id) { return { id: id, label: T(SPOTIFY_ACTIONS[id]), ticked: is(id), spotify: true }; }));
       if (alexaOn()) rows = rows.concat([{ id: 'h-alexa', label: 'Alexa', header: true }]).concat(switchRows(is));
       rows = rows.concat([{ id: 'h-apps', label: T('Apps on the TV'), header: true }]).concat(appTargets().map(function (a) { return { id: 'app:' + a.appId, label: a.name, ticked: is('app:' + a.appId), app: true }; }));
@@ -3287,6 +3305,10 @@
   }
   function rainText(h) { return T(wxSnow(h.code) ? 'Snow around {0}' : 'Rain around {0}', fmtHM(wxLocal(h.t))); }
   function weatherFocusable() { return S.c.weather !== 'off' && weather.temp !== null; }
+  /* The calendar panel takes focus when a calendar is connected and its events show. */
+  function calendarFocusable() { return !!(FC && FC.connected() && S.c.calShow !== 'off' && dayPanelHtml()); }
+  function capZones() { var z = []; if (transitVisible()) z.push('transit'); if (calendarFocusable()) z.push('calendar'); if (weatherFocusable()) z.push('weather'); return z; }
+  var CAP_OPEN = { transit: function () { openTransit(); }, calendar: function () { openCalMonth(); }, weather: function () { openWeather(); } };
   function weatherCaptionHtml(focus) {
     if (S.c.weather === 'off' || weather.temp === null) return '';
     var rain = rainSoon();
@@ -3400,7 +3422,7 @@
      names, times and titles line up in columns; with several calendars each event starts with its
      calendar's name on a chip in the calendar's colour. All-day events say so in the time column.
      Sections with nothing in them are left out. */
-  function dayPanelHtml() {
+  function dayPanelHtml(focus, above) {
     var d = new Date(), h = S.c.holidays === 'on' ? holidayToday(d) : '', n = S.c.namedays === 'on' ? nameday(d) : '', ev = calendarEvents(), many = FC && FC.list && FC.list().length > 1;
     var top = '', cells = '';
     if (h) top += '<span class="cap-row cap-holiday">' + esc(h) + '</span>';
@@ -3412,8 +3434,10 @@
     function section(label, list) { return list.length ? (cells ? '<span class="cap-sep" aria-hidden="true"></span>' : '') + '<span class="cap-row cap-when">' + esc(T(label)) + '</span>' + list.map(eventRow).join('') : ''; }
     cells += section('Today', ev.today);
     cells += section('Tomorrow', ev.tomorrow);
+    /* With a calendar connected the panel stays, so its month view can be opened. */
+    if (!cells && FC && FC.connected() && S.c.calShow !== 'off') cells = '<span class="cap-row cap-when">' + esc(T('Today')) + '</span><span class="cap-row cap-none">' + esc(T('No more events today')) + '</span>';
     if (!top && !cells) return '';
-    return '<span class="cap-panel">' + (top ? '<span class="cap-day">' + top + '</span>' : '') + (top && cells ? '<span class="cap-sep" aria-hidden="true"></span>' : '')
+    return '<span class="cap-panel' + (above ? ' has-next' : '') + (focus ? ' is-focus' : '') + '"' + (FC && FC.connected() ? ' data-z="calendar" data-i="0" data-action="home.calendar" role="button"' : '') + '>' + (top ? '<span class="cap-day">' + top + '</span>' : '') + (top && cells ? '<span class="cap-sep" aria-hidden="true"></span>' : '')
       + (cells ? '<span class="cap-events' + (many ? ' has-who' : '') + '">' + cells + '</span>' : '') + '</span>';
   }
   function calendarPoll(when) {
@@ -3550,7 +3574,8 @@
     // Centred: date and weather share one smaller line under the clock. Corner: the date is a quiet second line.
     if (S.c.clockPos !== 'corner') html = '<span class="caption-head"><span class="clock">' + ch + '</span>' + (date || weatherHtml ? '<span class="caption-sub">' + date + weatherHtml + '</span>' : '') + '</span>';
     else html = '<span class="caption-head"><span class="clock">' + ch + '</span>' + weatherHtml + '</span>' + date;
-    html += dayPanelHtml() + transitPanelHtml(hs.zone === 'transit');
+    var tp = transitPanelHtml(hs.zone === 'transit');
+    html += dayPanelHtml(hs.zone === 'calendar', !!tp) + tp;
     /* With the clock in the centre, the song sits alone in the top-left corner. */
     var musicInCorner = musicOnTop();
     if (musicInCorner) setHTML(musicEl, musicHtml(hs.zone === 'music') + kifliHtml(hs.zone === 'kifli'));
@@ -4056,6 +4081,12 @@
         + '<div class="kf-items" data-slot="items"><p class="kf-items-head" data-slot="ihead"></p><div class="kf-view" data-slot="view"><div class="kf-list" data-slot="list"></div></div>'
         + '<p class="kf-more" data-slot="more"></p></div></div><div class="kf-hint" data-slot="hint"></div>';
     },
+    calmonth: function () {
+      return '<div class="cms"><div class="cms-left"><div class="cms-head"><span class="cms-arrow" aria-hidden="true">' + icon('left') + '</span><h2 class="cms-title" data-slot="title"></h2><span class="cms-arrow" aria-hidden="true">' + icon('right') + '</span></div>'
+        + '<div class="cms-wd" data-slot="wd"></div><div class="cms-grid" data-slot="grid"></div></div>'
+        + '<div class="cms-right"><p class="kf-k" data-slot="lh"></p><div class="cms-list" data-slot="list"></div></div></div>'
+        + '<div class="kf-hint"><span><span class="remote-key">◀ ▶</span>' + esc(T('Months')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span></div>';
+    },
     transit: function () {
       return '<div class="trs"><p class="kf-k">' + esc('BKK · ' + T('Departures')) + '</p><div class="trs-cols" data-slot="cols"></div><p class="wxs-src" data-slot="src"></p></div>'
         + '<div class="kf-hint"><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span></div>';
@@ -4235,6 +4266,35 @@
       setHTML(el.more, list.length > (t.f.top + KF_ROWS) * 2 ? esc('▼ ' + T('{0} more', list.length - (t.f.top + KF_ROWS) * 2)) : '');
       setHTML(el.hint, (focus >= 0 && done ? '<span><span class="remote-key">OK</span>' + esc(T('Tick')) + '</span>' : focus < 0 ? '<span><span class="remote-key">OK</span>' + esc(T('Close')) + '</span>' : '')
         + (list.length ? '<span><span class="remote-key">◀ ▶ ▲ ▼</span>' + esc(T('Items')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>');
+    },
+    calmonth: function (t, el) {
+      var y = t.f.y, m = t.f.m, first = new Date(y, m, 1), lead = (first.getDay() + 6) % 7, start = new Date(y, m, 1 - lead), end = new Date(y, m, 1 - lead + 42), now = new Date(), byDay = {}, many = FC && FC.list().length > 1;
+      var evs = FC && FC.connected() ? FC.upcoming(start.getTime(), end.getTime()) : [];
+      evs.forEach(function (e) {
+        var d = new Date(e.start), last = e.allDay ? e.end - 1 : e.start, guard = 0;
+        d.setHours(0, 0, 0, 0);
+        while (d.getTime() <= last && guard++ < 62) { (byDay[cmKey(d)] = byDay[cmKey(d)] || []).push(e); d.setDate(d.getDate() + 1); }
+      });
+      setHTML(el.title, esc(cmTitle(y, m)));
+      setHTML(el.wd, (CM_WD[S.c.lang] || CM_WD.en).map(function (w, i) { return '<span' + (i > 4 ? ' class="is-weekend"' : '') + '>' + esc(w) + '</span>'; }).join(''));
+      var cells = '', i, d, list;
+      for (i = 0; i < 42; i++) {
+        d = new Date(y, m, 1 - lead + i); list = byDay[cmKey(d)] || [];
+        cells += '<span class="cms-day' + (d.getMonth() !== m ? ' is-out' : '') + (cmKey(d) === cmKey(now) ? ' is-today' : '') + (i % 7 > 4 ? ' is-weekend' : '') + '"><b>' + d.getDate() + '</b>'
+          + '<span class="cms-dots">' + list.slice(0, 4).map(function (e) { return '<i style="background:' + calColour(e.calColour, e.calIndex) + '"></i>'; }).join('') + '</span></span>';
+      }
+      setHTML(el.grid, cells);
+      /* The month's events from today on (or from the 1st for a later month), up to twelve. */
+      var from = Math.max(first.getTime(), new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()), to = new Date(y, m + 1, 1).getTime();
+      var coming = FC && FC.connected() && from < to ? FC.upcoming(from, to).slice(0, 12) : [], html = '', lastDay = '';
+      el.lh.textContent = from >= to ? T('Past month') : T('Coming in {0}', cmTitle(y, m));
+      coming.forEach(function (e) {
+        var dd = new Date(Math.max(e.start, from)), key = cmKey(dd);
+        if (key !== lastDay) { html += '<p class="cms-date">' + esc(cmDayName(dd)) + '</p>'; lastDay = key; }
+        html += '<div class="cms-ev">' + (many ? '<span class="cap-cal-who" style="background:' + calTint(calColour(e.calColour, e.calIndex), 0.36) + ';box-shadow:inset 0 0 0 1px ' + calTint(calColour(e.calColour, e.calIndex), 0.55) + '">' + esc(calName(e)) + '</span>' : '<i class="cms-dot" style="background:' + calColour(e.calColour, e.calIndex) + '"></i>')
+          + '<span class="cms-time">' + esc(e.allDay ? T('All day') : fmtHM(e.start)) + '</span><span class="cms-what">' + esc(e.title || T('Busy')) + '</span></div>';
+      });
+      setHTML(el.list, html || '<p class="trs-empty">' + esc(from >= to ? T('This month is over.') : T('Nothing planned for the rest of this month.')) + '</p>');
     },
     transit: function (t, el) {
       var picks = FT ? FT.picks() : [], ids = [], now = Date.now() / 1000 - 30;

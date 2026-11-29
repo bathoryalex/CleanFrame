@@ -285,7 +285,7 @@ const call = (method, ...args) => current.evaluate(([m, a]) => ShoreQA[m](...a),
 const ready = () => current.waitForFunction(() => window.ShoreQA && typeof ShoreQA.ready === 'function' && ShoreQA.ready(), null, { timeout: 15000 });
 const nav = (...keys) => call('nav', keys);
 /* Up from the apps lands on the weather first (0.54); this goes on to the top row. */
-const upTop = async () => { await nav('up'); if ((await call('where')).zone === 'weather') await nav('up'); };
+const upTop = async () => { await nav('up'); for (let i = 0; i < 3 && ['transit', 'calendar', 'weather'].includes((await call('where')).zone); i++) await nav('up'); };
 async function act(action) { const result = await call('activate', action); if (result === null || result === false) throw Error('Action unavailable: ' + action); return result; }
 async function scene(name) { await call('scene', name); await current.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); }
 async function look(patch) { await call('look', patch); await ready(); }
@@ -735,7 +735,7 @@ try {
     await group('connections'); await act('conn.spotify');
     check('Remote buttons are not repeated under Spotify', await current.evaluate(() => !document.querySelector('[data-action="alexa.list.keys"]')));
     await group('connections'); await act('alexa.list.keys'); await act('alexa.row.3');
-    for (let i = 0; i < 6; i++) await nav('down');
+    for (let i = 0; i < 9; i++) await nav('down');
     const rows = await current.evaluate(() => [...document.querySelectorAll('.alexa-row')].map(e => [e.textContent, e.getAttribute('data-action')]));
     await act(rows.find(t => /previous track|előző/.test(t[0]))[1]);
     check('A colour button can skip back, even without Alexa', (await stored()).alexaKeys.blue.id === 'spotify:prev', rows);
@@ -1405,6 +1405,30 @@ try {
       check('The phone sends the key and the routes, encrypted, to the TV channel only', posts.length === 1 && posts[0].url === 'https://ntfy.sh/' + topic && posts[0].tags === 'frame-home-bkk' && !/BKKKEY/.test(posts[0].body)
         && got.k === 'BKKKEY12345' && got.p.length === 2 && got.p[0].route === '7E' && got.p[1].route === 'M2' && got.p[1].dir === 'Sample end', got);
     } finally { await phone.close(); }
+  });
+  await run('Calendar: the panel takes focus and opens the month, months turn', async () => {
+    await page({ seed: baseline({ clockPos: 'center', date: 'on' }) });
+    await current.evaluate(() => {
+      localStorage.setItem('cleanframe.calendar.v1', JSON.stringify({ cals: [{ id: 'c1', url: 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics', name: 'Family', colour: 'teal' }] }));
+      localStorage.setItem('cleanframe.bkk.v1', JSON.stringify({ key: 'BKKKEY12345', picks: [{ stopId: 'BKK_F01234', stop: 'Sample square', routeId: 'BKK_R7E', route: '7E', color: '0A5FA8', text: 'FFFFFF', type: 'BUS', dir: 'Sample terminus' }] })); });
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-cal') && document.querySelector('.tr-panel .tr-row b'));
+    check('With departures under it the calendar panel is a card of its own, clear of them', await current.evaluate(() => { const a = document.querySelector('.cap-panel.has-next').getBoundingClientRect(), b = document.querySelector('.tr-panel').getBoundingClientRect(); return b.top - a.bottom >= 18; }));
+    await nav('up'); await nav('up');
+    check('Up from the apps: departures, then the calendar', (await call('where')).zone === 'calendar' && await current.evaluate(() => document.querySelector('.cap-panel.has-next').classList.contains('is-focus')));
+    await nav('up');
+    check('Then the weather', (await call('where')).zone === 'weather');
+    await nav('down'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.cms-day').length === 42);
+    const now = new Date(), months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    check('OK opens this month with today ringed and the event dotted', await current.evaluate(() => !!document.querySelector('.cms-day.is-today .cms-dots i')) && (await current.textContent('.cms-title')) === months[now.getMonth()] + ' ' + now.getFullYear());
+    check('The coming events are listed beside it', await current.evaluate(() => /Fogorvos/.test(document.querySelector('.cms-list').textContent) && /Today/.test(document.querySelector('.cms-date').textContent)));
+    await nav('right');
+    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    check('Right turns to the next month', (await current.textContent('.cms-title')) === months[next.getMonth()] + ' ' + next.getFullYear());
+    await nav('left'); await nav('left');
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    check('Left turns back, past months say so', (await current.textContent('.cms-title')) === months[prev.getMonth()] + ' ' + prev.getFullYear() && /Past month/.test(await current.textContent('.cms-right .kf-k')));
+    await nav('back');
+    check('Back closes it', (await state()).view === 'home');
   });
   await run('Kifli: the card shares the top Dock bar with the song', async () => {
     await page({ seed: baseline({ topStyle: 'bar', controls: 'both', clockPos: 'center', alexaSwitches: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Left lamp' }, { id: 'amzn1.alexa.endpoint.lamp-2', name: 'Right lamp' }, { id: 'amzn1.alexa.endpoint.lamp-3', name: 'Piano lamp' }, { id: 'amzn1.alexa.endpoint.plug-1', name: 'Fan' }, { id: 'amzn1.alexa.endpoint.temp-1', name: 'Bedroom' }, { id: 'amzn1.alexa.endpoint.echo-1', name: 'Globe' }] }) });

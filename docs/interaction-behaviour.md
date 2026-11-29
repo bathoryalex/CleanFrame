@@ -510,3 +510,9 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **Focus order from the apps:** Up → departures (when shown) → weather (when shown) → top row; Down goes back the same way. OK opens the departures sheet: a column per stop (one, two or three), nine departures each, the picked routes in full colour, the others dimmed. Back or OK closes it.
 - **Settings → Connections → BKK departures:** *Departures on Home* (on/off), the routes (OK changes them on the phone), *Forget the BKK departures* (key and routes). A refused key (HTTP 401/403) is explained there and polling slows to every 30 minutes. A remote button can be set to *BKK departures*.
 
+## 0.56
+
+- **Departures no longer run into the calendar.** The calendar panel fades out downwards (a 48 px shadow) so it blends with the photo; the departures panel sat in that fade. When departures follow, the calendar panel now has full corners and a soft shadow like the departures panel, with a 22 px gap between the two cards.
+- **The calendar panel takes focus.** Up from the apps walks the caption's widgets bottom up: departures (when shown), the calendar panel (when a calendar is connected and shown), the weather (when shown), then the top row; Down walks back the same way; Back returns to the apps. With a calendar connected and nothing left today, the panel stays with *No more events today*, so the month can always be opened.
+- **The month.** OK on the calendar panel (or a remote button set to *Calendar month*) opens this month: a Monday-first grid of six weeks (days of other months faded, weekends in warm text, today on a light tile), up to four dots per day in the calendars' colours (all-day events on every day they cover), and on the right the month's events from today on (or from the 1st for a later month, *Past month* for an earlier one), up to twelve, grouped by day with the calendar's chip, time and title. Left and Right turn the months; Back or OK closes.
+
