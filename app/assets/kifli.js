@@ -170,7 +170,8 @@
   }
   function summary(o, list, only) {
     var a = announcementFor(list, o.id, only), slot = slotOf(o);
-    return { id: +o.id || 0, state: String(o.state || ''), slot: slot, items: +o.itemsCount || 0, list: itemsOf(o),
+    var placed = /T(\d{2}:\d{2})/.exec(String(o.orderTime || ''));
+    return { id: +o.id || 0, state: String(o.state || ''), slot: slot, items: +o.itemsCount || 0, list: itemsOf(o), placed: placed ? placed[1] : '',
       eta: a ? etaOf(a.content) : '', title: a ? plain(a.title) : '', message: a ? plain(a.content) : '', extra: a ? plain(a.additionalContent) : '',
       onWay: !!(a && /úton|on the way|unterwegs/i.test(plain(a.title))),
       delayed: !!(a && a.isDelayed), tone: a ? String(a.type || '') : '', updated: a && a.updatedAt || '' };

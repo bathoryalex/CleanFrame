@@ -469,3 +469,9 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - The *Delivered* card (and its product list) now stays for one hour instead of two, also after a restart.
 
+## 0.53
+
+- **Kifli details redesigned** (plan D, chosen from four sketches). Left: a status card, 560 px wide, with the kicker (*Kifli · Today / On the way / Delayed / Delivered*), the estimate or the delivery time in large type (green once delivered), the day, the slot and, on the way, the minutes to go; a vertical timeline *Placed* → *Packed* → *On the way* → *Delivered*; Kifli's message in quotes; *Close* and, after delivery, a bar with how many items are ticked.
+- **The timeline** is built from what Kifli sends: *Placed* always, with the order time (`orderTime`); *Packed* once Kifli has a message (the title, for example *Készül a rendelésed!*, shows under it while it is the current step); *On the way* when the title says so, with Kifli's extra line (how many bags); *Delivered* when Kifli reports it, with the time the TV noticed. Kifli has no separate step field, so these are inferred from those messages.
+- **Right: the products in two columns**, seven rows (fourteen items) in view, *▼ n more* below when there are more. Before delivery Up and Down scroll a row at a time and OK closes. After delivery each row has a tick circle; the arrows move between items (Left and Right between the columns, Up and Down by a row, the list follows the focus), OK ticks or unticks, Back closes. Ticked rows fade and are struck through. Ticks are kept in memory only, per order, for as long as the TV is on.
+

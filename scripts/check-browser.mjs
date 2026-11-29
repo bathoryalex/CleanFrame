@@ -158,7 +158,7 @@ async function page(options = {}) {
   // Kifli: a local stand-in for identity.kifli.hu (registration, tokens) and the MCP server (JSON-RPC).
   const kday = (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date());
   current.__kifli = { code: false, registers: [], tokens: [], calls: [], sse: false, day: kday,
-    upcoming: { success: true, orders: [{ id: 1020000001, itemsCount: 25, deliveryType: 'COURIER', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' }, state: 'UPCOMING', items: [{ name: 'Sample bread', textualAmount: '500 g', amount: 2, images: ['https://cdn.kifli.hu/images/grocery/products/1/1.jpg'] }, { name: 'Sample juice', textualAmount: '1 l', amount: 1, images: ['https://cdn.kifli.hu/images/grocery/products/2/2.jpg'] }, { name: 'Sample photo elsewhere', textualAmount: '1 db', amount: 1, images: ['https://example.com/x.jpg'] }].concat(Array.from({ length: 9 }, (_, i) => ({ name: 'Sample item ' + (i + 4), textualAmount: '100 g', amount: 1 }))), address: 'Sample street 1', deliveryNote: 'Sample note' }],
+    upcoming: { success: true, orders: [{ id: 1020000001, itemsCount: 25, deliveryType: 'COURIER', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' }, state: 'UPCOMING', items: [{ name: 'Sample bread', textualAmount: '500 g', amount: 2, images: ['https://cdn.kifli.hu/images/grocery/products/1/1.jpg'] }, { name: 'Sample juice', textualAmount: '1 l', amount: 1, images: ['https://cdn.kifli.hu/images/grocery/products/2/2.jpg'] }, { name: 'Sample photo elsewhere', textualAmount: '1 db', amount: 1, images: ['https://example.com/x.jpg'] }].concat(Array.from({ length: 15 }, (_, i) => ({ name: 'Sample item ' + (i + 4), textualAmount: '100 g', amount: 1 }))), orderTime: kday + 'T11:01:24.000+0100', address: 'Sample street 1', deliveryNote: 'Sample note' }],
       message: 'Found 1 upcoming orders.', deliveryAnnouncements: [{ type: 'positive', closable: false, title: 'Készül a rendelésed!', content: 'A termékeket most helyezzük a táskákba. A rendelésed várhatóan <span>17:22-kor</span> kézbesíti a futár. Nemsokára találkozunk!',
         buttons: [{ text: 'A rendeléshez', link: '/felhasznalo/rendelesek?orderId=1020000001' }], updatedAt: '2026-11-26T13:49:19+01:00', isDelayed: false }] },
     byId: { success: true, orders: [{ id: 1020000001, itemsCount: 25, state: 'DELIVERED', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' }, items: [{ name: 'Sample bread', textualAmount: '500 g', quantity: 2 }, { name: 'Sample juice', textualAmount: '1 l', quantity: 1 }], address: 'Sample street 1' }], message: 'Found 1 order.' } };
@@ -1150,16 +1150,18 @@ try {
     await nav('up'); await nav('left');
     check('Left from the first Home control focuses the Kifli card', (await call('where')).zone === 'kifli' && await current.evaluate(() => document.querySelector('.cap-kifli').classList.contains('is-focus')), await call('where'));
     await nav('ok'); await current.waitForFunction(() => document.querySelector('.kf-big'));
-    check('OK opens the details: the estimate, the booked slot, Kifli’s own message and the item count over the list', await current.evaluate(() => /(about|kb\.) 17:22/.test(document.querySelector('.kf-big').textContent) && /17:30–17:45/.test(document.querySelector('.kf-slot').textContent)
-      && document.querySelector('.kf-title').textContent === 'Készül a rendelésed!' && /várhatóan 17:22-kor kézbesíti/.test(document.querySelector('.kf-msg').textContent) && /25/.test(document.querySelector('.kf-items-head').textContent) && !/25 (items|tétel)/.test(document.querySelector('.kf-meta').textContent)));
+    check('OK opens the details: the estimate, the slot, Kifli’s message and the item count over the list', await current.evaluate(() => /(about|kb\.) 17:22/.test(document.querySelector('.kf-big').textContent) && /17:30–17:45/.test(document.querySelector('.kf-slot').textContent)
+      && /várhatóan 17:22-kor kézbesíti/.test(document.querySelector('.kf-msg').textContent) && /25/.test(document.querySelector('.kf-items-head').textContent)));
+    check('The timeline shows placed at its time and packing as the current step', await current.evaluate(() => { const st = [...document.querySelectorAll('.kf-st')];
+      return st.length === 4 && /11:01/.test(st[0].textContent) && st[1].classList.contains('is-now') && /Készül a rendelésed!/.test(st[1].textContent) && !st[2].classList.contains('is-on') && !document.querySelector('.kf-ck'); }));
     check('The details list the products with count, pack size and photo', await current.evaluate(() => { const rows = [...document.querySelectorAll('.kf-row')];
-      return rows.length === 12 && rows[0].querySelector('.kf-name').textContent === 'Sample bread' && rows[0].querySelector('.kf-qty').textContent === '2 × 500 g' && /^https:\/\/cdn\.kifli\.hu\//.test(rows[0].querySelector('.kf-img').getAttribute('src'))
+      return rows.length === 18 && rows[0].querySelector('.kf-name').textContent === 'Sample bread' && rows[0].querySelector('.kf-qty').textContent === '2 × 500 g' && /^https:\/\/cdn\.kifli\.hu\//.test(rows[0].querySelector('.kf-img').getAttribute('src'))
         && rows[1].querySelector('.kf-qty').textContent === '1 l' && rows[2].querySelector('.kf-img.is-empty'); }));
     for (let i = 0; i < 5; i++) await nav('down');
     const kfDown = await current.evaluate(() => document.querySelector('.kf-list').style.transform);
     for (let i = 0; i < 5; i++) await nav('up');
     const kfUp = await current.evaluate(() => document.querySelector('.kf-list').style.transform);
-    check('Down scrolls the product list to its end, Up brings it back', kfDown === 'translate3d(0px, -264px, 0px)' && kfUp === 'translate3d(0px, 0px, 0px)', [kfDown, kfUp]);
+    check('Down scrolls the two-column list to its end, Up brings it back', kfDown === 'translate3d(0px, -184px, 0px)' && kfUp === 'translate3d(0px, 0px, 0px)', [kfDown, kfUp]);
     check('The products stay in memory only', await current.evaluate(() => !/Sample bread/.test(JSON.stringify(localStorage))));
     await nav('back');
     check('Back closes the details', (await state()).view === 'home');
@@ -1168,8 +1170,8 @@ try {
       additionalContent: '<span>Courier</span>  <span>3</span> táskát kézbesít neked.', buttons: [{ text: 'A rendeléshez', link: '/felhasznalo/rendelesek?orderId=1020000001' }], updatedAt: '2026-11-29T16:16:25+01:00', isDelayed: false };
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli') && /16:34/.test(document.querySelector('.kifli-t').textContent));
     check('On the way the card says so and takes the time, not the minutes', await current.evaluate(() => /(On the way|Úton)/.test(document.querySelector('.kifli-k').textContent) && /(about|kb\.) 16:34/.test(document.querySelector('.kifli-t').textContent)));
-    await nav('up'); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelector('.kf-extra'));
-    check('The details add Kifli’s extra line', await current.evaluate(() => /3 táskát kézbesít/.test(document.querySelector('.kf-extra').textContent) && /16:34/.test(document.querySelector('.kf-big').textContent)));
+    await nav('up'); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-st.is-on').length === 3);
+    check('On the way the timeline moves on and shows Kifli’s extra line', await current.evaluate(() => { const st = [...document.querySelectorAll('.kf-st')]; return st[2].classList.contains('is-now') && /3 táskát kézbesít/.test(st[2].textContent) && /16:34/.test(document.querySelector('.kf-big').textContent); }));
     await nav('back');
     // Kifli says the order is late; the answer arrives as an event stream this time.
     K.upcoming.deliveryAnnouncements[0].isDelayed = true; K.upcoming.deliveryAnnouncements[0].content = 'Sajnos késünk. A rendelésed várhatóan <span>17:58-kor</span> érkezik.'; K.sse = true;
@@ -1178,13 +1180,20 @@ try {
     // Delivered: the order leaves the upcoming list and Kifli reports it delivered.
     K.upcoming = { success: true, data: null, message: 'No upcoming orders found. You don\'t have any active or upcoming orders at the moment.', is_empty: true }; K.sse = false;
     await nav('up'); await nav('left'); await nav('ok');
-    await current.waitForFunction(() => document.querySelector('.cap-kifli.is-done') || /(Delivered|Kiszállítva)/.test((document.querySelector('.kf-big') || {}).textContent || ''), null, { timeout: 10000 });
+    await current.waitForFunction(() => document.querySelector('.cap-kifli.is-done') || /(Delivered|Kiszállítva)/.test((document.querySelector('.kf-k') || {}).textContent || ''), null, { timeout: 10000 });
     check('After delivery Kifli is asked about that one order', K.calls.some(c => c.method === 'tools/call' && c.args.order_id === 1020000001));
     await nav('back'); await current.waitForFunction(() => document.querySelector('.cap-kifli.is-done'));
     check('The card says Delivered with a tick', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kifli-k').textContent) && !!document.querySelector('.cap-kifli.is-done .kifli-mark svg')));
     await nav('up'); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-row').length);
-    check('After delivery the details still list the products, with their photos', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kf-big').textContent)
-      && document.querySelectorAll('.kf-row').length === 12 && !!document.querySelector('.kf-row img.kf-img')));
+    check('After delivery the details still list the products, with their photos and a tick circle each', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kf-k').textContent)
+      && document.querySelectorAll('.kf-row').length === 18 && !!document.querySelector('.kf-row img.kf-img') && document.querySelectorAll('.kf-ck').length === 18 && document.querySelectorAll('.kf-st.is-on').length === 4));
+    await nav('ok'); await nav('right'); await nav('ok'); await nav('down'); await nav('ok'); await nav('ok');
+    check('OK ticks the focused item and again unticks it; the arrows move between the two columns', await current.evaluate(() => { const r = [...document.querySelectorAll('.kf-row')];
+      return r[0].classList.contains('is-ticked') && r[1].classList.contains('is-ticked') && !r[3].classList.contains('is-ticked') && r[3].classList.contains('is-focus') && /2 \/ 18/.test(document.querySelector('.kf-prog').textContent); }));
+    for (let i = 0; i < 8; i++) await nav('down');
+    check('Moving down to the last items scrolls the list', await current.evaluate(() => document.querySelector('.kf-list').style.transform !== 'translate3d(0px, 0px, 0px)' && document.querySelectorAll('.kf-row')[17].classList.contains('is-focus')));
+    await nav('back'); await nav('up'); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelector('.kf-prog'));
+    check('The ticks stay while the TV is on', await current.evaluate(() => /2 \/ 18/.test(document.querySelector('.kf-prog').textContent)));
     await nav('back');
     check('Only the delivered order’s number and time are stored', await current.evaluate(() => { const k = JSON.parse(localStorage.getItem('cleanframe.kifli.v1')); return k.done && k.done.id === 1020000001 && typeof k.done.at === 'number' && !/Sample/.test(JSON.stringify(localStorage)); }));
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli.is-done'), null, { timeout: 10000 });
