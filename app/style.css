@@ -1526,3 +1526,4 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .row-cue.kf-before,.row-cue.kf-after{position:absolute;right:0;left:auto;opacity:0;transition:opacity 160ms linear}
 .row-cue.kf-before{top:44px}.row-cue.kf-after{bottom:-44px}
 .row-cue.kf-before.is-on,.row-cue.kf-after.is-on{opacity:.8}
+.kf-extra{display:block;margin-top:10px;opacity:.85}

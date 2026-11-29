@@ -1163,6 +1163,14 @@ try {
     check('The products stay in memory only', await current.evaluate(() => !/Sample bread/.test(JSON.stringify(localStorage))));
     await nav('back');
     check('Back closes the details', (await state()).view === 'home');
+    // On the way: Kifli's message now starts with the minutes; the time is the second highlighted part.
+    K.upcoming.deliveryAnnouncements[0] = { type: 'positive', closable: false, title: 'A rendelésed úton van!', content: 'A rendelésed körülbelül <span>17</span> percen belül érkezik, kb. <span>16:34-kor</span>.',
+      additionalContent: '<span>Courier</span>  <span>3</span> táskát kézbesít neked.', buttons: [{ text: 'A rendeléshez', link: '/felhasznalo/rendelesek?orderId=1020000001' }], updatedAt: '2026-11-29T16:16:25+01:00', isDelayed: false };
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli') && /16:34/.test(document.querySelector('.kifli-t').textContent));
+    check('On the way the card says so and takes the time, not the minutes', await current.evaluate(() => /(On the way|Úton)/.test(document.querySelector('.kifli-k').textContent) && /(about|kb\.) 16:34/.test(document.querySelector('.kifli-t').textContent)));
+    await nav('up'); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelector('.kf-extra'));
+    check('The details add Kifli’s extra line', await current.evaluate(() => /3 táskát kézbesít/.test(document.querySelector('.kf-extra').textContent) && /16:34/.test(document.querySelector('.kf-big').textContent)));
+    await nav('back');
     // Kifli says the order is late; the answer arrives as an event stream this time.
     K.upcoming.deliveryAnnouncements[0].isDelayed = true; K.upcoming.deliveryAnnouncements[0].content = 'Sajnos késünk. A rendelésed várhatóan <span>17:58-kor</span> érkezik.'; K.sse = true;
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli.is-late'));

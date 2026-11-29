@@ -412,6 +412,7 @@ window.CleanFrameI18n = {
     'Kifli didn’t answer ({0}).': 'A Kifli nem válaszolt ({0}).',
     'about {0}': 'kb. {0}',
     'Delayed': 'Késik',
+    'On the way': 'Úton',
     'Delivered': 'Kiszállítva',
     'Shows your next Kifli delivery beside the song: the day, and Kifli’s estimated arrival or the booked time slot. Frame Home only reads your orders.': 'A következő Kifli-kiszállításodat mutatja a dal mellett: a napot, és a Kifli becsült érkezési idejét vagy a foglalt idősávot. A Frame Home csak olvassa a rendeléseidet.',
     'Next delivery on Home': 'Következő kiszállítás a Kezdőlapon',

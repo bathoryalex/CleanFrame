@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.52.3';
+  var APP_VERSION = '0.52.4';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2188,7 +2188,7 @@
   function kfSlot(n) { return kfTime(n.slot.from) + '–' + kfTime(n.slot.to); }
   /* Kifli's estimate when it gives one, else the booked slot. */
   function kfWhen(n) { return n.eta ? T('about {0}', kfTime(n.eta)) : kfSlot(n); }
-  function kifliLine(n) { return kfDay(n.slot.day) + ' · ' + kfWhen(n) + (n.delayed ? ' · ' + T('Delayed') : ''); }
+  function kifliLine(n) { return kfDay(n.slot.day) + ' · ' + kfWhen(n) + (n.delayed ? ' · ' + T('Delayed') : n.onWay ? ' · ' + T('On the way') : ''); }
   function kifliDoneOn() { return !!(kif.done && Date.now() - kif.done.at < 30 * 60000); }
   function kifliVisible() { return !!(kifliOn() && S.c.kifliShow !== 'off' && (kif.next || kifliDoneOn())); }
   /* Every 2 minutes from two hours before the slot until two hours after it, every 5 on the day,
@@ -2238,7 +2238,7 @@
   function kifliHtml(focus) {
     var n = kif.next, small, big;
     if (!kifliVisible()) return '';
-    if (n) { small = n.delayed ? T('Delayed') : kfDay(n.slot.day); big = kfWhen(n); }
+    if (n) { small = n.delayed ? T('Delayed') : n.onWay ? T('On the way') : kfDay(n.slot.day); big = kfWhen(n); }
     else { small = T('Delivered'); big = fmtHM(kif.done.at); }
     return '<span class="cap-kifli' + (n && n.delayed ? ' is-late' : '') + (n ? '' : ' is-done') + (focus ? ' is-focus' : '') + '" data-z="kifli" data-i="0" data-action="home.kifli" role="button" aria-label="' + esc('Kifli: ' + small + ', ' + big) + '">'
       + '<span class="kifli-mark">' + icon(n ? 'van' : 'check') + '</span><span class="kifli-text"><span class="kifli-k">Kifli · ' + esc(small) + '</span><span class="kifli-t">' + esc(big) + '</span></span></span>';
@@ -3998,7 +3998,7 @@
       setHTML(el.big, esc(n ? kfWhen(n) : kifliDoneOn() ? T('Delivered') : T('No delivery on the way')));
       setHTML(el.slot, esc(n ? kfDay(n.slot.day) + ' · ' + T('Booked slot {0}', kfSlot(n)) + (n.delayed ? ' · ' + T('Delayed') : '') : kifliDoneOn() ? T('Kifli reports it delivered (checked at {0}).', fmtHM(kif.done.at)) : ''));
       setHTML(el.title, esc(n && n.title || ''));
-      setHTML(el.msg, esc(n && n.message || (n ? T('Kifli has not sent an estimate yet. The booked slot is shown.') : '')));
+      setHTML(el.msg, esc(n && n.message || (n ? T('Kifli has not sent an estimate yet. The booked slot is shown.') : '')) + (n && n.extra ? '<span class="kf-extra">' + esc(n.extra) + '</span>' : ''));
       el.note.hidden = !n;
       setHTML(el.meta, esc([n && n.items && !(n.list && n.list.length) ? T('{0} items', n.items) : '', kif.at ? T('Checked at {0}', fmtHM(kif.at)) : '', kif.err ? kifliErrText(kif.err) : ''].filter(Boolean).join(' · ')));
       setHTML(el.acts, '<button type="button" tabindex="-1" class="btn is-focus" data-z="act" data-i="0" data-action="kifli.close"><span>' + T('Close') + '</span></button>');

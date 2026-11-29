@@ -141,10 +141,14 @@
     return m ? { day: m[1], from: pad(m[2]), to: pad(m[3]), type: String(o.deliverySlot.type || '') } : null;
   }
   function pad(t) { return t.length === 4 ? '0' + t : t; }
-  /* Kifli's estimate is free text ("…várhatóan <span>17:22-kor</span> kézbesíti a futár…"): the time in
-     the highlighted part, else the first time in the message. */
+  /* Kifli's estimate is free text. While packing: "…várhatóan <span>17:22-kor</span> kézbesíti a futár…";
+     on the way: "…körülbelül <span>17</span> percen belül érkezik, kb. <span>16:34-kor</span>." The first
+     highlighted part that is a time, else the first time anywhere in the message. */
+  var TIME = /\b(\d{1,2})[:.](\d{2})\b/;
   function etaOf(content) {
-    var span = /<span[^>]*>([^<]*)<\/span>/i.exec(content || ''), m = /\b(\d{1,2})[:.](\d{2})\b/.exec(span ? span[1] : '') || /\b(\d{1,2})[:.](\d{2})\b/.exec(plain(content));
+    var re = /<span[^>]*>([^<]*)<\/span>/gi, s, m = null;
+    while (!m && (s = re.exec(content || ''))) m = TIME.exec(s[1]);
+    m = m || TIME.exec(plain(content));
     return m && +m[1] < 24 && +m[2] < 60 ? pad(m[1] + ':' + m[2]) : '';
   }
   function announcementFor(list, id, only) {
@@ -167,7 +171,8 @@
   function summary(o, list, only) {
     var a = announcementFor(list, o.id, only), slot = slotOf(o);
     return { id: +o.id || 0, state: String(o.state || ''), slot: slot, items: +o.itemsCount || 0, list: itemsOf(o),
-      eta: a ? etaOf(a.content) : '', title: a ? plain(a.title) : '', message: a ? plain(a.content) : '',
+      eta: a ? etaOf(a.content) : '', title: a ? plain(a.title) : '', message: a ? plain(a.content) : '', extra: a ? plain(a.additionalContent) : '',
+      onWay: !!(a && /úton|on the way|unterwegs/i.test(plain(a.title))),
       delayed: !!(a && a.isDelayed), tone: a ? String(a.type || '') : '', updated: a && a.updatedAt || '' };
   }
   /* done(err, next) with next null when nothing is on its way. The soonest upcoming order wins. */
