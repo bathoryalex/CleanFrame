@@ -1176,7 +1176,7 @@ try {
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli.is-late'));
     check('A late order turns the card amber and shows the new estimate', await current.evaluate(() => /(Delayed|Késik)/.test(document.querySelector('.kifli-k').textContent) && /17:58/.test(document.querySelector('.kifli-t').textContent)));
     // Delivered: the order leaves the upcoming list and Kifli reports it delivered.
-    K.upcoming = { success: true, orders: [], message: 'Found 0 upcoming orders.', deliveryAnnouncements: [] }; K.sse = false;
+    K.upcoming = { success: true, data: null, message: 'No upcoming orders found. You don\'t have any active or upcoming orders at the moment.', is_empty: true }; K.sse = false;
     await nav('up'); await nav('left'); await nav('ok');
     await current.waitForFunction(() => document.querySelector('.cap-kifli.is-done') || /(Delivered|Kiszállítva)/.test((document.querySelector('.kf-big') || {}).textContent || ''), null, { timeout: 10000 });
     check('After delivery Kifli is asked about that one order', K.calls.some(c => c.method === 'tools/call' && c.args.order_id === 1020000001));
