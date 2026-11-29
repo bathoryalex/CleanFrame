@@ -533,3 +533,11 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **Departures sheet:** the source line (*Data: BKK FUTÁR · Checked at …*) has a gap above it instead of touching the stop cards.
 - README screenshots retaken (Home with the departures and a rain alert, Kifli, both Settings looks, the Layout pivot, Apps on Home) and new ones of the calendar month, the weather forecast and the departures.
 
+## 0.57
+
+- **Arrangement: Default or Custom** (Settings → Layout, new group *Between the bars: clock and widgets*; `homeLayout`, stored with the other preferences and in backups). Default is the Home as before.
+- **Custom** places four blocks on a 7 × 5 grid between the top bar and the dock (the caption from 132 px below the top to 142 px above the bottom, 72 px from the sides): the clock, the date and weather line (with Alexa readings), the calendar panel and the departures (`homeCells`, cell `"rc"`, row 0–4, column 0–6). The odd counts give a middle column and row, so a block can sit exactly in the centre. It starts as clock and date/weather in the top middle cell, the calendar one row below and the departures two rows below, which looks like Default.
+- **Placing:** blocks in the same cell stack in that order as one group. After each render a group is centred on its cell and kept inside the area; then, top to bottom, a group that would cover one already placed (with a 16 px gap) moves down below it. Groups keep their own width (`max-content`), so one near the right edge is not squeezed. Panels are full cards (no downward fade) in Custom.
+- **Arrange Home** (listed under Arrangement while it is Custom) closes Settings and shows the 35 cells on Home with dashed outlines; the top bar and the dock are dimmed. Left/Up and Right/Down choose a block (only blocks that show now), its name above it. OK picks it up (it glows and its cell is outlined), the arrows move it one cell, stopping at the edges; every move is saved. OK or Back puts it down; Back again finishes. The Home button also ends it.
+- With Custom the large clock styles always apply (Corner counts as Centre), and the song sits in the top bar as with the centred clock. Focus order (Up from the apps: departures, calendar, weather, top row) does not change with the arrangement.
+

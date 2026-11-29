@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.56.3';
+  var APP_VERSION = '0.57.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -30,8 +30,8 @@
   }
   window.FrameText = T;
   /* Saved preferences outside the appearance bundle: they apply at once and load nothing. */
-  var PREF_VALUES = { lang: ['en', 'hu'], clock: ['24', '12'], date: ['off', 'on'], clockPos: ['corner', 'center', 'large'], weather: ['off', 'now', 'day'], spotifyShow: ['on', 'off'], kifliShow: ['on', 'off'], bkkShow: ['on', 'off'], keyHints: ['auto', 'pressed', 'always', 'off'], switchStyle: ['both', 'icons', 'text'], clockStyle: ['classic', 'thin', 'led', 'flip'], seconds: ['off', 'on'], layoutView: ['dock', 'tiles', 'modern'], holidays: ['off', 'on'], namedays: ['off', 'on'], calShow: ['on', 'off'], topStyle: ['cards', 'bar'], settingsLook: ['original', 'metro'] };
-  var PREF_NAMES = { en: 'English', hu: 'Magyar', '24': '24-hour', '12': '12-hour', corner: 'Corner', center: 'Centre', large: 'Large', off: 'Off', on: 'On', now: 'Basic', day: 'Full', both: 'Both', icons: 'Icons', text: 'Text', classic: 'Classic', thin: 'Thin', led: 'LED', flip: 'Flip', list: 'List', dock: 'Dock', tiles: 'Tiles', modern: 'Modern dock', cards: 'Separate widgets', bar: 'Dock', original: 'Original', metro: 'Metro' };
+  var PREF_VALUES = { lang: ['en', 'hu'], clock: ['24', '12'], date: ['off', 'on'], clockPos: ['corner', 'center', 'large'], weather: ['off', 'now', 'day'], spotifyShow: ['on', 'off'], kifliShow: ['on', 'off'], bkkShow: ['on', 'off'], keyHints: ['auto', 'pressed', 'always', 'off'], switchStyle: ['both', 'icons', 'text'], clockStyle: ['classic', 'thin', 'led', 'flip'], seconds: ['off', 'on'], layoutView: ['dock', 'tiles', 'modern'], holidays: ['off', 'on'], namedays: ['off', 'on'], calShow: ['on', 'off'], topStyle: ['cards', 'bar'], settingsLook: ['original', 'metro'], homeLayout: ['default', 'custom'] };
+  var PREF_NAMES = { default: 'Default', custom: 'Custom', en: 'English', hu: 'Magyar', '24': '24-hour', '12': '12-hour', corner: 'Corner', center: 'Centre', large: 'Large', off: 'Off', on: 'On', now: 'Basic', day: 'Full', both: 'Both', icons: 'Icons', text: 'Text', classic: 'Classic', thin: 'Thin', led: 'LED', flip: 'Flip', list: 'List', dock: 'Dock', tiles: 'Tiles', modern: 'Modern dock', cards: 'Separate widgets', bar: 'Dock', original: 'Original', metro: 'Metro' };
   WALLS.forEach(function (w) { w.ut = w.ut || { tr: 'light', br: 'light' }; w.frostVeil = w.frostVeil || .12; });
   var MODES = [
     { id: 'fixed', name: 'Fixed', min: 0 }, { id: 'open', name: 'Each time Home opens', min: 0 },
@@ -533,7 +533,8 @@
       alexaReadings: cleanReadings(s), alexaSwitches: cleanSwitches(s), alexaGroups: cleanGroups(s.alexaGroups), alexaKeys: cleanKeys(s.alexaKeys), alexaIcons: cleanIcons(s.alexaIcons), alexaNames: cleanNames(s.alexaNames),
       spotifyShow: pick(s.spotifyShow, PREF_VALUES.spotifyShow, 'on'), kifliShow: pick(s.kifliShow, PREF_VALUES.kifliShow, 'on'), bkkShow: pick(s.bkkShow, PREF_VALUES.bkkShow, 'on'), keyHints: pick(s.keyHints === 'on' || s.keyHints === 'top' ? 'auto' : s.keyHints, PREF_VALUES.keyHints, 'auto'), switchStyle: pick(s.switchStyle, PREF_VALUES.switchStyle, 'both'),
       clockStyle: pick(s.clockStyle, PREF_VALUES.clockStyle, 'classic'), seconds: pick(s.seconds, PREF_VALUES.seconds, 'off'), dockStyle: s.dockStyle === 'tiles' || s.dockStyle === 'modern' ? s.dockStyle : 'shelf',
-      holidays: pick(s.holidays, PREF_VALUES.holidays, 'off'), namedays: pick(s.namedays, PREF_VALUES.namedays, 'off'), calShow: pick(s.calShow, PREF_VALUES.calShow, 'on'), topStyle: pick(s.topStyle, PREF_VALUES.topStyle, 'cards'), settingsLook: pick(s.settingsLook, PREF_VALUES.settingsLook, 'original')
+      holidays: pick(s.holidays, PREF_VALUES.holidays, 'off'), namedays: pick(s.namedays, PREF_VALUES.namedays, 'off'), calShow: pick(s.calShow, PREF_VALUES.calShow, 'on'), topStyle: pick(s.topStyle, PREF_VALUES.topStyle, 'cards'), settingsLook: pick(s.settingsLook, PREF_VALUES.settingsLook, 'original'),
+      homeLayout: pick(s.homeLayout, PREF_VALUES.homeLayout, 'default'), homeCells: cleanCells(s.homeCells)
     };
   }
   function serialise(c) {
@@ -576,7 +577,7 @@
     c.wifiSsid = S.c.wifiSsid; c.wifiPass = S.c.wifiPass; c.wifiSec = S.c.wifiSec;
     c.lang = S.c.lang; c.clock = S.c.clock; c.clockPos = S.c.clockPos; c.date = S.c.date; c.weather = S.c.weather;
     c.customAt = S.c.customAt; c.customTone = S.c.customTone; c.relayTopic = S.c.relayTopic; c.relayAt = S.c.relayAt; c.relaySince = S.c.relaySince;
-    c.alexaReadings = S.c.alexaReadings; c.alexaSwitches = S.c.alexaSwitches; c.alexaGroups = S.c.alexaGroups; c.alexaKeys = S.c.alexaKeys; c.alexaIcons = S.c.alexaIcons; c.alexaNames = S.c.alexaNames; c.spotifyShow = S.c.spotifyShow; c.kifliShow = S.c.kifliShow; c.bkkShow = S.c.bkkShow; c.keyHints = S.c.keyHints; c.switchStyle = S.c.switchStyle; c.clockStyle = S.c.clockStyle; c.seconds = S.c.seconds; c.dockStyle = S.c.dockStyle; c.holidays = S.c.holidays; c.namedays = S.c.namedays; c.calShow = S.c.calShow; c.topStyle = S.c.topStyle; c.settingsLook = S.c.settingsLook;
+    c.alexaReadings = S.c.alexaReadings; c.alexaSwitches = S.c.alexaSwitches; c.alexaGroups = S.c.alexaGroups; c.alexaKeys = S.c.alexaKeys; c.alexaIcons = S.c.alexaIcons; c.alexaNames = S.c.alexaNames; c.spotifyShow = S.c.spotifyShow; c.kifliShow = S.c.kifliShow; c.bkkShow = S.c.bkkShow; c.keyHints = S.c.keyHints; c.switchStyle = S.c.switchStyle; c.clockStyle = S.c.clockStyle; c.seconds = S.c.seconds; c.dockStyle = S.c.dockStyle; c.holidays = S.c.holidays; c.namedays = S.c.namedays; c.calShow = S.c.calShow; c.topStyle = S.c.topStyle; c.settingsLook = S.c.settingsLook; c.homeLayout = S.c.homeLayout; c.homeCells = S.c.homeCells;
     return c;
   }
   function snap() { return { home: S.c.home.slice(), recent: S.c.recent.slice() }; }
@@ -785,6 +786,7 @@
     key: function (t, k) {
       var f = t.f, h = S.c.home, U = utils(), x = axes(), i = ensureSel();
       if (hdmiBack(k)) return;
+      if (S.gridEdit) { gridKey(k); return; }
       if (f.zone === 'music') {
         if (!musicVisible()) f.zone = kifliVisible() ? 'kifli' : 'apps';
         else {
@@ -1259,7 +1261,9 @@
       { id: 'iconStyle', title: T('Icon style'), horizontal: true, items: options('iconStyle', ['color', 'minimal']) },
       { id: 'topStyle', group: T('Top bar: widgets and controls'), title: T('Style'), horizontal: true, items: options('topStyle', PREF_VALUES.topStyle) },
       { id: 'controls', title: T('Wi‑Fi, All apps and Settings'), horizontal: true, items: options('controls', ['text', 'icons', 'both']) }
-    ].concat(FA ? [{ id: 'switchStyle', title: T('Alexa switches'), horizontal: true, items: options('switchStyle', ['text', 'icons', 'both']) }] : []);
+    ].concat(FA ? [{ id: 'switchStyle', title: T('Alexa switches'), horizontal: true, items: options('switchStyle', ['text', 'icons', 'both']) }] : []).concat([
+      { id: 'homeLayout', group: T('Between the bars: clock and widgets'), title: T('Arrangement'), horizontal: true, items: options('homeLayout', PREF_VALUES.homeLayout) }
+    ]).concat(S.c.homeLayout === 'custom' ? [{ id: 'homeArrange', title: '', items: [{ action: 'home.arrange', label: T('Arrange Home'), description: T('Move the clock, the date and weather, the calendar and the departures on a 7 × 5 grid') }] }] : []);
     function focusSections() { return [
       { id: 'focus', title: T('Focus style'), horizontal: true, items: options('focus', ['type', 'glass']) },
       { id: 'material', title: T('Material'), horizontal: true, items: options('material', ['soft', 'frost', 'tint'], inactive),
@@ -1400,6 +1404,7 @@
     else if (item.action === 'backup.create') startBackup('export');
     else if (item.action === 'backup.restore') startBackup('import');
     else if (item.action === 'system.samsung') perform('Samsung Home', FrameDevice.home);
+    else if (item.action === 'home.arrange') startGridEdit();
   }
   V.appearance = {
     norm: function (t) {
@@ -1770,7 +1775,7 @@
      them; under the clock it may use up to 760 px. Then long titles scroll. */
   var MUSIC_W = 570;
   /* The song sits in the top row when the clock is centred, and always in the top Dock bar. */
-  function musicOnTop() { return S.c.clockPos !== 'corner' || S.c.topStyle === 'bar'; }
+  function musicOnTop() { return clockPosNow() !== 'corner' || S.c.topStyle === 'bar'; }
   /* The Kifli card's width and the gap before it, when it shares the top row with the song. */
   function kifliRoom() { var k = musicEl.querySelector('.cap-kifli'), sr = sceneEl.getBoundingClientRect(); return k ? Math.ceil(k.getBoundingClientRect().width / (sr.width / 1920 || 1)) + 14 : 0; }
   function fitMusic(inCorner) {
@@ -3101,7 +3106,7 @@
     var t = top(), sheet = !!V[t.id].sheet, shown = wall(S.shown ? S.shown.wall : S.c.wall), palette = ADAPTIVE_INK[shown.id];
     var adaptive = applyAdaptiveInk(palette), tr = adaptive && palette.tr ? palette.tr.pol : shown.ut.tr, br = adaptive && palette.br ? palette.br.pol : shown.ut.br;
     S.c.layoutView = S.c.dockStyle === 'shelf' ? 'dock' : S.c.dockStyle;
-    stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + S.c.clockPos + (S.c.clockPos !== 'corner' ? ' clock-big' : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '');
+    stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + clockPosNow() + (clockPosNow() !== 'corner' ? ' clock-big' : '') + (gridOn() ? ' home-grid' + (S.gridEdit ? ' is-grid-edit' : '') : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '');
     if (!adaptive && shown.clockInk) stage.style.setProperty('--clock-ink', shown.clockInk);
     else stage.style.removeProperty('--clock-ink');
     if (!adaptive && shown.dockClockInk) stage.style.setProperty('--dock-clock-ink', shown.dockClockInk);
@@ -3562,6 +3567,97 @@
       if (els[i]._html !== html) { els[i].innerHTML = html; els[i]._html = html; els[i]._flipShape = ''; }
     }
   }
+  /* ---------- Custom Home arrangement ----------
+     With Layout → Arrangement set to Custom, the clock, the date and weather line, the calendar panel and the
+     departures each sit in one cell of a 7 × 5 grid between the top bar and the dock (cell "rc": row 0–4,
+     column 0–6); the odd counts give a middle column and row, so a block can sit exactly in the centre. Blocks in the same cell stack in this order as one group. A group is centred on its
+     cell and kept inside the area; a group that would cover one placed above it moves down below it.
+     Default keeps the centred Home everyone had before. */
+  var GRID_BLOCKS = ['clock', 'info', 'calendar', 'transit'], GRID_COLS = 7, GRID_ROWS = 5, GRID_HOME = { clock: '03', info: '03', calendar: '13', transit: '23' };
+  var GRID_NAMES = { clock: 'Clock', info: 'Date and weather', calendar: 'Calendar', transit: 'Departures' };
+  function cleanCells(v) {
+    var out = {};
+    GRID_BLOCKS.forEach(function (b) { out[b] = v && typeof v[b] === 'string' && /^[0-4][0-6]$/.test(v[b]) ? v[b] : GRID_HOME[b]; });
+    return out;
+  }
+  function gridOn() { return S.c.homeLayout === 'custom'; }
+  /* The custom grid always uses the large clock styles; Corner counts as Centre there. */
+  function clockPosNow() { return gridOn() && S.c.clockPos === 'corner' ? 'center' : S.c.clockPos; }
+  function gridHtml(blocks) {
+    var cells = S.c.homeCells || GRID_HOME, ed = S.gridEdit, groups = {}, order = [], html = '<span class="hg">', r, c;
+    GRID_BLOCKS.forEach(function (b) {
+      if (!blocks[b]) return;
+      if (!groups[cells[b]]) { groups[cells[b]] = ''; order.push(cells[b]); }
+      groups[cells[b]] += '<span class="hg-b hg-b-' + b + (ed && ed.sel === b ? ' is-sel' + (ed.held ? ' is-held' : '') : '') + '" data-block="' + b + '">' + blocks[b]
+        + (ed ? '<span class="hg-tag">' + esc(T(GRID_NAMES[b])) + '</span>' : '') + '</span>';
+    });
+    order.forEach(function (id) { html += '<span class="hg-g" data-cell="' + id + '">' + groups[id] + '</span>'; });
+    html += '</span>';
+    if (ed) {
+      html += '<span class="hg-guide" aria-hidden="true">';
+      for (r = 0; r < GRID_ROWS; r++) for (c = 0; c < GRID_COLS; c++) html += '<i' + (ed.held && cells[ed.sel] === '' + r + c ? ' class="is-target"' : '') + '></i>';
+      html += '</span><span class="hg-hint">' + (ed.held
+          ? '<span><span class="remote-key">◀ ▶ ▲ ▼</span>' + esc(T('Move {0}', T(GRID_NAMES[ed.sel]))) + '</span><span><span class="remote-key">OK</span>' + esc(T('Put down')) + '</span>'
+          : '<span><span class="remote-key">◀ ▶</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Pick up')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Done')) + '</span>') + '</span>';
+    }
+    return html;
+  }
+  /* Places the groups after they are drawn: centred on their cell, inside the area, below any group
+     placed earlier that they would cover (top to bottom, then left to right). */
+  function layoutGrid() {
+    var box = caption.querySelector('.hg'), W, H, placed = [], list;
+    if (!box) return;
+    W = box.clientWidth; H = box.clientHeight;
+    list = Array.prototype.slice.call(box.querySelectorAll('.hg-g')).map(function (g) {
+      var id = g.getAttribute('data-cell'), r = +id.charAt(0), c = +id.charAt(1), w = g.offsetWidth, h = g.offsetHeight;
+      return { g: g, w: w, h: h, x: Math.max(0, Math.min(W - w, (c + 0.5) * W / GRID_COLS - w / 2)), y: Math.max(0, Math.min(H - h, (r + 0.5) * H / GRID_ROWS - h / 2)) };
+    }).sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    list.forEach(function (it) {
+      var moved = true, guard = 8;
+      while (moved && guard--) {
+        moved = false;
+        placed.forEach(function (p) {
+          if (it.x < p.x + p.w && p.x < it.x + it.w && it.y < p.y + p.h + 16 && p.y < it.y + it.h) { it.y = p.y + p.h + 16; moved = true; }
+        });
+      }
+      placed.push(it);
+      it.g.style.left = Math.round(it.x) + 'px'; it.g.style.top = Math.round(it.y) + 'px';
+    });
+  }
+  /* Blocks that show now, in the order Left and Right walk them while arranging. */
+  function gridBlocks() {
+    var hasInfo = !!(dateLineHtml() || weatherCaptionHtml(false) || readingsCaptionHtml());
+    return GRID_BLOCKS.filter(function (b) { return b === 'clock' || (b === 'info' && hasInfo) || (b === 'calendar' && !!dayPanelHtml(false, false)) || (b === 'transit' && !!transitPanelHtml(false)); });
+  }
+  function startGridEdit() {
+    if (!gridOn()) return;
+    goHome();
+    S.gridEdit = { sel: gridBlocks()[0] || 'clock', held: false };
+    render();
+  }
+  function saveCells(cells) {
+    var c = next(S.c.home.slice(), S.c.recent.slice());
+    c.homeCells = cells;
+    if (!write(c, 'Home arrangement')) S.c.homeCells = cells;
+  }
+  function gridKey(k) {
+    var ed = S.gridEdit, list = gridBlocks(), i = list.indexOf(ed.sel), cells, cell, r, c;
+    if (i < 0) { ed.sel = list[0] || 'clock'; i = 0; }
+    if (!ed.held) {
+      if (k === 'left' || k === 'up') ed.sel = list[(i - 1 + list.length) % list.length];
+      else if (k === 'right' || k === 'down') ed.sel = list[(i + 1) % list.length];
+      else if (k === 'ok') ed.held = true;
+      else if (k === 'back') S.gridEdit = null;
+      return;
+    }
+    if (k === 'ok' || k === 'back') { ed.held = false; return; }
+    cells = cleanCells(S.c.homeCells); cell = cells[ed.sel]; r = +cell.charAt(0); c = +cell.charAt(1);
+    if (k === 'up') r = Math.max(0, r - 1); else if (k === 'down') r = Math.min(GRID_ROWS - 1, r + 1);
+    else if (k === 'left') c = Math.max(0, c - 1); else if (k === 'right') c = Math.min(GRID_COLS - 1, c + 1);
+    else return;
+    cells[ed.sel] = '' + r + c;
+    if (cells[ed.sel] !== cell) saveCells(cells);
+  }
   function clockHtml() {
     var parts = clockParts(), text = styledTime(parts.text) || parts.text, metrics = fontMetrics[homeFont()], suffix;
     if (S.c.clockStyle === 'classic' && metrics && metrics.digitCell) text = text.replace(/[0-9]/g, function (digit) { return '<span class="clock-digit">' + digit + '</span>'; });
@@ -3574,10 +3670,14 @@
     var ch = '';
     var weatherHtml = weatherCaptionHtml(hs.zone === 'weather') + readingsCaptionHtml(), date = dateLineHtml(), html;
     // Centred: date and weather share one smaller line under the clock. Corner: the date is a quiet second line.
-    if (S.c.clockPos !== 'corner') html = '<span class="caption-head"><span class="clock">' + ch + '</span>' + (date || weatherHtml ? '<span class="caption-sub">' + date + weatherHtml + '</span>' : '') + '</span>';
-    else html = '<span class="caption-head"><span class="clock">' + ch + '</span>' + weatherHtml + '</span>' + date;
     var tp = transitPanelHtml(hs.zone === 'transit');
-    html += dayPanelHtml(hs.zone === 'calendar', !!tp) + tp;
+    if (gridOn()) html = gridHtml({ clock: '<span class="caption-head"><span class="clock">' + ch + '</span></span>', info: date || weatherHtml ? '<span class="caption-sub">' + date + weatherHtml + '</span>' : '',
+      calendar: dayPanelHtml(hs.zone === 'calendar', false), transit: tp });
+    else {
+      if (S.c.clockPos !== 'corner') html = '<span class="caption-head"><span class="clock">' + ch + '</span>' + (date || weatherHtml ? '<span class="caption-sub">' + date + weatherHtml + '</span>' : '') + '</span>';
+      else html = '<span class="caption-head"><span class="clock">' + ch + '</span>' + weatherHtml + '</span>' + date;
+      html += dayPanelHtml(hs.zone === 'calendar', !!tp) + tp;
+    }
     /* With the clock in the centre, the song sits alone in the top-left corner. */
     var musicInCorner = musicOnTop();
     if (musicInCorner) setHTML(musicEl, musicHtml(hs.zone === 'music') + kifliHtml(hs.zone === 'kifli'));
@@ -3585,9 +3685,10 @@
     setHTML(keyLegend, keyLegendHtml());
     keyLegend.className = 'key-legend' + (legendOn() && legendRows().length ? ' is-on' : '');
     caption.setAttribute('data-weather', S.c.weather === 'off' || weather.temp === null ? '' : String(weather.temp));
-    if (S.c.apps !== 'icons' && S.c.clockPos === 'corner' && hs.items[hs.i] && hs.zone === 'apps' && reducedDockLabel(hs.items[hs.i].id)) html += '<span class="cap-line full-name">' + esc(app(hs.items[hs.i].id).name) + '</span>';
+    if (S.c.apps !== 'icons' && clockPosNow() === 'corner' && hs.items[hs.i] && hs.zone === 'apps' && reducedDockLabel(hs.items[hs.i].id)) html += '<span class="cap-line full-name">' + esc(app(hs.items[hs.i].id).name) + '</span>';
     setHTML(caption, html);
     patchClock();
+    if (gridOn()) layoutGrid();
     fitMusic(musicInCorner);
   }
 
@@ -4701,6 +4802,7 @@
      selected). The remote test stays open, since it is there to watch these events. */
   function goHome() {
     var guard = 16, t, before;
+    S.gridEdit = null;
     if (top().id === 'remotetest') return;
     while (S.stack.length > 1 && guard--) {
       t = top(); before = S.stack.length;

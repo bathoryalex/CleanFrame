@@ -1469,6 +1469,35 @@ try {
     check('The events take more room than the grid', grid.r > grid.g * 1.4, grid);
     current.__icsExtra = null;
   });
+  await run('Custom Home arrangement: a 7 × 5 grid, arranged with the remote', async () => {
+    await page({ seed: baseline({ clockPos: 'center', date: 'on', homeLayout: 'custom' }) });
+    await current.evaluate(() => {
+      localStorage.setItem('cleanframe.calendar.v1', JSON.stringify({ cals: [{ id: 'c1', url: 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics', name: 'Family', colour: 'teal' }] }));
+      localStorage.setItem('cleanframe.bkk.v1', JSON.stringify({ key: 'BKKKEY12345', picks: [{ stopId: 'BKK_F01234', stop: 'Sample square', routeId: 'BKK_R7E', route: '7E', color: '0A5FA8', text: 'FFFFFF', type: 'BUS', dir: 'Sample terminus' }] })); });
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.hg .cap-cal') && document.querySelector('.hg .tr-panel .tr-row b'));
+    const box = sel => current.evaluate(s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, cx: (b.left + b.right) / 2 }; }, sel);
+    const stageW = await current.evaluate(() => document.querySelector('.stage').getBoundingClientRect().width), scale = stageW / 1920;
+    let clock = await box('.hg-b-clock'), cal = await box('.hg-b-calendar'), tr = await box('.hg-b-transit');
+    check('Custom starts like the default: clock, date and weather, calendar and departures in the middle column, exactly centred, without overlapping', Math.abs(clock.cx - stageW / 2) < 2 && Math.abs(cal.cx - stageW / 2) < 2 && cal.t >= clock.b && tr.t >= cal.b, { clock, cal, tr });
+    await current.evaluate(() => ShoreQA.activate('settings')).catch(() => {}); await scene('settings'); await current.evaluate(() => ShoreQA.activate('settings.group.layout')); await current.waitForTimeout(400);
+    check('Layout has the arrangement choice and Arrange Home', await current.evaluate(() => !!document.querySelector('[data-action="choice.homeLayout.custom"]') && !!document.querySelector('[data-action="home.arrange"]')));
+    await current.evaluate(() => ShoreQA.activate('home.arrange')); await current.waitForFunction(() => document.querySelectorAll('.hg-guide i').length === 35);
+    check('Arranging shows the 35 cells on Home, the clock chosen first', (await state()).view === 'home' && await current.evaluate(() => document.querySelector('.hg-b.is-sel').getAttribute('data-block') === 'clock'));
+    await nav('right'); await nav('right');
+    check('Left and Right choose the block', await current.evaluate(() => document.querySelector('.hg-b.is-sel').getAttribute('data-block') === 'calendar'));
+    await nav('ok'); for (let i = 0; i < 4; i++) await nav('left'); await nav('down');
+    check('OK picks it up, the arrows move it a cell at a time and stop at the edge', await current.evaluate(() => !!document.querySelector('.hg-b.is-held') && document.querySelector('.hg-guide i.is-target') === document.querySelectorAll('.hg-guide i')[2 * 7 + 0]));
+    await nav('ok'); await nav('back');
+    cal = await box('.hg-b-calendar');
+    const saved = await current.evaluate(() => Object.keys(localStorage).map(k => localStorage.getItem(k)).filter(v => /homeCells/.test(v)).map(v => JSON.parse(v).homeCells)[0]);
+    check('OK puts it down, Back finishes; the place is saved and the panel stands at the left edge', !(await current.evaluate(() => document.querySelector('.hg-guide'))) && saved.calendar === '20' && Math.abs(cal.l - 72 * scale) < 3, { saved, cal });
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.hg .cap-cal'));
+    cal = await box('.hg-b-calendar'); const text = await current.evaluate(() => { const e = document.querySelector('.hg-b-transit .tr-to'); return e.scrollWidth <= e.clientWidth + 1; });
+    check('After a restart the panel is still there, and nothing is cut off', Math.abs(cal.l - 72 * scale) < 3 && text);
+    await current.evaluate(() => ShoreQA.activate('settings')).catch(() => {}); await scene('settings'); await current.evaluate(() => ShoreQA.activate('settings.group.layout')); await current.waitForTimeout(300);
+    await current.evaluate(() => ShoreQA.activate('choice.homeLayout.default')); await nav('back'); await nav('back'); await current.waitForTimeout(300);
+    check('Default brings back the usual centred Home', await current.evaluate(() => !document.querySelector('.hg') && !!document.querySelector('.caption > .caption-head')));
+  });
   await run('Kifli: the card shares the top Dock bar with the song', async () => {
     await page({ seed: baseline({ topStyle: 'bar', controls: 'both', clockPos: 'center', alexaSwitches: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Left lamp' }, { id: 'amzn1.alexa.endpoint.lamp-2', name: 'Right lamp' }, { id: 'amzn1.alexa.endpoint.lamp-3', name: 'Piano lamp' }, { id: 'amzn1.alexa.endpoint.plug-1', name: 'Fan' }, { id: 'amzn1.alexa.endpoint.temp-1', name: 'Bedroom' }, { id: 'amzn1.alexa.endpoint.echo-1', name: 'Globe' }] }) });
     await current.evaluate(() => {
@@ -1735,10 +1764,12 @@ try {
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-music') && document.querySelector('.u-lamp'));
     await group('layout');
     const heads = await current.evaluate(() => [...document.querySelectorAll('.set-card-head')].map(e => e.textContent));
-    check('Layout has a bottom bar card and a top bar card', heads.length === 2 && /Bottom bar/i.test(heads[0]) && /Top bar/i.test(heads[1]), heads);
+    check('Layout has a bottom bar card, a top bar card and the arrangement card', heads.length === 3 && /Bottom bar/i.test(heads[0]) && /Top bar/i.test(heads[1]) && /Between the bars/i.test(heads[2]), heads);
     check('The top bar style offers separate widgets and Dock', same(await current.evaluate(() => [...document.querySelectorAll('[data-action^="choice.topStyle."]')].map(e => e.getAttribute('data-action'))), ['choice.topStyle.cards', 'choice.topStyle.bar']));
-    const fit = await current.evaluate(() => { const rows = document.querySelector('#appearanceRows .set-card:last-child').getBoundingClientRect(), hint = document.getElementById('appearanceDesc').getBoundingClientRect(); return { rows: Math.round(rows.bottom), hint: Math.round(hint.top) }; });
-    check('Layout still fits above the OK hint', fit.rows <= fit.hint, fit);
+    for (let i = 0; i < 12; i++) await nav('down');
+    await current.waitForTimeout(400);
+    const fit = await current.evaluate(() => { const rows = document.querySelector('#appearanceRows .set-card:last-child').getBoundingClientRect(), hint = document.getElementById('appearanceDesc').getBoundingClientRect(), f = document.querySelector('#appearanceRows .is-focus'); return { rows: Math.round(rows.bottom), hint: Math.round(hint.top), focus: f && f.getAttribute('data-action') }; });
+    check('Layout scrolls: its last row, the arrangement, comes into view above the OK hint', /homeLayout/.test(fit.focus || '') && fit.rows <= fit.hint, fit);
     await act('choice.topStyle.bar'); await scene('home'); await current.waitForTimeout(300);
     const g = await current.evaluate(() => { const s = document.getElementById('stage').getBoundingClientRect(), r = e => { const b = e.getBoundingClientRect(); return { top: b.top - s.top, bottom: b.bottom - s.top, left: b.left - s.left, right: b.right - s.left, height: b.height }; };
       return { stage: document.getElementById('stage').className.indexOf('top-bar') >= 0, bar: r(document.getElementById('topBar')), music: r(document.querySelector('.cap-music')), tiles: [...document.querySelectorAll('.utils .u')].map(e => r(e)) }; });
@@ -1847,7 +1878,7 @@ try {
   await run('Settings pages: cards, lists that open with OK, preview only where it helps', async () => {
     await page(); await group('layout');
     const cards = await current.evaluate(() => [...document.querySelectorAll('.set-card')].map(c => [c.querySelector('.set-card-head') && c.querySelector('.set-card-head').textContent, c.querySelectorAll('.set-row').length]));
-    check('Layout is two cards: bottom bar and top bar', cards.length === 2 && cards[0][1] === 3 && cards[1][1] >= 2, cards);
+    check('Layout is cards: bottom bar, top bar and the arrangement (Arrange Home only with Custom)', cards.length === 3 && cards[0][1] === 3 && cards[1][1] >= 2 && /Between the bars/.test(cards[2][0]) && cards[2][1] === 1, cards);
     const before = await settingsSnapshot();
     await nav('up', 'up', 'up', 'up', 'down', 'down');
     check('Each setting is one row with its value', (await state()).focusAction === 'select.apps' && /Icons and text/.test(await current.evaluate(() => document.querySelector('.set-row.is-focus .set-value').textContent)));
