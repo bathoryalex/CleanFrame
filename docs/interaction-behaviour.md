@@ -442,3 +442,11 @@ Events are one grid, so names, times and titles line up in columns across both d
 ## 0.52.1
 
 - **Christmas tree icon** for Alexa switches (Settings → Connections → Alexa → Switch icons), right after the bulb: a three-tier tree with a small star, drawn in the same line style as the other icons. A switch with it lights up like the others when on.
+
+## 0.52.2
+
+- **Kifli sign-in, fixed for the TV.** On the TV the QR code stayed blank with *Sign-in didn't work (HTTP 400)*: the TV tried to register itself with the GitHub Pages page as its return address, and Kifli's registration refuses any return address that is not local (`Redirect URI is not allowed for dynamic client registration`). A public client *Frame Home* is now registered once with `http://localhost:53682/callback` and its id set in `app/fork.js`, so the TV no longer registers anything; the QR code appears at once.
+- **The phone step is now a paste, like Alexa.** The page opens Kifli's sign-in in a new tab; after sign-in Kifli sends the phone to the local address, which does not load. You copy that address, paste it on the Frame Home page and send it; the page checks that it carries a code and the TV's own channel as `state`, then forwards only the code. The page refuses return addresses that are not local.
+- The sign-in asks for `offline_access`, which the registered client is allowed, so Kifli returns a refresh token.
+- While the TV prepares the sign-in it says so (*Preparing the sign-in…*) instead of *Waiting for the phone…* under an empty code.
+

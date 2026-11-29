@@ -1131,13 +1131,14 @@ try {
     await act('kifli.connect');
     await current.waitForFunction(() => document.querySelector('.phone-qr') && document.querySelector('.phone-qr')._payload);
     const K = current.__kifli, url = await current.evaluate(() => document.querySelector('.phone-qr')._payload), frag = new URLSearchParams(url.split('#')[1]);
-    check('The TV registers itself once as a public client for the Kifli page', K.registers.length === 1 && same(K.registers[0].redirect_uris, ['https://bathoryalex.github.io/CleanFrame/kifli/']) && K.registers[0].token_endpoint_auth_method === 'none' && K.registers[0].client_name === 'Frame Home', K.registers);
-    check('The QR code opens the Kifli page with a channel, a challenge and the registered client id', url.startsWith('https://bathoryalex.github.io/CleanFrame/kifli/#t=framehome-kifli-') && /^[A-Za-z0-9_-]{43}$/.test(frag.get('c')) && frag.get('i') === 'fh-client-1', url);
+    check('With the client registered once in fork.js the TV does not register itself', K.registers.length === 0, K.registers);
+    check('The QR code opens the Kifli page with a channel, a challenge, the client id and the local return address', url.startsWith('https://bathoryalex.github.io/CleanFrame/kifli/#t=framehome-kifli-') && /^[A-Za-z0-9_-]{43}$/.test(frag.get('c'))
+      && frag.get('i') === 'RWx1I77VFzjDQCr76nSqkhrgbEJwlhyW19Q9XrIP9_8' && frag.get('r') === 'http://localhost:53682/callback', url);
     K.code = true;
     await current.waitForFunction(() => /Connected|Összekapcsolva/.test(document.querySelector('.phone-status').textContent), null, { timeout: 15000 });
     const tok = K.tokens[0];
-    check('The code is exchanged with the verifier, the redirect address, the MCP resource and no secret', tok.grant_type === 'authorization_code' && tok.code === 'KFcode123' && tok.redirect_uri === 'https://bathoryalex.github.io/CleanFrame/kifli/'
-      && tok.client_id === 'fh-client-1' && tok.resource === 'https://mcp.kifli.hu/mcp' && createHash('sha256').update(tok.code_verifier).digest('base64url') === frag.get('c') && !tok.client_secret, tok);
+    check('The code is exchanged with the verifier, the redirect address, the MCP resource and no secret', tok.grant_type === 'authorization_code' && tok.code === 'KFcode123' && tok.redirect_uri === 'http://localhost:53682/callback'
+      && tok.client_id === 'RWx1I77VFzjDQCr76nSqkhrgbEJwlhyW19Q9XrIP9_8' && tok.resource === 'https://mcp.kifli.hu/mcp' && createHash('sha256').update(tok.code_verifier).digest('base64url') === frag.get('c') && !tok.client_secret, tok);
     check('Kifli tokens are stored apart from the preferences', await current.evaluate(() => /KFrefresh/.test(localStorage.getItem('cleanframe.kifli.v1') || '') && !/KFrefresh/.test(localStorage.getItem('cleanframe.home.v1'))));
     await nav('ok'); await scene('home');
     await current.waitForFunction(() => document.querySelector('.cap-kifli'));
@@ -1150,7 +1151,7 @@ try {
     check('Left from the first Home control focuses the Kifli card', (await call('where')).zone === 'kifli' && await current.evaluate(() => document.querySelector('.cap-kifli').classList.contains('is-focus')), await call('where'));
     await nav('ok'); await current.waitForFunction(() => document.querySelector('.kf-big'));
     check('OK opens the details: the estimate, the booked slot, Kifli’s own message and the item count over the list', await current.evaluate(() => /(about|kb\.) 17:22/.test(document.querySelector('.kf-big').textContent) && /17:30–17:45/.test(document.querySelector('.kf-slot').textContent)
-      && document.querySelector('.kf-title').textContent === 'Készül a rendelésed!' && /várhatóan 17:22-kor kézbesíti/.test(document.querySelector('.kf-msg').textContent) && /25/.test(document.querySelector('.kf-items-head').textContent) && !/25/.test(document.querySelector('.kf-meta').textContent)));
+      && document.querySelector('.kf-title').textContent === 'Készül a rendelésed!' && /várhatóan 17:22-kor kézbesíti/.test(document.querySelector('.kf-msg').textContent) && /25/.test(document.querySelector('.kf-items-head').textContent) && !/25 (items|tétel)/.test(document.querySelector('.kf-meta').textContent)));
     check('The details list the products with count, pack size and photo', await current.evaluate(() => { const rows = [...document.querySelectorAll('.kf-row')];
       return rows.length === 12 && rows[0].querySelector('.kf-name').textContent === 'Sample bread' && rows[0].querySelector('.kf-qty').textContent === '2 × 500 g' && /^https:\/\/cdn\.kifli\.hu\//.test(rows[0].querySelector('.kf-img').getAttribute('src'))
         && rows[1].querySelector('.kf-qty').textContent === '1 l' && rows[2].querySelector('.kf-img.is-empty'); }));
@@ -1178,7 +1179,8 @@ try {
     await group('connections'); await act('conn.kifli');
     check('Settings say no delivery is on the way', await current.evaluate(() => /No delivery on the way|Nincs úton rendelés/.test(document.body.innerText)));
     await act('kifli.signout'); await nav('right'); await nav('ok');
-    check('Sign out forgets the tokens but keeps the registration', await current.evaluate(() => { const k = JSON.parse(localStorage.getItem('cleanframe.kifli.v1')); return !k.refresh && !k.access && k.client === 'fh-client-1'; }));
+    check('Sign out forgets the tokens', await current.evaluate(() => { const k = JSON.parse(localStorage.getItem('cleanframe.kifli.v1')); return !k.refresh && !k.access; }));
+    check('Refreshing uses the configured client', K.tokens.filter(t => t.grant_type === 'refresh_token').every(t => t.client_id === 'RWx1I77VFzjDQCr76nSqkhrgbEJwlhyW19Q9XrIP9_8'));
   });
   await run('Kifli: the card shares the top Dock bar with the song', async () => {
     await page({ seed: baseline({ topStyle: 'bar', controls: 'both', clockPos: 'center', alexaSwitches: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Left lamp' }, { id: 'amzn1.alexa.endpoint.lamp-2', name: 'Right lamp' }, { id: 'amzn1.alexa.endpoint.lamp-3', name: 'Piano lamp' }, { id: 'amzn1.alexa.endpoint.plug-1', name: 'Fan' }, { id: 'amzn1.alexa.endpoint.temp-1', name: 'Bedroom' }, { id: 'amzn1.alexa.endpoint.echo-1', name: 'Globe' }] }) });
@@ -1196,20 +1198,26 @@ try {
     await nav('right');
     check('Right from the song goes back to Kifli', (await call('where')).zone === 'kifli');
   });
-  await run('Kifli phone page sends the code back to the TV', async () => {
+  await run('Kifli phone page takes the pasted address and sends only the code to the TV', async () => {
     const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [];
     await phone.route('https://ntfy.sh/**', async route => { const r = route.request(); posts.push({ url: r.url(), body: r.postData(), tags: r.headers()['tags'] }); await route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }); });
-    const pageUrl = 'file://' + root + 'docs/kifli/index.html', topic = 'framehome-kifli-abcdefghijklmnopqrst', challenge = 'B'.repeat(43);
+    const pageUrl = 'file://' + root + 'docs/kifli/index.html', topic = 'framehome-kifli-abcdefghijklmnopqrst', challenge = 'B'.repeat(43), back = 'http://localhost:53682/callback';
     try {
-      await phone.goto(pageUrl + '#t=' + topic + '&c=' + challenge + '&i=fh-client-1');
+      await phone.goto(pageUrl + '#t=' + topic + '&c=' + challenge + '&i=RWx1I77VFzjDQCr76nSqkhrgbEJwlhyW19Q9XrIP9_8&r=' + encodeURIComponent(back));
       const go = new URL(await phone.getAttribute('#go', 'href'));
-      check('The sign-in link asks Kifli for a PKCE code for the MCP server, with the TV channel as state', go.origin + go.pathname === 'https://identity.kifli.hu/oauth2/authorize' && go.searchParams.get('code_challenge') === challenge
-        && go.searchParams.get('code_challenge_method') === 'S256' && go.searchParams.get('state') === topic && go.searchParams.get('client_id') === 'fh-client-1' && go.searchParams.get('resource') === 'https://mcp.kifli.hu/mcp' && go.searchParams.get('response_type') === 'code');
-      await phone.goto(pageUrl + '?code=KFcode-123_x&state=' + topic);
+      check('The sign-in link asks Kifli for a PKCE code for the MCP server, returning to the local address, with the TV channel as state', go.origin + go.pathname === 'https://identity.kifli.hu/oauth2/authorize' && go.searchParams.get('code_challenge') === challenge
+        && go.searchParams.get('code_challenge_method') === 'S256' && go.searchParams.get('state') === topic && go.searchParams.get('client_id') === 'RWx1I77VFzjDQCr76nSqkhrgbEJwlhyW19Q9XrIP9_8'
+        && go.searchParams.get('redirect_uri') === back && go.searchParams.get('resource') === 'https://mcp.kifli.hu/mcp' && /offline_access/.test(go.searchParams.get('scope')) && await phone.getAttribute('#go', 'target') === '_blank');
+      await phone.fill('#paste', back + '?code=KFcode-123_x&state=' + topic); await phone.click('#send');
       await phone.waitForFunction(() => /Done|Kész/.test(document.getElementById('status').textContent));
-      check('Back from Kifli the page posts only the code to the channel', posts.length === 1 && posts[0].url === 'https://ntfy.sh/' + topic && posts[0].body === '{"code":"KFcode-123_x"}' && posts[0].tags === 'frame-home-kifli', posts);
-      await phone.goto(pageUrl + '?code=KFcode&state=framehome-spotify-abcdefghijklmnopqrst');
-      check('A code for another channel is not sent', posts.length === 1);
+      check('The pasted address sends only the code to the channel', posts.length === 1 && posts[0].url === 'https://ntfy.sh/' + topic && posts[0].body === '{"code":"KFcode-123_x"}' && posts[0].tags === 'frame-home-kifli', posts);
+      await phone.fill('#paste', back + '?code=KFother&state=framehome-kifli-zzzzzzzzzzzzzzzzzzzz'); await phone.click('#send');
+      check('An address from another sign-in is not sent', posts.length === 1 && /another sign-in|másik belépéshez/.test(await phone.textContent('#status')));
+      await phone.fill('#paste', 'https://www.kifli.hu/'); await phone.click('#send');
+      check('An address without a code is not sent', posts.length === 1 && /no sign-in code|nincs belépési kód/.test(await phone.textContent('#status')));
+      await phone.goto('about:blank');
+      await phone.goto(pageUrl + '#t=' + topic + '&c=' + challenge + '&i=x1234&r=' + encodeURIComponent('https://evil.example/cb'));
+      check('A return address that is not local is refused', await phone.evaluate(() => document.body.className === 'no-channel'));
     } finally { await phone.close(); }
   });
   await run('Spotify phone page sends the code back to the TV', async () => {

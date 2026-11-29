@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.52.1';
+  var APP_VERSION = '0.52.2';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2264,7 +2264,7 @@
       note: 'Your phone encrypts the address with a key from this QR code before it passes through ntfy.sh, so only this TV can read it. Frame Home only reads the calendar.',
       done: 'Connected. Your next events show under the date.' };
     if (svc === 'kifli') return { st: kif, page: KIFLI_PAGE, title: 'Connect Kifli',
-      steps: ['Scan the code with your phone.', 'Sign in to Kifli on the page that opens and allow access.', 'Kifli returns to the page, which sends the sign-in to the TV by itself.'],
+      steps: ['Scan the code with your phone.', 'Sign in to Kifli from the page that opens and allow access.', 'Kifli then opens a page that does not load. Copy its address, paste it on the Frame Home page and send it.'],
       note: 'Your password goes only to Kifli. Frame Home only reads your upcoming delivery; it cannot order, change or cancel anything.', done: 'Connected. Your next delivery shows on Home beside the song.' };
     return svc === 'spotify' ? { st: spot, page: SPOTIFY_PAGE, title: 'Connect Spotify',
       steps: ['Scan the code with your phone.', 'Sign in to Spotify on the page that opens and allow access.', 'Spotify returns to the page, which sends the sign-in to the TV by itself.'],

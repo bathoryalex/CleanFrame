@@ -14,7 +14,8 @@
   'use strict';
   var P = window.FramePKCE, cfg = window.FrameFork && window.FrameFork.kifli || {};
   var STORE = 'cleanframe.kifli.v1', MCP = 'https://mcp.kifli.hu/mcp', ID = 'https://identity.kifli.hu';
-  var TOKEN = ID + '/oauth2/token', REGISTER = ID + '/connect/register', PROTOCOL = '2025-06-18', SCOPE = 'openid email roles';
+  var TOKEN = ID + '/oauth2/token', REGISTER = ID + '/connect/register', PROTOCOL = '2025-06-18', SCOPE = 'openid offline_access roles profile email';
+  var REDIRECT = cfg.redirect || cfg.page;
   if (!P) return;
 
   /* { client: registered client id, redirect: the page it was registered for, refresh, access, until } */
@@ -29,12 +30,12 @@
      answers with a redirect. Without one, the TV registers itself once and keeps it after a sign-out. */
   function client(done) {
     if (cfg.clientId) { done(null, cfg.clientId); return; }
-    if (state.client && state.redirect === cfg.page) { done(null, state.client); return; }
+    if (state.client && state.redirect === REDIRECT) { done(null, state.client); return; }
     P.request({ method: 'POST', url: REGISTER, headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ client_name: 'Frame Home', redirect_uris: [cfg.page], grant_types: ['authorization_code', 'refresh_token'],
+      body: JSON.stringify({ client_name: 'Frame Home', redirect_uris: [REDIRECT], grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'], token_endpoint_auth_method: 'none', scope: SCOPE }) }, function (r) {
       var id = r.json && r.json.client_id;
-      if (typeof id === 'string' && /^[A-Za-z0-9._~:-]{4,200}$/.test(id)) { state.client = id; state.redirect = cfg.page; persist(); done(null, id); return; }
+      if (typeof id === 'string' && /^[A-Za-z0-9._~:-]{4,200}$/.test(id)) { state.client = id; state.redirect = REDIRECT; persist(); done(null, id); return; }
       done('register ' + P.why(r));
     });
   }
@@ -44,10 +45,10 @@
       if (stopped) return;
       if (err) { done(err); return; }
       var pk = P.pkce(), topic = P.topic('framehome-kifli-');
-      onUrl(cfg.page + '#t=' + topic + '&c=' + pk.challenge + '&i=' + encodeURIComponent(id));
+      onUrl(cfg.page + '#t=' + topic + '&c=' + pk.challenge + '&i=' + encodeURIComponent(id) + '&r=' + encodeURIComponent(REDIRECT));
       stop = P.listen(relay, topic, function (msg) {
         onCode();
-        tokenRequest({ grant_type: 'authorization_code', code: msg.code, redirect_uri: cfg.page, client_id: id, code_verifier: pk.verifier, resource: MCP }, function (e) { done(e); });
+        tokenRequest({ grant_type: 'authorization_code', code: msg.code, redirect_uri: REDIRECT, client_id: id, code_verifier: pk.verifier, resource: MCP }, function (e) { done(e); });
         return true;
       });
     });
