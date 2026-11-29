@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.52.2';
+  var APP_VERSION = '0.52.3';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2992,7 +2992,7 @@
     if (t.field === 'pass' || t.field === 'bkpass') return t.draft ? Array(t.draft.length + 1).join('•') : T(t.field === 'bkpass' ? 'Choose a pass-phrase' : 'No password');
     if (t.field === 'group') return t.draft || T('Group name');
     if (t.field === 'swname') return t.draft || T('Name on Home');
-    if (t.field === 'calname') return t.draft || T('For example: Ági');
+    if (t.field === 'calname') return t.draft || T('For example: Éva');
     return t.draft || T('Network name');
   }
 

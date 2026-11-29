@@ -96,7 +96,7 @@ Settings → **Connections** → **Kifli** → **Connect Kifli** shows a QR code
 - **How often.** Every 2 minutes from two hours before the slot until two hours after it, every 5 minutes on the day, otherwise every 30 (15 with nothing ordered); never while Frame Home is hidden.
 - It uses Kifli's official [MCP server](https://www.kifli.hu/mcp-docs) (`https://mcp.kifli.hu/mcp`) and calls only its read-only `fetch_orders` tool. Sign-in is OAuth with PKCE against `identity.kifli.hu`, with a public client named *Frame Home* (no secret) registered there once; its id is in `app/fork.js`. Kifli only allows local return addresses for such clients, hence the paste step. The code travels to the TV through ntfy.sh and is useless without the verifier that stays on the TV.
 - The TV keeps the tokens apart from the preferences. From each answer it keeps the order number, state, slot, Kifli's message and the products (name, count, pack size, photo address), in memory only: nothing of the order is stored, and the address and courier note are never kept or shown. **Sign out of Kifli** forgets the tokens.
-- Tested in the browser preview against a local stand-in for Kifli's servers. Whether the TV runtime lets the sign-in through to `identity.kifli.hu` is only known on the TV.
+- Works on the TV: the sign-in (QR code, Kifli on the phone, the pasted address) and the delivery card were tried there with a real order. The browser checks run against a local stand-in for Kifli's servers.
 
 ## Date details
 

@@ -431,7 +431,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **Sign-in.** OAuth 2.1 with PKCE against `identity.kifli.hu` (named by the MCP server's protected-resource metadata). The TV registers itself once by dynamic client registration as a public client (`token_endpoint_auth_method: none`) for the docs/kifli/ page, and keeps that registration after a sign-out. Token requests carry `resource=https://mcp.kifli.hu/mcp`. MCP: `initialize`, `notifications/initialized`, then `tools/call`, with the `Mcp-Session-Id` the server returns; a dropped session is re-initialised once, a 401 refreshes the token once. Answers are read as JSON or as an event stream.
 - **Kept on the TV.** Tokens in `cleanframe.kifli.v1` (included in backups), and only the order number, state, slot, item count and Kifli's message in memory. No items, address or courier note are kept or shown.
 - **Layout.** In the top row the song card narrows by the Kifli card's width so both fit before the Home controls; in the corner layout the Kifli card sits under the song. The card is as tall as the song card beside it.
-- **Not verified on the TV.** Kifli's sign-in server does not answer browser preflight requests with CORS headers; on the TV, as with Amazon for Alexa, the app's `<access>` list should let the requests through, but this is only known once tried there.
+- **On the TV.** Kifli's sign-in server does not answer browser preflight requests with CORS headers. The token request is a form post (no preflight) and the TV reads answers without CORS headers, as with Amazon for Alexa; the registration, a JSON post, did not work there (see 0.52.2).
 
 ## 0.52
 
@@ -449,4 +449,9 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **The phone step is now a paste, like Alexa.** The page opens Kifli's sign-in in a new tab; after sign-in Kifli sends the phone to the local address, which does not load. You copy that address, paste it on the Frame Home page and send it; the page checks that it carries a code and the TV's own channel as `state`, then forwards only the code. The page refuses return addresses that are not local.
 - The sign-in asks for `offline_access`, which the registered client is allowed, so Kifli returns a refresh token.
 - While the TV prepares the sign-in it says so (*Preparing the sign-in…*) instead of *Waiting for the phone…* under an empty code.
+
+## 0.52.3
+
+- **Kifli works on the TV.** With 0.52.2 the QR code appears at once, the sign-in with the pasted address goes through, and the card shows the real delivery.
+- The sample name in the calendar name field and in the calendar checks is now *Éva* (it keeps an accented capital in the checks).
 
