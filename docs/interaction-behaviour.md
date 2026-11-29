@@ -483,3 +483,8 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Kifli list off the screen on the TV.** With real product names (*Dacello darabolt, kockázott füstölt, lassú pácolású nyers so…*) the TV's engine made the first column as wide as the longest name, so the second column ran off the right edge. Chromium in the browser checks did not show it, even with a very long name. The list now has a fixed width (1080 px) and two columns of exactly half of it each, and the name inside a row takes only what is left (`flex: 1 1 0; width: 0`), so no name can widen a column. The browser check with a very long name stays, to catch it where it does show.
 
+## 0.53.3
+
+- **Close is reachable.** On the TV the arrows could not reach *Close* after delivery. Now Left from the left column goes to *Close*; Right, Up or Down from it go back to the list; OK on it closes. Before delivery the sheet opens on *Close* (OK closes at once) and the arrows also move between the products, so long names can be read; only after delivery does OK tick.
+- **Long names run.** On the focused row a name that does not fit runs like the song title on Home (the same ticker: a short pause, then a loop with soft edges); the other rows end with an ellipsis.
+
