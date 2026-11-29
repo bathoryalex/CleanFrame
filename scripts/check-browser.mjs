@@ -257,7 +257,7 @@ async function page(options = {}) {
   await current.route('https://calendar.google.com/**', route => { const d = new Date(Date.now() + 40 * 60000), z = n => String(n).padStart(2, '0');
     const stamp = d.getUTCFullYear() + z(d.getUTCMonth() + 1) + z(d.getUTCDate()) + 'T' + z(d.getUTCHours()) + z(d.getUTCMinutes()) + '00Z';
     current.__icsFetched = route.request().url();
-    return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'text/calendar', body: ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:x', 'SUMMARY:Fogorvos', 'DTSTART:' + stamp, 'DURATION:PT1H', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n') }); });
+    return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'text/calendar', body: ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:x', 'SUMMARY:Fogorvos', 'DTSTART:' + stamp, 'DURATION:PT1H', 'END:VEVENT'].concat(current.__icsExtra || [], ['END:VCALENDAR']).join('\r\n') }); });
   await current.route('https://i.scdn.co/**', route => route.fulfill({ contentType: 'image/jpeg', body: readFileSync(root + 'scripts/fixtures/still-red.jpg') }));
   // The weather caption is optional; answer it locally so checks never leave the machine.
   // Weather: the current hour and 48 more, six days; dry unless a check sets __wx.rainIn (hours from now).
@@ -1429,6 +1429,40 @@ try {
     check('Left turns back, past months say so', (await current.textContent('.cms-title')) === months[prev.getMonth()] + ' ' + prev.getFullYear() && /Past month/.test(await current.textContent('.cms-right .kf-k')));
     await nav('back');
     check('Back closes it', (await state()).view === 'home');
+  });
+  await run('Calendar month: events in date order, the list scrolls', async () => {
+    await page({ seed: baseline({ clockPos: 'center', date: 'on' }) });
+    const n = new Date(), y = n.getMonth() === 11 ? n.getFullYear() + 1 : n.getFullYear(), m = (n.getMonth() + 1) % 12, z = v => String(v).padStart(2, '0'), ymd = d => y + z(m + 1) + z(d);
+    const ev = [];
+    // An all-day event late in the month first in the file, then timed events from the 1st.
+    ev.push('BEGIN:VEVENT', 'UID:ad1', 'SUMMARY:Late all-day', 'DTSTART;VALUE=DATE:' + ymd(20), 'DTEND;VALUE=DATE:' + ymd(21), 'END:VEVENT');
+    for (let d = 1; d <= 18; d++) ev.push('BEGIN:VEVENT', 'UID:t' + d, 'SUMMARY:Event ' + z(d), 'DTSTART:' + ymd(d) + 'T090000', 'DURATION:PT1H', 'END:VEVENT');
+    ev.push('BEGIN:VEVENT', 'UID:ad2', 'SUMMARY:Same-day all-day', 'DTSTART;VALUE=DATE:' + ymd(3), 'DTEND;VALUE=DATE:' + ymd(4), 'END:VEVENT');
+    current.__icsExtra = ev;
+    await current.evaluate(() => localStorage.setItem('cleanframe.calendar.v1', JSON.stringify({ cals: [{ id: 'c1', url: 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics', name: 'Family', colour: 'teal' }] })));
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-cal'));
+    await nav('up'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.cms-day').length === 42);
+    await nav('right'); await current.waitForTimeout(100);
+    const titles = await current.evaluate(() => Array.prototype.map.call(document.querySelectorAll('.cms-what'), e => e.textContent));
+    check('Every event of the month is listed (no cut at twelve)', titles.length === 20, titles);
+    check('Listed by day: the 3rd\'s all-day event before its timed one, the 20th\'s after the 18th', titles.indexOf('Same-day all-day') === titles.indexOf('Event 03') - 1 && titles.indexOf('Late all-day') === titles.length - 1 && titles[0] === 'Event 01', titles);
+    const before = await current.evaluate(() => ({ t: getComputedStyle(document.querySelector('.cms-list')).transform, bar: getComputedStyle(document.querySelector('.cms-bar')).display, more: document.querySelector('.cms-right').classList.contains('is-more') }));
+    check('The list does not fit, so it shows a scroll bar and fades at the bottom', before.bar !== 'none' && before.more && (before.t === 'none' || before.t === 'matrix(1, 0, 0, 1, 0, 0)'), before);
+    check('The hint offers Up and Down', /▲ ▼/.test(await current.textContent('.kf-hint')));
+    await nav('down'); await nav('down'); await current.waitForTimeout(300);
+    const moved = await current.evaluate(() => { const v = document.querySelector('.cms-view').getBoundingClientRect(), first = Array.prototype.filter.call(document.querySelectorAll('.cms-what'), e => e.getBoundingClientRect().top >= v.top - 1)[0]; return first && first.textContent; });
+    check('Down scrolls the list an event at a time', moved === 'Event 02' || moved === 'Same-day all-day', moved);
+    for (let i = 0; i < 30; i++) await nav('down');
+    await current.waitForTimeout(300);
+    const end = await current.evaluate(() => { const v = document.querySelector('.cms-view').getBoundingClientRect(), all = document.querySelectorAll('.cms-ev'), last = all[all.length - 1].getBoundingClientRect(); return { fits: last.bottom <= v.bottom + 1, more: document.querySelector('.cms-right').classList.contains('is-more') }; });
+    check('It stops with the last event in view', end.fits && !end.more, end);
+    await nav('up');
+    check('Up scrolls back', await current.evaluate(() => document.querySelector('.cms-right').classList.contains('is-more')));
+    await nav('right'); await current.waitForTimeout(400);
+    check('Turning the month starts the list from the top', await current.evaluate(() => { const t = getComputedStyle(document.querySelector('.cms-list')).transform; return t === 'none' || t === 'matrix(1, 0, 0, 1, 0, 0)'; }));
+    const grid = await current.evaluate(() => { const g = document.querySelector('.cms-left').getBoundingClientRect(), r = document.querySelector('.cms-right').getBoundingClientRect(); return { g: g.width, r: r.width }; });
+    check('The events take more room than the grid', grid.r > grid.g * 1.4, grid);
+    current.__icsExtra = null;
   });
   await run('Kifli: the card shares the top Dock bar with the song', async () => {
     await page({ seed: baseline({ topStyle: 'bar', controls: 'both', clockPos: 'center', alexaSwitches: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Left lamp' }, { id: 'amzn1.alexa.endpoint.lamp-2', name: 'Right lamp' }, { id: 'amzn1.alexa.endpoint.lamp-3', name: 'Piano lamp' }, { id: 'amzn1.alexa.endpoint.plug-1', name: 'Fan' }, { id: 'amzn1.alexa.endpoint.temp-1', name: 'Bedroom' }, { id: 'amzn1.alexa.endpoint.echo-1', name: 'Globe' }] }) });

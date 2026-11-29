@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.56.0';
+  var APP_VERSION = '0.56.1';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2417,7 +2417,9 @@
   V.calmonth = {
     sheet: true,
     key: function (t, k) {
-      if (k === 'left' || k === 'right') { var d = new Date(t.f.y, t.f.m + (k === 'left' ? -1 : 1), 1); t.f.y = d.getFullYear(); t.f.m = d.getMonth(); }
+      if (k === 'left' || k === 'right') { var d = new Date(t.f.y, t.f.m + (k === 'left' ? -1 : 1), 1); t.f.y = d.getFullYear(); t.f.m = d.getMonth(); t.f.at = 0; }
+      else if (k === 'down') { if (!t.f.end) t.f.at = (t.f.at || 0) + 1; }
+      else if (k === 'up') t.f.at = Math.max(0, (t.f.at || 0) - 1);
       else if (k === 'back' || k === 'ok') pop();
     },
     point: function (t, z) { if (z === 'act') pop(); }
@@ -4084,8 +4086,8 @@
     calmonth: function () {
       return '<div class="cms"><div class="cms-left"><div class="cms-head"><span class="cms-arrow" aria-hidden="true">' + icon('left') + '</span><h2 class="cms-title" data-slot="title"></h2><span class="cms-arrow" aria-hidden="true">' + icon('right') + '</span></div>'
         + '<div class="cms-wd" data-slot="wd"></div><div class="cms-grid" data-slot="grid"></div></div>'
-        + '<div class="cms-right"><p class="kf-k" data-slot="lh"></p><div class="cms-list" data-slot="list"></div></div></div>'
-        + '<div class="kf-hint"><span><span class="remote-key">◀ ▶</span>' + esc(T('Months')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span></div>';
+        + '<div class="cms-right" data-slot="right"><p class="kf-k" data-slot="lh"></p><div class="cms-view" data-slot="view"><div class="cms-list" data-slot="list"></div></div><div class="cms-bar" data-slot="bar"><i data-slot="thumb"></i></div></div></div>'
+        + '<div class="kf-hint" data-slot="hint"></div>';
     },
     transit: function () {
       return '<div class="trs"><p class="kf-k">' + esc('BKK · ' + T('Departures')) + '</p><div class="trs-cols" data-slot="cols"></div><p class="wxs-src" data-slot="src"></p></div>'
@@ -4286,15 +4288,29 @@
       setHTML(el.grid, cells);
       /* The month's events from today on (or from the 1st for a later month), up to twelve. */
       var from = Math.max(first.getTime(), new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()), to = new Date(y, m + 1, 1).getTime();
-      var coming = FC && FC.connected() && from < to ? FC.upcoming(from, to).slice(0, 12) : [], html = '', lastDay = '';
+      /* Ordered by the day each is listed under (an event begun earlier counts from today), then all-day
+         first, then by time. FC.upcoming() puts every all-day event first, whatever its day. */
+      var coming = (FC && FC.connected() && from < to ? FC.upcoming(from, to) : []).map(function (e) { var dd = new Date(Math.max(e.start, from)); dd.setHours(0, 0, 0, 0); return { e: e, day: dd }; })
+        .sort(function (a, b) { return a.day - b.day || (a.e.allDay !== b.e.allDay ? (a.e.allDay ? -1 : 1) : a.e.start - b.e.start); }).slice(0, 200), html = '', lastDay = '';
       el.lh.textContent = from >= to ? T('Past month') : T('Coming in {0}', cmTitle(y, m));
-      coming.forEach(function (e) {
-        var dd = new Date(Math.max(e.start, from)), key = cmKey(dd);
-        if (key !== lastDay) { html += '<p class="cms-date">' + esc(cmDayName(dd)) + '</p>'; lastDay = key; }
-        html += '<div class="cms-ev">' + (many ? '<span class="cap-cal-who" style="background:' + calTint(calColour(e.calColour, e.calIndex), 0.36) + ';box-shadow:inset 0 0 0 1px ' + calTint(calColour(e.calColour, e.calIndex), 0.55) + '">' + esc(calName(e)) + '</span>' : '<i class="cms-dot" style="background:' + calColour(e.calColour, e.calIndex) + '"></i>')
+      coming.forEach(function (c, n) {
+        var e = c.e, dd = c.day, key = cmKey(dd);
+        if (key !== lastDay) { html += '<p class="cms-date" data-n="' + n + '">' + esc(cmDayName(dd)) + '</p>'; lastDay = key; }
+        html += '<div class="cms-ev" data-n="' + n + '">' + (many ? '<span class="cap-cal-who" style="background:' + calTint(calColour(e.calColour, e.calIndex), 0.36) + ';box-shadow:inset 0 0 0 1px ' + calTint(calColour(e.calColour, e.calIndex), 0.55) + '">' + esc(calName(e)) + '</span>' : '<i class="cms-dot" style="background:' + calColour(e.calColour, e.calIndex) + '"></i>')
           + '<span class="cms-time">' + esc(e.allDay ? T('All day') : fmtHM(e.start)) + '</span><span class="cms-what">' + esc(e.title || T('Busy')) + '</span></div>';
       });
       setHTML(el.list, html || '<p class="trs-empty">' + esc(from >= to ? T('This month is over.') : T('Nothing planned for the rest of this month.')) + '</p>');
+      /* Up and Down scroll the list an event at a time; the day heading of the first shown event stays
+         with it. It stops once the last event is in view. */
+      var at = Math.min(t.f.at || 0, Math.max(0, coming.length - 1)), mark = el.list.querySelector('[data-n="' + at + '"]');
+      var room = el.view.clientHeight, full = el.list.scrollHeight, most = Math.max(0, full - room), off = Math.min(mark ? mark.offsetTop : 0, most);
+      t.f.at = at; t.f.end = off >= most;
+      el.list.style.transform = off ? 'translateY(' + -off + 'px)' : '';
+      el.right.classList.toggle('is-more', off < most);
+      el.bar.style.display = most > 0 ? '' : 'none';
+      if (most > 0) { el.thumb.style.height = Math.max(8, room / full * 100) + '%'; el.thumb.style.top = (off / full * 100) + '%'; }
+      setHTML(el.hint, '<span><span class="remote-key">◀ ▶</span>' + esc(T('Months')) + '</span>' + (most > 0 ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Events')) + '</span>' : '')
+        + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>');
     },
     transit: function (t, el) {
       var picks = FT ? FT.picks() : [], ids = [], now = Date.now() / 1000 - 30;

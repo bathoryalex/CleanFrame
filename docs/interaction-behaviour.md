@@ -516,3 +516,9 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **The calendar panel takes focus.** Up from the apps walks the caption's widgets bottom up: departures (when shown), the calendar panel (when a calendar is connected and shown), the weather (when shown), then the top row; Down walks back the same way; Back returns to the apps. With a calendar connected and nothing left today, the panel stays with *No more events today*, so the month can always be opened.
 - **The month.** OK on the calendar panel (or a remote button set to *Calendar month*) opens this month: a Monday-first grid of six weeks (days of other months faded, weekends in warm text, today on a light tile), up to four dots per day in the calendars' colours (all-day events on every day they cover), and on the right the month's events from today on (or from the 1st for a later month, *Past month* for an earlier one), up to twelve, grouped by day with the calendar's chip, time and title. Left and Right turn the months; Back or OK closes.
 
+## 0.56.1
+
+- **The month's events come in date order.** The list was taken in the calendar's own order, which puts every all-day event first whatever its day. It is now ordered by the day each event is listed under (an event begun before today counts from today), all-day events first within a day, then by time.
+- **The whole month, scrolled.** The twelve-event cut is gone; the list holds every coming event of the month. When it does not fit, a scroll bar shows on the right, the bottom fades, and Up and Down move it one event at a time (the day heading moves with its first event); it stops once the last event is in view. Turning the month starts the list from the top.
+- **The events get the room.** The grid is smaller (600 px wide, its days showing only the date and the dots); the event list takes the rest, in larger type, with the times in one column so the titles line up.
+

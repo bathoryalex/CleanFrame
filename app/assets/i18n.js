@@ -493,6 +493,7 @@ window.CleanFrameI18n = {
     '{0} more': 'még {0} tétel',
     'Tick': 'Kipipálás',
     'Items': 'Tételek',
+    'Events': 'Események',
     'Scroll the list': 'Lista görgetése',
     'Booked slot {0}': 'Foglalt idősáv: {0}',
     'Kifli reports it delivered (checked at {0}).': 'A Kifli szerint kiszállították (ellenőrizve: {0}).',
