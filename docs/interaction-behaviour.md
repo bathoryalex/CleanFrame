@@ -527,3 +527,9 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **A stop with nothing leaving soon can still be chosen.** The phone page listed a stop's routes only from its next two hours of departures, so late in the evening (or at a stop of night routes) it said *No departures here in the next two hours* and nothing could be picked. It now also reads the stop's timetable for the day (`schedule-for-stop`) for the routes and destinations not running now, and finally the routes the stop search listed for the stop (without a destination). Routes with nothing in the next two hours are marked *Nothing in the next two hours; the TV shows it when it runs.* On the TV such a route shows *No departure soon* until it runs again.
 - Settings → Connections → BKK departures shows a route picked without a destination by its number only (was "7E → ").
 
+## 0.56.3
+
+- **The centred clock stays clear of the top bar.** With the centred clock the caption was centred between the top bar and the dock even when it was taller than that room (clock, date and weather, a calendar panel with today and tomorrow, and the departures card), so it spilled upwards and the clock touched the top bar. It is still centred while it fits; when it does not, it starts at the top of its room and runs down towards the dock (auto margins, which drop to nothing when there is no room left).
+- **Departures sheet:** the source line (*Data: BKK FUTÁR · Checked at …*) has a gap above it instead of touching the stop cards.
+- README screenshots retaken (Home with the departures and a rain alert, Kifli, both Settings looks, the Layout pivot, Apps on Home) and new ones of the calendar month, the weather forecast and the departures.
+

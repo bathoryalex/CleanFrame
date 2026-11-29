@@ -4,9 +4,9 @@
 
 A home screen for Samsung TVs, shaped around your own needs and highly customizable. Alongside your apps, a photograph, the time and the weather, it brings smart-home control through Alexa (lights, switches, groups and sensor readings), a Spotify widget with lyrics and song facts, your next [kifli.hu](https://www.kifli.hu) grocery delivery and your calendars to the TV, with an interface made for the remote. Layout, look, icons, widgets and remote buttons are all yours to choose.
 
-![Frame Home: the top Dock bar with the song, a Kifli card saying the order is on the way and arrives at about 18:34, five Alexa switches and icon-only controls, a thin centred clock with seconds, the date, weather and indoor temperature, one glass panel with today's name days and today's and tomorrow's events from two calendars, each on a name chip in its calendar's colour, and the Modern dock at the bottom with minimal white icons and names side by side](docs/images/frame-home-home.jpg)
+![Frame Home: the top Dock bar with the song, a Kifli card saying the order is on the way and arrives at about 18:34, five Alexa switches and icon-only controls, a thin centred clock with seconds, the date, weather with a rain alert and indoor temperature, one glass panel with today's name days and today's and tomorrow's events from two calendars, each on a name chip in its calendar's colour, under it a separate card with the next BKK departures of three routes, and the Modern dock at the bottom with minimal white icons and names side by side](docs/images/frame-home-home.jpg)
 
-*Top Dock bar with the song and the next Kifli delivery, thin 24-hour clock with seconds, one panel with name days and events from two calendars (each marked with its name and colour), and the Modern dock with icons and names. Rendered in the browser preview on the Desert stars wallpaper with sample Spotify, Alexa and calendar data. The screenshots below are from the browser preview too; the song, its lyrics and the cover (one of the bundled wallpapers) are samples.*
+*Top Dock bar with the song and the next Kifli delivery, thin 24-hour clock with seconds, the weather with a rain alert, one panel with name days and events from two calendars (each marked with its name and colour), the next BKK departures, and the Modern dock with icons and names. Rendered in the browser preview on the Desert stars wallpaper with sample Spotify, Alexa and calendar data. The screenshots below are from the browser preview too; the song, its lyrics and the cover (one of the bundled wallpapers) are samples.*
 
 This repo uses [Nathan Clark's CleanFrame](https://github.com/nthnclrk/CleanFrame) as a base and changes it to suit my Samsung TV (**Frame Home**, its own app identity). It is still evolving; upstream remains the better reference for a general-purpose project.
 
@@ -28,7 +28,15 @@ This repo uses [Nathan Clark's CleanFrame](https://github.com/nthnclrk/CleanFram
 | --- | --- |
 | ![Kifli details on the way: a status card with about 18:34 in large type, today, the slot 18:30–18:45 and 16 minutes to go, a timeline Placed 14:19, Packed, On the way with how many bags the courier brings, Delivered still to come, and Kifli's message; on the right the products in two columns with a photo, the name and the count](docs/images/frame-home-kifli.jpg) | ![Kifli details after delivery: Delivered at 18:19 in green, the whole timeline done, and in the list a tick circle per product; six are ticked, faded and struck through, a bar shows 6 of 16 ticked](docs/images/frame-home-kifli-done.jpg) |
 
-Screenshots come from the browser preview with sample data (sample songs, apps, devices and calendar events) the minimal (white) icon style and the bundled Desert stars wallpaper; in the Kifli screenshots the order, Kifli's messages and the product pictures are samples drawn for this README. The fun fact is a sentence from the song's Wikipedia article (CC BY-SA); the cover is one of the bundled wallpapers.
+| Calendar month | Weather forecast |
+| --- | --- |
+| ![The calendar month: a compact Monday-first grid of December with a dot per event in its calendar's colour, and beside it, larger, the month's events in date order grouped by day, each with its calendar's name chip, the time and the title; a scroll bar shows more below, and the hints read Months, Events and Close](docs/images/frame-home-calendar-month.jpg) | ![The weather forecast: Budapest, 12 degrees and partly cloudy, high 15 and low 7, rain around 21:00; the next twelve hours with icons, temperatures and rain chance bars, three of them at 80 %, and the next six days with highs, lows and rain chances](docs/images/frame-home-weather.jpg) |
+
+**BKK departures**
+
+<img src="docs/images/frame-home-departures.jpg" width="49%" alt="BKK departures: one card per stop, Harbour square and Central station, each listing the next departures with the route's coloured badge, the destination, minutes to go and the clock time; a green dot marks live data, and a route that was not chosen (100E) is faded">
+
+Screenshots come from the browser preview with sample data (sample songs, apps, devices, calendar events, weather and departures, with made-up stop names) the minimal (white) icon style and the bundled Desert stars wallpaper; in the Kifli screenshots the order, Kifli's messages and the product pictures are samples drawn for this README. The fun fact is a sentence from the song's Wikipedia article (CC BY-SA); the cover is one of the bundled wallpapers.
 
 ## What it does
 
