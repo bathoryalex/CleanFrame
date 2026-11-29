@@ -158,7 +158,7 @@ async function page(options = {}) {
   // Kifli: a local stand-in for identity.kifli.hu (registration, tokens) and the MCP server (JSON-RPC).
   const kday = (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date());
   current.__kifli = { code: false, registers: [], tokens: [], calls: [], sse: false, day: kday,
-    upcoming: { success: true, orders: [{ id: 1020000001, itemsCount: 25, deliveryType: 'COURIER', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' }, state: 'UPCOMING', items: [{ name: 'Sample bread', textualAmount: '500 g', amount: 2, images: ['https://cdn.kifli.hu/images/grocery/products/1/1.jpg'] }, { name: 'Sample juice', textualAmount: '1 l', amount: 1, images: ['https://cdn.kifli.hu/images/grocery/products/2/2.jpg'] }, { name: 'Sample photo elsewhere', textualAmount: '1 db', amount: 1, images: ['https://example.com/x.jpg'] }].concat(Array.from({ length: 15 }, (_, i) => ({ name: 'Sample item ' + (i + 4), textualAmount: '100 g', amount: 1 }))), orderTime: kday + 'T11:01:24.000+0100', address: 'Sample street 1', deliveryNote: 'Sample note' }],
+    upcoming: { success: true, orders: [{ id: 1020000001, itemsCount: 25, deliveryType: 'COURIER', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' }, state: 'UPCOMING', items: [{ name: 'Sample bread', textualAmount: '500 g', amount: 2, images: ['https://cdn.kifli.hu/images/grocery/products/1/1.jpg'] }, { name: 'Sample juice', textualAmount: '1 l', amount: 1, images: ['https://cdn.kifli.hu/images/grocery/products/2/2.jpg'] }, { name: 'Sample photo elsewhere with a very long product name that goes on and on, sliced and smoked slowly for a long time', textualAmount: '1 db', amount: 1, images: ['https://example.com/x.jpg'] }].concat(Array.from({ length: 15 }, (_, i) => ({ name: 'Sample item ' + (i + 4), textualAmount: '100 g', amount: 1 }))), orderTime: kday + 'T11:01:24.000+0100', address: 'Sample street 1', deliveryNote: 'Sample note' }],
       message: 'Found 1 upcoming orders.', deliveryAnnouncements: [{ type: 'positive', closable: false, title: 'Készül a rendelésed!', content: 'A termékeket most helyezzük a táskákba. A rendelésed várhatóan <span>17:22-kor</span> kézbesíti a futár. Nemsokára találkozunk!',
         buttons: [{ text: 'A rendeléshez', link: '/felhasznalo/rendelesek?orderId=1020000001' }], updatedAt: '2026-11-26T13:49:19+01:00', isDelayed: false }] },
     delivered: { success: true, data: null, is_empty: true },
@@ -1162,6 +1162,8 @@ try {
     const kfDown = await current.evaluate(() => document.querySelector('.kf-list').style.transform);
     for (let i = 0; i < 5; i++) await nav('up');
     const kfUp = await current.evaluate(() => document.querySelector('.kf-list').style.transform);
+    check('A very long product name does not push the columns off the screen', await current.evaluate(() => { const v = document.querySelector('.kf-view').getBoundingClientRect();
+      return [...document.querySelectorAll('.kf-row')].every(r => { const x = r.getBoundingClientRect(); return x.left >= v.left - 1 && x.right <= v.right + 1; }) && document.querySelector('.kf-view').getBoundingClientRect().right <= 1800 + 1; }));
     check('Down scrolls the two-column list to its end, Up brings it back', kfDown === 'translate3d(0px, -184px, 0px)' && kfUp === 'translate3d(0px, 0px, 0px)', [kfDown, kfUp]);
     check('The products stay in memory only', await current.evaluate(() => !/Sample bread/.test(JSON.stringify(localStorage))));
     await nav('back');

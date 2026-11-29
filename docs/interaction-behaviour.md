@@ -479,3 +479,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **A delivery the TV did not see.** On the TV, installing 0.53.0 half an hour after a delivery showed no card: the version running at the delivery kept it in memory only. Now, when nothing is on its way and the TV remembers no delivery, it asks Kifli once per start for the latest delivered order (`fetch_orders`, `order_type: delivered`, `limit: 1`). If that order's slot ended less than an hour ago, the card shows *Delivered* and its details list the products to tick. Kifli gives no delivery time, so the card and the timeline show none (the day instead); this is also remembered across a restart.
 
+## 0.53.2
+
+- **Kifli list off the screen on the TV.** With real product names (*Dacello darabolt, kockázott füstölt, lassú pácolású nyers so…*) the TV's engine made the first column as wide as the longest name, so the second column ran off the right edge. Chromium in the browser checks did not show it, even with a very long name. The list now has a fixed width (1080 px) and two columns of exactly half of it each, and the name inside a row takes only what is left (`flex: 1 1 0; width: 0`), so no name can widen a column. The browser check with a very long name stays, to catch it where it does show.
+
