@@ -161,6 +161,7 @@ async function page(options = {}) {
     upcoming: { success: true, orders: [{ id: 1020000001, itemsCount: 25, deliveryType: 'COURIER', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' }, state: 'UPCOMING', items: [{ name: 'Sample bread', textualAmount: '500 g', amount: 2, images: ['https://cdn.kifli.hu/images/grocery/products/1/1.jpg'] }, { name: 'Sample juice', textualAmount: '1 l', amount: 1, images: ['https://cdn.kifli.hu/images/grocery/products/2/2.jpg'] }, { name: 'Sample photo elsewhere', textualAmount: '1 db', amount: 1, images: ['https://example.com/x.jpg'] }].concat(Array.from({ length: 15 }, (_, i) => ({ name: 'Sample item ' + (i + 4), textualAmount: '100 g', amount: 1 }))), orderTime: kday + 'T11:01:24.000+0100', address: 'Sample street 1', deliveryNote: 'Sample note' }],
       message: 'Found 1 upcoming orders.', deliveryAnnouncements: [{ type: 'positive', closable: false, title: 'Készül a rendelésed!', content: 'A termékeket most helyezzük a táskákba. A rendelésed várhatóan <span>17:22-kor</span> kézbesíti a futár. Nemsokára találkozunk!',
         buttons: [{ text: 'A rendeléshez', link: '/felhasznalo/rendelesek?orderId=1020000001' }], updatedAt: '2026-11-26T13:49:19+01:00', isDelayed: false }] },
+    delivered: { success: true, data: null, is_empty: true },
     byId: { success: true, orders: [{ id: 1020000001, itemsCount: 25, state: 'DELIVERED', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' }, items: [{ name: 'Sample bread', textualAmount: '500 g', quantity: 2 }, { name: 'Sample juice', textualAmount: '1 l', quantity: 1 }], address: 'Sample street 1' }], message: 'Found 1 order.' } };
   const kh = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type, accept, mcp-session-id, mcp-protocol-version', 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Expose-Headers': 'Mcp-Session-Id' };
   await current.route('https://identity.kifli.hu/**', route => {
@@ -178,7 +179,7 @@ async function page(options = {}) {
     K.calls.push({ method: b.method, name: b.params && b.params.name, args: b.params && b.params.arguments, auth: h['authorization'], session: h['mcp-session-id'] || '', protocol: h['mcp-protocol-version'] || '' });
     if (!b.id) return route.fulfill({ status: 202, headers: kh, body: '' });
     if (b.method === 'initialize') return route.fulfill({ headers: { ...kh, 'Mcp-Session-Id': 'sess-1' }, contentType: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: b.id, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'kifli', version: '1' } } }) });
-    const a = b.params.arguments || {}, data = a.order_id ? K.byId : K.upcoming;
+    const a = b.params.arguments || {}, data = a.order_id ? K.byId : a.order_type === 'delivered' ? K.delivered : K.upcoming;
     const answer = JSON.stringify({ jsonrpc: '2.0', id: b.id, result: { content: [{ type: 'text', text: JSON.stringify({ result: data }) }] } });
     if (K.sse) return route.fulfill({ headers: kh, contentType: 'text/event-stream', body: 'event: message\ndata: ' + answer + '\n\n' });
     return route.fulfill({ headers: kh, contentType: 'application/json', body: answer });
@@ -1208,6 +1209,27 @@ try {
     await act('kifli.signout'); await nav('right'); await nav('ok');
     check('Sign out forgets the tokens', await current.evaluate(() => { const k = JSON.parse(localStorage.getItem('cleanframe.kifli.v1')); return !k.refresh && !k.access; }));
     check('Refreshing uses the configured client', K.tokens.filter(t => t.grant_type === 'refresh_token').every(t => t.client_id === 'RWx1I77VFzjDQCr76nSqkhrgbEJwlhyW19Q9XrIP9_8'));
+  });
+  await run('Kifli: a delivery the TV did not see arrive still shows for an hour after its slot', async () => {
+    await page();
+    const K = current.__kifli, z = n => String(n).padStart(2, '0'), at = ms => { const d = new Date(ms); return z(d.getHours()) + ':' + z(d.getMinutes()); };
+    const slotFrom = Date.now() - 50 * 60000, slotTo = Date.now() - 35 * 60000;
+    K.upcoming = { success: true, data: null, is_empty: true };
+    K.delivered = { success: true, orders: [{ id: 1020000002, itemsCount: 2, state: 'DELIVERED', orderTime: K.day + 'T11:01:24.000+0100', deliverySlot: { type: 'EXPRESS', timeRange: K.day + ' ' + at(slotFrom) + '-' + at(slotTo) }, items: [{ name: 'Sample bread', textualAmount: '500 g', quantity: 2 }, { name: 'Sample juice', textualAmount: '1 l', quantity: 1 }] }] };
+    K.byId = K.delivered;
+    await current.evaluate(() => localStorage.setItem('cleanframe.kifli.v1', JSON.stringify({ refresh: 'KFrefresh', access: 'KFaccess', until: Date.now() + 3600000 })));
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli.is-done'), null, { timeout: 10000 });
+    check('Without a remembered delivery the TV asks for the latest delivered order once', K.calls.filter(c => c.method === 'tools/call' && c.args.order_type === 'delivered').length === 1);
+    check('The card says Delivered without a made-up time', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kifli-t').textContent)));
+    await nav('up'); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-ck').length === 2);
+    check('Its details list the products to tick', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kf-big').textContent) && document.querySelectorAll('.kf-st.is-on').length === 4));
+    await nav('back');
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli.is-done'), null, { timeout: 10000 });
+    check('After another restart it comes back from what the TV stored, still without a time', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kifli-t').textContent)));
+    K.delivered.orders[0].deliverySlot.timeRange = K.day + ' ' + at(Date.now() - 140 * 60000) + '-' + at(Date.now() - 125 * 60000);
+    await current.evaluate(() => localStorage.setItem('cleanframe.kifli.v1', JSON.stringify({ refresh: 'KFrefresh', access: 'KFaccess', until: Date.now() + 3600000 })));
+    await current.reload(); await ready(); await current.waitForTimeout(1200);
+    check('An order whose slot ended more than an hour ago is not shown', await current.evaluate(() => !document.querySelector('.cap-kifli')));
   });
   await run('Kifli: the card shares the top Dock bar with the song', async () => {
     await page({ seed: baseline({ topStyle: 'bar', controls: 'both', clockPos: 'center', alexaSwitches: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Left lamp' }, { id: 'amzn1.alexa.endpoint.lamp-2', name: 'Right lamp' }, { id: 'amzn1.alexa.endpoint.lamp-3', name: 'Piano lamp' }, { id: 'amzn1.alexa.endpoint.plug-1', name: 'Fan' }, { id: 'amzn1.alexa.endpoint.temp-1', name: 'Bedroom' }, { id: 'amzn1.alexa.endpoint.echo-1', name: 'Globe' }] }) });

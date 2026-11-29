@@ -195,15 +195,24 @@
       done(null, o && +o.id === +id && /DELIVERED/i.test(o.state || '') ? summary(o, [], false) : null);
     });
   }
+  /* The most recently delivered order, for when the TV did not see it arrive (it was off, or the app was
+     updated): done(err, order) with order null when there is none. */
+  function lastDelivered(done) {
+    call('fetch_orders', { order_type: 'delivered', limit: 1, context: 'Show a delivery that has just arrived on the TV.' }, function (err, j) {
+      if (err) { done(err); return; }
+      var o = (j.orders || [])[0];
+      done(null, o && /DELIVERED/i.test(o.state || '') && slotOf(o) ? summary(o, [], false) : null);
+    });
+  }
   /* The last delivered order's number and when the TV noticed it, so the "Delivered" card and its list
      survive a restart (for an hour). Only these two numbers are stored; the products are asked for again. */
-  function markDone(id, at) { state.done = id ? { id: +id, at: +at } : null; persist(); }
-  function lastDone() { var d = state.done; return d && d.id && d.at ? { id: d.id, at: d.at } : null; }
+  function markDone(id, at, noTime) { state.done = id ? { id: +id, at: +at, noTime: !!noTime } : null; persist(); }
+  function lastDone() { var d = state.done; return d && d.id && d.at ? { id: d.id, at: d.at, noTime: !!d.noTime } : null; }
 
   window.FrameKifli = {
     configured: !!cfg.page,
     connected: function () { return !!state.refresh; },
-    pair: pair, forget: forget, next: next, delivered: delivered, markDone: markDone, lastDone: lastDone,
+    pair: pair, forget: forget, next: next, delivered: delivered, lastDelivered: lastDelivered, markDone: markDone, lastDone: lastDone,
     _test: { etaOf: etaOf, plain: plain, toolData: toolData }
   };
 }());

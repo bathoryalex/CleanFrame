@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.53.0';
+  var APP_VERSION = '0.53.1';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2221,15 +2221,25 @@
         });
         /* After a restart: the delivered order the TV noticed earlier, if it is still recent. */
         else if (!err && !n && !kif.done && FK.lastDone() && Date.now() - FK.lastDone().at < KIFLI_DONE_MS) {
-          (function (d) { FK.delivered(d.id, function (e, order) { if (!e && order && !kif.done) kifliDone(d.id, d.at, order); }); }(FK.lastDone()));
+          (function (d) { FK.delivered(d.id, function (e, order) { if (!e && order && !kif.done) kifliDone(d.id, d.at, order, d.noTime); }); }(FK.lastDone()));
+        }
+        /* The TV did not see it arrive (off, or the app was updated): once per start, the latest delivered
+           order counts if its slot ended less than an hour ago. Kifli gives no delivery time, so none is shown. */
+        else if (!err && !n && !kif.done && !kif.lookedBack) {
+          kif.lookedBack = true;
+          FK.lastDelivered(function (e, order) {
+            var end = order && order.slot ? kfAt(order.slot, order.slot.to) : 0;
+            if (e || !order || kif.done || kif.next || Date.now() > end + KIFLI_DONE_MS || Date.now() < kfAt(order.slot, order.slot.from) - 3 * 3600000) return;
+            kifliDone(order.id, Math.min(Date.now(), end), order, true);
+          });
         }
         if (!kif.timer) kifliPoll(kifliDelay());
         render();
       });
     }, when === true ? 0 : typeof when === 'number' ? when : 60000);
   }
-  function kifliDone(id, at, order) {
-    kif.done = { id: id, at: at, order: order }; FK.markDone(id, at); clearTimeout(kif.doneTimer);
+  function kifliDone(id, at, order, unknownTime) {
+    kif.done = { id: id, at: at, order: order, noTime: !!unknownTime }; FK.markDone(id, at, unknownTime); clearTimeout(kif.doneTimer);
     kif.doneTimer = setTimeout(render, Math.max(1000, at + KIFLI_DONE_MS - Date.now() + 1000)); render();
   }
   function kifliSections() {
@@ -2243,7 +2253,7 @@
     ];
   }
   function kifliForget() {
-    FK.forget(); clearTimeout(kif.timer); kif.timer = null; kif.next = null; kif.err = ''; kif.done = null;
+    FK.forget(); clearTimeout(kif.timer); kif.timer = null; kif.next = null; kif.err = ''; kif.done = null; kif.lookedBack = false;
     render();
   }
   /* The Home card. OK on it opens the delivery details. */
@@ -2251,6 +2261,7 @@
     var n = kif.next, small, big;
     if (!kifliVisible()) return '';
     if (n) { small = n.delayed ? T('Delayed') : n.onWay ? T('On the way') : kfDay(n.slot.day); big = kfWhen(n); }
+    else if (kif.done.noTime) { small = kfDay(kif.done.order.slot.day); big = T('Delivered'); }
     else { small = T('Delivered'); big = fmtHM(kif.done.at); }
     return '<span class="cap-kifli' + (n && n.delayed ? ' is-late' : '') + (n ? '' : ' is-done') + (focus ? ' is-focus' : '') + '" data-z="kifli" data-i="0" data-action="home.kifli" role="button" aria-label="' + esc('Kifli: ' + small + ', ' + big) + '">'
       + '<span class="kifli-mark">' + icon(n ? 'van' : 'check') + '</span><span class="kifli-text"><span class="kifli-k">Kifli · ' + esc(small) + '</span><span class="kifli-t">' + esc(big) + '</span></span></span>';
@@ -4028,10 +4039,10 @@
       step = done ? 3 : n && n.onWay ? 2 : n && n.title ? 1 : 0;
       el.kick.textContent = 'Kifli · ' + (done ? T('Delivered') : n ? (n.delayed ? T('Delayed') : n.onWay ? T('On the way') : kfDay(n.slot.day)) : T('Next delivery'));
       el.big.className = 'kf-big' + (n && n.delayed ? ' is-late' : '') + (done ? ' is-done' : '');
-      setHTML(el.big, esc(n ? kfWhen(n) : done ? fmtHM(kif.done.at) : T('No delivery on the way')));
+      setHTML(el.big, esc(n ? kfWhen(n) : done ? (kif.done.noTime ? T('Delivered') : fmtHM(kif.done.at)) : T('No delivery on the way')));
       mins = n && n.onWay && n.eta ? Math.round((kfAt(n.slot, n.eta) - Date.now()) / 60000) : 0;
       setHTML(el.slot, esc(o && o.slot ? kfDay(o.slot.day) + ' · ' + T('Slot {0}', kfSlot(o)) + (mins > 0 ? ' · ' + T('{0} min to go', mins) : '') : ''));
-      setHTML(el.tl, o ? [[T('Placed'), o.placed ? kfTime(o.placed) : ''], [T('Packed'), step === 1 ? n.title : ''], [T('On the way'), step >= 2 && o.extra ? o.extra : ''], [T('Delivered'), done ? fmtHM(kif.done.at) : '']].map(function (s, i) {
+      setHTML(el.tl, o ? [[T('Placed'), o.placed ? kfTime(o.placed) : ''], [T('Packed'), step === 1 ? n.title : ''], [T('On the way'), step >= 2 && o.extra ? o.extra : ''], [T('Delivered'), done && !kif.done.noTime ? fmtHM(kif.done.at) : '']].map(function (s, i) {
         return '<li class="kf-st' + (i <= step ? ' is-on' : '') + (i === step ? ' is-now' : '') + '"><b>' + esc(s[0]) + '</b>' + (s[1] ? '<i>' + esc(s[1]) + '</i>' : '') + '</li>';
       }).join('') : '');
       setHTML(el.msg, esc(done ? T('Check that everything arrived: OK ticks an item.') : n ? (n.message ? '„' + n.message + '”' : T('Kifli has not sent an estimate yet. The booked slot is shown.')) : kif.err ? kifliErrText(kif.err) : ''));
