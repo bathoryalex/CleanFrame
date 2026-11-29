@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.51.0';
+  var APP_VERSION = '0.52.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -1745,7 +1745,7 @@
     if (!box) return;
     if (inCorner && first) {
       sr = sceneEl.getBoundingClientRect(); scale = sr.width / 1920 || 1;
-      limit = Math.max(320, Math.min(MUSIC_W, Math.floor((first.getBoundingClientRect().left - sr.left) / scale) - (S.c.topStyle === 'bar' ? 14 : 112) - 40 - kifliRoom()));
+      limit = Math.max(280, Math.min(MUSIC_W, Math.floor((first.getBoundingClientRect().left - sr.left) / scale) - (S.c.topStyle === 'bar' ? 14 : 112) - 40 - kifliRoom()));
     }
     /* Always the same width, whatever the title, so the progress bar keeps its length. */
     if (box._limit !== limit) { box._limit = limit; box.style.width = limit + 'px'; box.style.maxWidth = limit + 'px'; }
@@ -2242,10 +2242,17 @@
     return '<span class="cap-kifli' + (n && n.delayed ? ' is-late' : '') + (n ? '' : ' is-done') + (focus ? ' is-focus' : '') + '" data-z="kifli" data-i="0" data-action="home.kifli" role="button" aria-label="' + esc('Kifli: ' + small + ', ' + big) + '">'
       + '<span class="kifli-mark">' + icon(n ? 'van' : 'check') + '</span><span class="kifli-text"><span class="kifli-k">Kifli · ' + esc(small) + '</span><span class="kifli-t">' + esc(big) + '</span></span></span>';
   }
-  function openKifli() { push({ id: 'kifli', f: { b: 0 } }); kifliPoll(true); }
+  function openKifli() { push({ id: 'kifli', f: { b: 0, top: 0 } }); kifliPoll(true); }
+  /* The product list on the right of the details: Up and Down scroll it a row at a time. */
+  var KF_ROWS = 9, KF_ROW_H = 88;
   V.kifli = {
     sheet: true,
-    key: function (t, k) { if (k === 'back' || k === 'ok') pop(); },
+    key: function (t, k) {
+      var n = kif.next && kif.next.list ? kif.next.list.length : 0;
+      if (k === 'down') t.f.top = Math.min(Math.max(0, n - KF_ROWS), (t.f.top || 0) + 1);
+      else if (k === 'up') t.f.top = Math.max(0, (t.f.top || 0) - 1);
+      else if (k === 'back' || k === 'ok') pop();
+    },
     point: function (t, z) { if (z === 'act') this.key(t, 'ok'); }
   };
 
@@ -3844,9 +3851,11 @@
         + '<div class="np-factpanel" data-slot="factpanel" role="dialog" data-z="npfact" data-i="0"></div></div>';
     },
     kifli: function () {
-      return '<div class="kf"><p class="kf-k">' + esc('Kifli · ' + T('Next delivery')) + '</p><h2 class="kf-big" data-slot="big"></h2><p class="kf-slot" data-slot="slot"></p>'
+      return '<div class="kf"><div class="kf-main"><p class="kf-k">' + esc('Kifli · ' + T('Next delivery')) + '</p><h2 class="kf-big" data-slot="big"></h2><p class="kf-slot" data-slot="slot"></p>'
         + '<div class="kf-note" data-slot="note"><p class="kf-title" data-slot="title"></p><p class="kf-msg" data-slot="msg"></p></div><p class="kf-meta" data-slot="meta"></p>'
-        + '<div class="phone-acts" data-slot="acts"></div></div>';
+        + '<div class="phone-acts" data-slot="acts"></div></div>'
+        + '<div class="kf-items" data-slot="items"><p class="kf-items-head" data-slot="ihead"></p><div class="kf-view" data-slot="view"><div class="kf-list" data-slot="list"></div></div>'
+        + '<div class="row-cue kf-before" data-slot="before" aria-hidden="true">' + icon('up') + '</div><div class="row-cue kf-after" data-slot="after" aria-hidden="true">' + icon('down') + '</div></div></div>';
     },
     alexalist: function () {
       return '<div class="alexa-pick"><h2 class="s-title" data-slot="title"></h2><p class="s-sub" data-slot="sub"></p><div class="alexa-list" data-slot="list"></div>'
@@ -3990,8 +3999,19 @@
       setHTML(el.title, esc(n && n.title || ''));
       setHTML(el.msg, esc(n && n.message || (n ? T('Kifli has not sent an estimate yet. The booked slot is shown.') : '')));
       el.note.hidden = !n;
-      setHTML(el.meta, esc([n && n.items ? T('{0} items', n.items) : '', kif.at ? T('Checked at {0}', fmtHM(kif.at)) : '', kif.err ? kifliErrText(kif.err) : ''].filter(Boolean).join(' · ')));
+      setHTML(el.meta, esc([n && n.items && !(n.list && n.list.length) ? T('{0} items', n.items) : '', kif.at ? T('Checked at {0}', fmtHM(kif.at)) : '', kif.err ? kifliErrText(kif.err) : ''].filter(Boolean).join(' · ')));
       setHTML(el.acts, '<button type="button" tabindex="-1" class="btn is-focus" data-z="act" data-i="0" data-action="kifli.close"><span>' + T('Close') + '</span></button>');
+      var list = n && n.list || [];
+      t.f.top = clamp(t.f.top || 0, 0, Math.max(0, list.length - KF_ROWS));
+      el.items.hidden = !list.length;
+      setHTML(el.ihead, esc(T('In the order')) + '<span>' + esc(T('{0} items', n ? n.items || list.length : 0)) + '</span>');
+      setHTML(el.list, list.map(function (it) {
+        return '<div class="kf-row">' + (it.img ? '<img class="kf-img" src="' + esc(it.img) + '" alt="">' : '<span class="kf-img is-empty"></span>')
+          + '<span class="kf-name">' + esc(it.name) + '</span><span class="kf-qty">' + esc((it.n > 1 ? it.n + ' × ' : '') + it.size) + '</span></div>';
+      }).join(''));
+      el.list.style.transform = 'translate3d(0,' + (-t.f.top * KF_ROW_H) + 'px,0)';
+      el.before.className = 'row-cue kf-before' + (t.f.top > 0 ? ' is-on' : '');
+      el.after.className = 'row-cue kf-after' + (t.f.top + KF_ROWS < list.length ? ' is-on' : '');
     },
     backup: function (t, el) {
       var exp = t.mode === 'export';

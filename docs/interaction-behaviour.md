@@ -433,3 +433,9 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **Layout.** In the top row the song card narrows by the Kifli card's width so both fit before the Home controls; in the corner layout the Kifli card sits under the song. The card is as tall as the song card beside it.
 - **Not verified on the TV.** Kifli's sign-in server does not answer browser preflight requests with CORS headers; on the TV, as with Amazon for Alexa, the app's `<access>` list should let the requests through, but this is only known once tried there.
 
+## 0.52
+
+- **The products in the order.** The Kifli details now list what is in the order on the right: Kifli's product photo on a small white tile, the name (shortened with an ellipsis), and the count and pack size (`2 × 125 g`). Nine rows show at a time; Down and Up scroll a row at a time, with an arrow above or below when there is more. The item count moves from the line under the message to the list's heading.
+- **Kept in memory only.** The products come from the same `fetch_orders` answer as the status; they are held with the rest of the order in memory and never written to storage. Photos load only from `cdn.kifli.hu` (now in the app's `<access>` list); any other address shows an empty tile. The address and the courier note are still never kept or shown.
+- **Six switches and the Kifli card.** With the top Dock bar, six Alexa switches, Wi‑Fi QR, All apps and Settings, the song card narrows (to as little as 280 px; long titles scroll) so the Kifli card fits before the switches. Checked in the browser with names under the controls, the widest case.
+

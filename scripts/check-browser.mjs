@@ -158,7 +158,7 @@ async function page(options = {}) {
   // Kifli: a local stand-in for identity.kifli.hu (registration, tokens) and the MCP server (JSON-RPC).
   const kday = (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date());
   current.__kifli = { code: false, registers: [], tokens: [], calls: [], sse: false, day: kday,
-    upcoming: { success: true, orders: [{ id: 1020000001, itemsCount: 25, deliveryType: 'COURIER', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' }, state: 'UPCOMING', items: [{ name: 'Sample bread' }], address: 'Sample street 1', deliveryNote: 'Sample note' }],
+    upcoming: { success: true, orders: [{ id: 1020000001, itemsCount: 25, deliveryType: 'COURIER', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' }, state: 'UPCOMING', items: [{ name: 'Sample bread', textualAmount: '500 g', amount: 2, images: ['https://cdn.kifli.hu/images/grocery/products/1/1.jpg'] }, { name: 'Sample juice', textualAmount: '1 l', amount: 1, images: ['https://cdn.kifli.hu/images/grocery/products/2/2.jpg'] }, { name: 'Sample photo elsewhere', textualAmount: '1 db', amount: 1, images: ['https://example.com/x.jpg'] }].concat(Array.from({ length: 9 }, (_, i) => ({ name: 'Sample item ' + (i + 4), textualAmount: '100 g', amount: 1 }))), address: 'Sample street 1', deliveryNote: 'Sample note' }],
       message: 'Found 1 upcoming orders.', deliveryAnnouncements: [{ type: 'positive', closable: false, title: 'Készül a rendelésed!', content: 'A termékeket most helyezzük a táskákba. A rendelésed várhatóan <span>17:22-kor</span> kézbesíti a futár. Nemsokára találkozunk!',
         buttons: [{ text: 'A rendeléshez', link: '/felhasznalo/rendelesek?orderId=1020000001' }], updatedAt: '2026-11-26T13:49:19+01:00', isDelayed: false }] },
     byId: { success: true, orders: [{ id: 1020000001, itemsCount: 25, state: 'DELIVERED', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' } }], message: 'Found 1 order.' } };
@@ -170,6 +170,7 @@ async function page(options = {}) {
     K.tokens.push(Object.fromEntries(new URLSearchParams(r.postData())));
     return route.fulfill({ headers: kh, contentType: 'application/json', body: JSON.stringify({ access_token: 'KFaccess', refresh_token: 'KFrefresh', expires_in: 3600, token_type: 'Bearer' }) });
   });
+  await current.route('https://cdn.kifli.hu/**', route => route.fulfill({ contentType: 'image/jpeg', headers: { 'Access-Control-Allow-Origin': '*' }, body: readFileSync(root + 'app/assets/wallpapers/peaks-thumb.jpg') }));
   await current.route('https://mcp.kifli.hu/**', route => {
     const r = route.request(), K = current.__kifli;
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: kh });
@@ -1144,12 +1145,21 @@ try {
       && K.calls.some(c => c.method === 'tools/call' && c.args.order_type === 'upcoming' && c.session === 'sess-1') && K.calls.every(c => c.method === 'initialize' || c.method === 'notifications/initialized' || c.method === 'tools/call'), K.calls);
     check('Only the read-only fetch_orders tool is called', K.calls.filter(c => c.method === 'tools/call').every(c => c.name === 'fetch_orders'), K.calls);
     check('The card shows today and Kifli’s estimate', await current.evaluate(() => { const c = document.querySelector('.cap-kifli'); return /Kifli · (Today|Ma)/.test(c.querySelector('.kifli-k').textContent) && /(about|kb\.) 17:22/.test(c.querySelector('.kifli-t').textContent) && !!c.querySelector('.kifli-mark svg'); }));
-    check('The TV keeps no items, address or courier note', await current.evaluate(() => !/Sample (bread|street|note)/.test(JSON.stringify(localStorage)) && !/Sample (bread|street|note)/.test(document.body.innerHTML)));
+    check('The TV stores no items, address or courier note, and shows no address or note', await current.evaluate(() => !/Sample (bread|street|note)/.test(JSON.stringify(localStorage)) && !/Sample (street|note)/.test(document.body.innerHTML)));
     await nav('up'); await nav('left');
     check('Left from the first Home control focuses the Kifli card', (await call('where')).zone === 'kifli' && await current.evaluate(() => document.querySelector('.cap-kifli').classList.contains('is-focus')), await call('where'));
     await nav('ok'); await current.waitForFunction(() => document.querySelector('.kf-big'));
     check('OK opens the details: the estimate, the booked slot and Kifli’s own message', await current.evaluate(() => /(about|kb\.) 17:22/.test(document.querySelector('.kf-big').textContent) && /17:30–17:45/.test(document.querySelector('.kf-slot').textContent)
       && document.querySelector('.kf-title').textContent === 'Készül a rendelésed!' && /várhatóan 17:22-kor kézbesíti/.test(document.querySelector('.kf-msg').textContent) && /25/.test(document.querySelector('.kf-meta').textContent)));
+    check('The details list the products with count, pack size and photo', await current.evaluate(() => { const rows = [...document.querySelectorAll('.kf-row')];
+      return rows.length === 12 && rows[0].querySelector('.kf-name').textContent === 'Sample bread' && rows[0].querySelector('.kf-qty').textContent === '2 × 500 g' && /^https:\/\/cdn\.kifli\.hu\//.test(rows[0].querySelector('.kf-img').getAttribute('src'))
+        && rows[1].querySelector('.kf-qty').textContent === '1 l' && rows[2].querySelector('.kf-img.is-empty'); }));
+    for (let i = 0; i < 5; i++) await nav('down');
+    const kfDown = await current.evaluate(() => document.querySelector('.kf-list').style.transform);
+    for (let i = 0; i < 5; i++) await nav('up');
+    const kfUp = await current.evaluate(() => document.querySelector('.kf-list').style.transform);
+    check('Down scrolls the product list to its end, Up brings it back', kfDown === 'translate3d(0px, -264px, 0px)' && kfUp === 'translate3d(0px, 0px, 0px)', [kfDown, kfUp]);
+    check('The products stay in memory only', await current.evaluate(() => !/Sample bread/.test(JSON.stringify(localStorage))));
     await nav('back');
     check('Back closes the details', (await state()).view === 'home');
     // Kifli says the order is late; the answer arrives as an event stream this time.
@@ -1171,16 +1181,16 @@ try {
     check('Sign out forgets the tokens but keeps the registration', await current.evaluate(() => { const k = JSON.parse(localStorage.getItem('cleanframe.kifli.v1')); return !k.refresh && !k.access && k.client === 'fh-client-1'; }));
   });
   await run('Kifli: the card shares the top Dock bar with the song', async () => {
-    await page({ seed: baseline({ topStyle: 'bar', controls: 'icons', clockPos: 'center', alexaSwitches: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Left lamp' }, { id: 'amzn1.alexa.endpoint.lamp-2', name: 'Right lamp' }, { id: 'amzn1.alexa.endpoint.lamp-3', name: 'Piano lamp' }, { id: 'amzn1.alexa.endpoint.plug-1', name: 'Fan' }] }) });
+    await page({ seed: baseline({ topStyle: 'bar', controls: 'both', clockPos: 'center', alexaSwitches: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Left lamp' }, { id: 'amzn1.alexa.endpoint.lamp-2', name: 'Right lamp' }, { id: 'amzn1.alexa.endpoint.lamp-3', name: 'Piano lamp' }, { id: 'amzn1.alexa.endpoint.plug-1', name: 'Fan' }, { id: 'amzn1.alexa.endpoint.temp-1', name: 'Bedroom' }, { id: 'amzn1.alexa.endpoint.echo-1', name: 'Globe' }] }) });
     await current.evaluate(() => {
       localStorage.setItem('cleanframe.alexa.v1', JSON.stringify({ serial: 'X', domain: 'com', site: 'com', refresh: 'Atzr|test', access: 'Atza|test', at: Date.now() }));
       localStorage.setItem('cleanframe.spotify.v1', JSON.stringify({ refresh: 'AQtest', access: 'BQtest', until: Date.now() + 3600000 }));
       localStorage.setItem('cleanframe.kifli.v1', JSON.stringify({ client: 'fh-client-1', redirect: 'https://bathoryalex.github.io/CleanFrame/kifli/', refresh: 'KFrefresh', access: 'KFaccess', until: Date.now() + 3600000 })); });
-    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-music') && document.querySelector('.cap-kifli') && document.querySelector('.u-lamp'));
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-music') && document.querySelector('.cap-kifli') && document.querySelectorAll('.u-lamp').length === 6);
     await current.waitForTimeout(300);
     const r = await current.evaluate(() => { const b = e => { const x = e.getBoundingClientRect(); return { l: x.left, r: x.right, t: x.top, b: x.bottom }; };
       return { music: b(document.querySelector('.cap-music')), kifli: b(document.querySelector('.cap-kifli')), util: b(document.querySelector('.utils .u')) }; });
-    check('Song, Kifli card and switches sit in one row without overlapping', r.music.r <= r.kifli.l && r.kifli.r <= r.util.l && Math.abs(r.music.t - r.kifli.t) < 2 && Math.abs(r.music.b - r.kifli.b) < 2, r);
+    check('Song, Kifli card and six switches sit in one row without overlapping', r.music.r <= r.kifli.l && r.kifli.r <= r.util.l && Math.abs(r.music.t - r.kifli.t) < 2 && Math.abs(r.music.b - r.kifli.b) < 2, r);
     await nav('up'); await nav('left');
     check('Left from the first control reaches Kifli, then the song', (await call('where')).zone === 'kifli' && (await nav('left'), (await call('where')).zone === 'music'), await call('where'));
     await nav('right');

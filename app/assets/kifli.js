@@ -129,7 +129,7 @@
     return j || {};
   }
 
-  /* ---------- What the TV keeps: no items, no address, no notes ---------- */
+  /* ---------- What the TV keeps: no address, no notes; the products only in memory ---------- */
   function plain(html) { return String(html || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(); }
   /* "2026-11-26 17:30-17:45" → { day: '2026-11-26', from: '17:30', to: '17:45' }. */
   function slotOf(o) {
@@ -151,9 +151,18 @@
     });
     return hit || (only && list && list[0]) || null;
   }
+  /* The products, for the details sheet: name, count, pack size and Kifli's product photo. Kept in
+     memory only, never stored. Upcoming orders say `amount`, delivered ones `quantity`. */
+  function itemsOf(o) {
+    return (o.items || []).filter(function (it) { return it && it.name; }).slice(0, 80).map(function (it) {
+      var img = (it.images || [])[0];
+      return { name: String(it.name).slice(0, 120), n: +(it.amount || it.quantity) || 1, size: String(it.textualAmount || '').slice(0, 24),
+        img: typeof img === 'string' && /^https:\/\/cdn\.kifli\.hu\/[^"'<>\s]+$/.test(img) ? img : '' };
+    });
+  }
   function summary(o, list, only) {
     var a = announcementFor(list, o.id, only), slot = slotOf(o);
-    return { id: +o.id || 0, state: String(o.state || ''), slot: slot, items: +o.itemsCount || 0,
+    return { id: +o.id || 0, state: String(o.state || ''), slot: slot, items: +o.itemsCount || 0, list: itemsOf(o),
       eta: a ? etaOf(a.content) : '', title: a ? plain(a.title) : '', message: a ? plain(a.content) : '',
       delayed: !!(a && a.isDelayed), tone: a ? String(a.type || '') : '', updated: a && a.updatedAt || '' };
   }
