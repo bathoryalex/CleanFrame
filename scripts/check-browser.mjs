@@ -238,8 +238,19 @@ async function page(options = {}) {
     return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'text/calendar', body: ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:x', 'SUMMARY:Fogorvos', 'DTSTART:' + stamp, 'DURATION:PT1H', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n') }); });
   await current.route('https://i.scdn.co/**', route => route.fulfill({ contentType: 'image/jpeg', body: readFileSync(root + 'scripts/fixtures/still-red.jpg') }));
   // The weather caption is optional; answer it locally so checks never leave the machine.
-  await current.route('https://api.open-meteo.com/**', route => route.fulfill({ contentType: 'application/json',
-    body: JSON.stringify({ current: { temperature_2m: 12, weather_code: 2, is_day: 1 }, daily: { temperature_2m_max: [15], temperature_2m_min: [7] } }) }));
+  // Weather: the current hour and 48 more, six days; dry unless a check sets __wx.rainIn (hours from now).
+  current.__wx = { rainIn: null, base: null };
+  await current.route('https://api.open-meteo.com/**', route => {
+    const W = current.__wx, z = n => String(n).padStart(2, '0'), loc = d => d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
+    const start = new Date(W.base || Date.now()); start.setMinutes(0, 0, 0);
+    const hours = Array.from({ length: 49 }, (_, i) => new Date(start.getTime() + i * 3600000));
+    const wet = i => W.rainIn !== null && i >= W.rainIn && i < W.rainIn + 3;
+    const days = Array.from({ length: 6 }, (_, i) => { const d = new Date(start); d.setDate(d.getDate() + i); return d; });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ current: { temperature_2m: 12, weather_code: 2, is_day: 1 },
+      hourly: { time: hours.map(d => loc(d) + 'T' + z(d.getHours()) + ':00'), temperature_2m: hours.map((d, i) => 12 - Math.round(i / 6)), precipitation_probability: hours.map((d, i) => wet(i) ? 80 : 10),
+        weather_code: hours.map((d, i) => wet(i) ? 61 : 3), is_day: hours.map(d => d.getHours() >= 7 && d.getHours() < 16 ? 1 : 0) },
+      daily: { time: days.map(loc), weather_code: [2, 61, 3, 71, 0, 2], temperature_2m_max: [15, 13, 11, 4, 6, 8], temperature_2m_min: [7, 6, 3, -1, -2, 1], precipitation_probability_max: [10, 80, 20, 60, 0, 10] } }) });
+  });
   await current.addInitScript(installHarness, { mock: true, catalog: CATALOG, minuteMs: 60000, seed: baseline(), ...options });
   await current.goto(preview.baseURL + '/home/');
   await ready();
@@ -251,6 +262,8 @@ const stored = () => current.evaluate(key => JSON.parse(localStorage.getItem(key
 const call = (method, ...args) => current.evaluate(([m, a]) => ShoreQA[m](...a), [method, args]);
 const ready = () => current.waitForFunction(() => window.ShoreQA && typeof ShoreQA.ready === 'function' && ShoreQA.ready(), null, { timeout: 15000 });
 const nav = (...keys) => call('nav', keys);
+/* Up from the apps lands on the weather first (0.54); this goes on to the top row. */
+const upTop = async () => { await nav('up'); if ((await call('where')).zone === 'weather') await nav('up'); };
 async function act(action) { const result = await call('activate', action); if (result === null || result === false) throw Error('Action unavailable: ' + action); return result; }
 async function scene(name) { await call('scene', name); await current.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); }
 async function look(patch) { await call('look', patch); await ready(); }
@@ -668,7 +681,7 @@ try {
     await current.waitForFunction(() => document.querySelector('.cap-music'));
     check('Home shows the song, the artists and the small cover', await current.evaluate(() => { const m = document.querySelector('.cap-music'); return /Song A/.test(m.querySelector('.music-title').textContent) && m.querySelector('.music-artist').textContent === 'Artist A, Guest B' && /\/small$/.test(m.querySelector('.music-art').src); }));
     check('The song shows its progress and length', await current.evaluate(() => /^\d+:\d\d$/.test(document.querySelector('[data-music-pos]').textContent) && /3:30/.test(document.querySelector('.music-progress').textContent)));
-    await nav('up', 'left');
+    await upTop(); await nav('left');
     check('Left from the first Home control focuses the song', (await current.evaluate(() => ShoreQA.where())).zone === 'music' && await current.evaluate(() => !!document.querySelector('.cap-music.is-focus')), await state());
     await nav('ok');
     await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying');
@@ -700,6 +713,7 @@ try {
     await group('connections'); await act('conn.spotify');
     check('Remote buttons are not repeated under Spotify', await current.evaluate(() => !document.querySelector('[data-action="alexa.list.keys"]')));
     await group('connections'); await act('alexa.list.keys'); await act('alexa.row.3');
+    for (let i = 0; i < 6; i++) await nav('down');
     const rows = await current.evaluate(() => [...document.querySelectorAll('.alexa-row')].map(e => [e.textContent, e.getAttribute('data-action')]));
     await act(rows.find(t => /previous track|előző/.test(t[0]))[1]);
     check('A colour button can skip back, even without Alexa', (await stored()).alexaKeys.blue.id === 'spotify:prev', rows);
@@ -723,7 +737,7 @@ try {
     await current.evaluate(() => localStorage.setItem('cleanframe.spotify.v1', JSON.stringify({ refresh: 'AQtest', access: 'BQtest', until: Date.now() + 3600000 })));
     await current.reload(); await ready();
     await current.waitForFunction(() => document.querySelector('.cap-music'));
-    await nav('up', 'left', 'ok');
+    await upTop(); await nav('left', 'ok');
     await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying');
     await nav('up', 'up');
     check('Up from the progress bar focuses "Playing on"', await current.evaluate(() => document.querySelector('.np-device.is-focus') && /Echo Dot Max/.test(document.querySelector('.np-device').textContent)));
@@ -765,7 +779,7 @@ try {
     current.__spotify.volume = 40; current.__spotify.supportsVolume = true;
     await current.reload(); await ready();
     await current.waitForFunction(() => document.querySelector('.cap-music'));
-    await nav('up', 'left', 'ok');
+    await upTop(); await nav('left', 'ok');
     await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying');
     const pct = () => current.evaluate(() => document.querySelector('.np-vol-pct').textContent);
     const focused = () => current.evaluate(() => { const f = document.querySelector('.np-vol-btn.is-focus'); return f ? f.getAttribute('data-i') : null; });
@@ -807,7 +821,7 @@ try {
     current.__spotify.supportsVolume = false;
     await current.reload(); await ready();
     await current.waitForFunction(() => document.querySelector('.cap-music'));
-    await nav('up', 'left', 'ok');
+    await upTop(); await nav('left', 'ok');
     await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying');
     await nav('right', 'right', 'right');
     check('Without volume support the volume is hidden and Right from Lyrics reaches the heart', await current.evaluate(() => !!document.querySelector('.np-volume.is-off') && !!document.querySelector('.np-like.is-focus')));
@@ -821,7 +835,7 @@ try {
     await current.evaluate(() => localStorage.setItem('cleanframe.spotify.v1', JSON.stringify({ refresh: 'AQtest', access: 'BQtest', until: Date.now() + 3600000 })));
     Q().volume = 32; Q().supportsVolume = true; Q().liked = false; Q().lib = ''; Q().libCalls = [];
     current.__expectedFailures.push('api.spotify.com/v1/me/library');
-    const open = async () => { await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-music')); await nav('up', 'left', 'ok'); await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying'); await current.waitForFunction(() => document.querySelector('.np-like')); await current.waitForTimeout(300); };
+    const open = async () => { await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-music')); await upTop(); await nav('left', 'ok'); await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying'); await current.waitForFunction(() => document.querySelector('.np-like')); await current.waitForTimeout(300); };
     await open();
     const look = () => current.evaluate(() => { const b = document.querySelector('.np-like'), r = e => document.querySelector(e).getBoundingClientRect(), ico = getComputedStyle(b.querySelector('.ico'));
       return { on: b.classList.contains('is-on'), focus: b.classList.contains('is-focus'), fill: ico.fill, stroke: ico.stroke, like: r('.np-like'), vol: r('.np-volume'), copy: r('.np-copy'), row: r('.np-ctl-row'), art: r('.np-art-wrap') }; });
@@ -902,7 +916,7 @@ try {
     W().claims = { Q1: '+1999-03-02T00:00:00Z' };
     current.__spotify.title = 'Song A - Remastered 2011'; current.__spotify.releaseDate = '2011-05-01';
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-music'));
-    await nav('up', 'left', 'ok'); await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying');
+    await upTop(); await nav('left', 'ok'); await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying');
     await current.waitForFunction(() => document.querySelector('.np-fact') && document.querySelector('.np-fact').textContent.length > 0);
     const shown = await current.evaluate(() => { const r = e => document.querySelector(e).getBoundingClientRect(); return { album: document.querySelector('.np-album').textContent, fact: document.querySelector('.np-fact').textContent, row: r('.np-ctl-row').bottom, art: r('.np-art-wrap').bottom, factBottom: r('.np-fact').bottom, bar: r('.np-progress').top, visible: getComputedStyle(document.querySelector('.np-fact')).display !== 'none' && r('.np-fact').height > 20, lines: Math.round(r('.np-fact').height / 30) }; });
     check('The album line shows the song\'s own year from Wikidata, not the remaster album year', shown.album === 'Album A · 1999', shown);
@@ -927,7 +941,7 @@ try {
     W().full = { 4: readFileSync(root + 'scripts/fixtures/wiki-ill-be-there-for-you.txt', 'utf8') };
     current.__spotify.title = 'I\'ll Be There for You - Theme From "Friends"'; current.__spotify.artists = [{ name: 'The Rembrandts' }];
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-music'));
-    await nav('up', 'left', 'ok'); await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying');
+    await upTop(); await nav('left', 'ok'); await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying');
     await current.waitForFunction(() => document.querySelector('.np-fact').textContent.length > 0); await current.waitForTimeout(300);
     const fr = await current.evaluate(() => { const r = e => document.querySelector(e).getBoundingClientRect(), f = document.querySelector('.np-fact'), t = document.querySelector('.np-title');
       return { size: parseFloat(getComputedStyle(t).fontSize), titleH: Math.round(r('.np-title').height), factShown: getComputedStyle(f).display !== 'none' && r('.np-fact').height > 20, whole: f.scrollHeight <= f.clientHeight + 1, text: f.textContent, row: r('.np-ctl-row').bottom, art: r('.np-art-wrap').bottom }; });
@@ -940,7 +954,7 @@ try {
     W().full = { 3: 'x\n== Background ==\nThe idea for the song came to the singer in the shower in 1998, during a long winter tour of small Scandinavian towns with the band.\n' };
     current.__spotify.title = longTitle;
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-music'));
-    await nav('up', 'left', 'ok'); await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying');
+    await upTop(); await nav('left', 'ok'); await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying');
     await current.waitForFunction(() => document.querySelector('.np-title .mq.is-moving'));
     const tick = () => current.evaluate(() => { const box = document.querySelector('.np-title .mq'), inner = box.firstChild, cs = getComputedStyle(box), m = new DOMMatrix(getComputedStyle(inner).transform);
       return { cls: box.className, x: m.m41, texts: [...inner.children].map(c => c.textContent), mask: cs.webkitMaskImage || cs.maskImage, dur: parseFloat(getComputedStyle(inner).animationDuration), w: inner.firstChild.offsetWidth, gap: parseFloat(inner.children[1] ? inner.children[1].style.paddingLeft : 0), lines: Math.round(document.querySelector('.np-title').getBoundingClientRect().height / 78) }; });
@@ -958,12 +972,12 @@ try {
     W().search = [{ pageid: 2, title: 'Song A (film)', extract: 'Song A is a 2003 film.' }]; W().full = {}; W().claims = {};
     current.__spotify.title = 'Song A'; current.__spotify.releaseDate = '2001-05-01';
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-music'));
-    await nav('up', 'left', 'ok'); await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying'); await current.waitForTimeout(600);
+    await upTop(); await nav('left', 'ok'); await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying'); await current.waitForTimeout(600);
     check('Without a matching article only the album year shows', await current.evaluate(() => document.querySelector('.np-album').textContent === 'Album A · 2001' && document.querySelector('.np-fact').textContent === ''));
     // A compilation's year is not the song's.
     current.__spotify.albumType = 'compilation';
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-music'));
-    await nav('up', 'left', 'ok'); await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying'); await current.waitForTimeout(600);
+    await upTop(); await nav('left', 'ok'); await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying'); await current.waitForTimeout(600);
     check('A compilation album shows no year', await current.evaluate(() => document.querySelector('.np-album').textContent === 'Album A'));
     current.__spotify.albumType = ''; current.__spotify.title = ''; current.__spotify.releaseDate = '';
   });
@@ -1148,7 +1162,7 @@ try {
     check('Only the read-only fetch_orders tool is called', K.calls.filter(c => c.method === 'tools/call').every(c => c.name === 'fetch_orders'), K.calls);
     check('The card shows today and Kifli’s estimate', await current.evaluate(() => { const c = document.querySelector('.cap-kifli'); return /Kifli · (Today|Ma)/.test(c.querySelector('.kifli-k').textContent) && /(about|kb\.) 17:22/.test(c.querySelector('.kifli-t').textContent) && !!c.querySelector('.kifli-mark svg'); }));
     check('The TV stores no items, address or courier note, and shows no address or note', await current.evaluate(() => !/Sample (bread|street|note)/.test(JSON.stringify(localStorage)) && !/Sample (street|note)/.test(document.body.innerHTML)));
-    await nav('up'); await nav('left');
+    await upTop(); await nav('left');
     check('Left from the first Home control focuses the Kifli card', (await call('where')).zone === 'kifli' && await current.evaluate(() => document.querySelector('.cap-kifli').classList.contains('is-focus')), await call('where'));
     await nav('ok'); await current.waitForFunction(() => document.querySelector('.kf-big'));
     check('OK opens the details: the estimate, the slot, Kifli’s message and the item count over the list', await current.evaluate(() => /(about|kb\.) 17:22/.test(document.querySelector('.kf-big').textContent) && /17:30–17:45/.test(document.querySelector('.kf-slot').textContent)
@@ -1180,7 +1194,7 @@ try {
       additionalContent: '<span>Courier</span>  <span>3</span> táskát kézbesít neked.', buttons: [{ text: 'A rendeléshez', link: '/felhasznalo/rendelesek?orderId=1020000001' }], updatedAt: '2026-11-29T16:16:25+01:00', isDelayed: false };
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli') && /16:34/.test(document.querySelector('.kifli-t').textContent));
     check('On the way the card says so and takes the time, not the minutes', await current.evaluate(() => /(On the way|Úton)/.test(document.querySelector('.kifli-k').textContent) && /(about|kb\.) 16:34/.test(document.querySelector('.kifli-t').textContent)));
-    await nav('up'); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-st.is-on').length === 3);
+    await upTop(); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-st.is-on').length === 3);
     check('On the way the timeline moves on and shows Kifli’s extra line', await current.evaluate(() => { const st = [...document.querySelectorAll('.kf-st')]; return st[2].classList.contains('is-now') && /3 táskát kézbesít/.test(st[2].textContent) && /16:34/.test(document.querySelector('.kf-big').textContent); }));
     await nav('back');
     // Kifli says the order is late; the answer arrives as an event stream this time.
@@ -1189,12 +1203,12 @@ try {
     check('A late order turns the card amber and shows the new estimate', await current.evaluate(() => /(Delayed|Késik)/.test(document.querySelector('.kifli-k').textContent) && /17:58/.test(document.querySelector('.kifli-t').textContent)));
     // Delivered: the order leaves the upcoming list and Kifli reports it delivered.
     K.upcoming = { success: true, data: null, message: 'No upcoming orders found. You don\'t have any active or upcoming orders at the moment.', is_empty: true }; K.sse = false;
-    await nav('up'); await nav('left'); await nav('ok');
+    await upTop(); await nav('left'); await nav('ok');
     await current.waitForFunction(() => document.querySelector('.cap-kifli.is-done') || /(Delivered|Kiszállítva)/.test((document.querySelector('.kf-k') || {}).textContent || ''), null, { timeout: 10000 });
     check('After delivery Kifli is asked about that one order', K.calls.some(c => c.method === 'tools/call' && c.args.order_id === 1020000001));
     await nav('back'); await current.waitForFunction(() => document.querySelector('.cap-kifli.is-done'));
     check('The card says Delivered with a tick', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kifli-k').textContent) && !!document.querySelector('.cap-kifli.is-done .kifli-mark svg')));
-    await nav('up'); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-row').length);
+    await upTop(); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-row').length);
     check('After delivery the details still list the products, with their photos and a tick circle each', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kf-k').textContent)
       && document.querySelectorAll('.kf-row').length === 18 && !!document.querySelector('.kf-row img.kf-img') && document.querySelectorAll('.kf-ck').length === 18 && document.querySelectorAll('.kf-st.is-on').length === 4));
     await nav('ok'); await nav('right'); await nav('ok'); await nav('down'); await nav('ok'); await nav('ok');
@@ -1202,7 +1216,7 @@ try {
       return r[0].classList.contains('is-ticked') && r[1].classList.contains('is-ticked') && !r[3].classList.contains('is-ticked') && r[3].classList.contains('is-focus') && /2 \/ 18/.test(document.querySelector('.kf-prog').textContent); }));
     for (let i = 0; i < 8; i++) await nav('down');
     check('Moving down to the last items scrolls the list', await current.evaluate(() => document.querySelector('.kf-list').style.transform !== 'translate3d(0px, 0px, 0px)' && document.querySelectorAll('.kf-row')[17].classList.contains('is-focus')));
-    await nav('back'); await nav('up'); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelector('.kf-prog'));
+    await nav('back'); await upTop(); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelector('.kf-prog'));
     check('The ticks stay while the TV is on', await current.evaluate(() => /2 \/ 18/.test(document.querySelector('.kf-prog').textContent)));
     await nav('left');
     check('Left from the left column reaches Close', await current.evaluate(() => document.querySelector('.kf-close').classList.contains('is-focus') && !document.querySelector('.kf-row.is-focus')));
@@ -1213,7 +1227,7 @@ try {
     await nav('back');
     check('Only the delivered order’s number and time are stored', await current.evaluate(() => { const k = JSON.parse(localStorage.getItem('cleanframe.kifli.v1')); return k.done && k.done.id === 1020000001 && typeof k.done.at === 'number' && !/Sample/.test(JSON.stringify(localStorage)); }));
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli.is-done'), null, { timeout: 10000 });
-    await nav('up'); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-row').length === 2);
+    await upTop(); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-row').length === 2);
     check('After a restart the Delivered card and its list come back from Kifli', await current.evaluate(() => document.querySelector('.kf-row .kf-qty').textContent === '2 × 500 g'));
     await nav('back');
     await current.evaluate(() => { const k = JSON.parse(localStorage.getItem('cleanframe.kifli.v1')); k.done.at = Date.now() - 61 * 60000; localStorage.setItem('cleanframe.kifli.v1', JSON.stringify(k)); });
@@ -1236,7 +1250,7 @@ try {
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli.is-done'), null, { timeout: 10000 });
     check('Without a remembered delivery the TV asks for the latest delivered order once', K.calls.filter(c => c.method === 'tools/call' && c.args.order_type === 'delivered').length === 1);
     check('The card says Delivered without a made-up time', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kifli-t').textContent)));
-    await nav('up'); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-ck').length === 2);
+    await upTop(); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-ck').length === 2);
     check('Its details list the products to tick', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kf-big').textContent) && document.querySelectorAll('.kf-st.is-on').length === 4));
     await nav('back');
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli.is-done'), null, { timeout: 10000 });
@@ -1245,6 +1259,52 @@ try {
     await current.evaluate(() => localStorage.setItem('cleanframe.kifli.v1', JSON.stringify({ refresh: 'KFrefresh', access: 'KFaccess', until: Date.now() + 3600000 })));
     await current.reload(); await ready(); await current.waitForTimeout(1200);
     check('An order whose slot ended more than an hour ago is not shown', await current.evaluate(() => !document.querySelector('.cap-kifli')));
+  });
+  await run('Kifli: the card says until when items can still be added', async () => {
+    await page();
+    const K = current.__kifli, z = n => String(n).padStart(2, '0'), d = new Date(Date.now() + 3 * 3600000);
+    K.upcoming.orders[0].addItemsUntil = d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes());
+    K.upcoming.deliveryAnnouncements = [];
+    await current.evaluate(() => localStorage.setItem('cleanframe.kifli.v1', JSON.stringify({ refresh: 'KFrefresh', access: 'KFaccess', until: Date.now() + 3600000 })));
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli'));
+    check('While the order can be extended the card says until when, with the day and slot below', await current.evaluate(() => /Add items until/.test(document.querySelector('.kifli-k').textContent) && /(Today|Tomorrow|Ma|Holnap).*17:30–17:45/.test(document.querySelector('.kifli-t').textContent)));
+    await upTop(); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelector('.kf-st'));
+    check('The details say it under Placed', await current.evaluate(() => /Add items until/.test(document.querySelector('.kf-st').textContent)));
+    await nav('back');
+    K.upcoming.orders[0].addItemsUntil = '2020-01-01 09:00';
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli'));
+    check('Once the time has passed the card shows the day again', await current.evaluate(() => /^Kifli · (Today|Ma)$/.test(document.querySelector('.kifli-k').textContent)));
+  });
+  await run('Weather: rain alert, Up from the apps, the forecast sheet and a remote button', async () => {
+    await page({ seed: baseline({ clockPos: 'center', alexaKeys: { blue: { id: 'frame:weather', name: '' } } }) });
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    const dropCache = () => current.evaluate(() => Object.keys(localStorage).filter(k => /^cleanframe\.weather\./.test(k)).forEach(k => localStorage.removeItem(k)));
+    current.__wx.rainIn = 3; await dropCache();
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.weather .wx-temp'));
+    check('Rain on its way shows beside the weather', await current.evaluate(() => /Rain around \d{1,2}:00/.test((document.querySelector('.wx-rain') || {}).textContent || '')));
+    await nav('up');
+    check('Up from the apps focuses the weather', (await call('where')).zone === 'weather' && await current.evaluate(() => document.querySelector('.weather').classList.contains('is-focus')));
+    await nav('up');
+    check('Up again reaches the top row', (await call('where')).zone === 'util');
+    await nav('down'); await nav('up'); await nav('down');
+    check('Down from the weather goes back to the apps', (await call('where')).zone === 'apps');
+    await nav('up'); await nav('ok'); await current.waitForFunction(() => document.querySelector('.wxs-hour'));
+    check('OK opens the forecast: now, twelve hours and six days', await current.evaluate(() => document.querySelectorAll('.wxs-hour').length === 12 && /Now/.test(document.querySelector('.wxs-hour').textContent)
+      && document.querySelectorAll('.wxs-day').length === 6 && /Today/.test(document.querySelector('.wxs-day').textContent) && /Tomorrow/.test(document.querySelectorAll('.wxs-day')[1].textContent)
+      && /Partly cloudy/.test(document.querySelector('.wxs-name').textContent) && /High 15°, low 7°/.test(document.querySelector('.wxs-range').textContent) && /Rain around/.test(document.querySelector('.wxs-rain').textContent)));
+    check('Wet hours are marked', await current.evaluate(() => document.querySelectorAll('.wxs-pop.is-wet').length === 3));
+    await nav('back');
+    check('Back closes it', (await state()).view === 'home');
+    await key(406); await current.waitForFunction(() => document.querySelector('.wxs-hour'));
+    check('A colour button set to the forecast opens it', (await state()).view === 'weather');
+    await nav('back');
+    current.__wx.rainIn = null;
+    await dropCache();
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.weather .wx-temp'));
+    check('Without rain ahead there is no alert', await current.evaluate(() => !document.querySelector('.wx-rain')));
+    await group('region'); await act('choice.weather.off'); await scene('home');
+    await nav('up');
+    check('With the weather off, Up goes straight to the top row', (await call('where')).zone === 'util');
   });
   await run('Kifli: the card shares the top Dock bar with the song', async () => {
     await page({ seed: baseline({ topStyle: 'bar', controls: 'both', clockPos: 'center', alexaSwitches: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Left lamp' }, { id: 'amzn1.alexa.endpoint.lamp-2', name: 'Right lamp' }, { id: 'amzn1.alexa.endpoint.lamp-3', name: 'Piano lamp' }, { id: 'amzn1.alexa.endpoint.plug-1', name: 'Fan' }, { id: 'amzn1.alexa.endpoint.temp-1', name: 'Bedroom' }, { id: 'amzn1.alexa.endpoint.echo-1', name: 'Globe' }] }) });
@@ -1257,7 +1317,7 @@ try {
     const r = await current.evaluate(() => { const b = e => { const x = e.getBoundingClientRect(); return { l: x.left, r: x.right, t: x.top, b: x.bottom }; };
       return { music: b(document.querySelector('.cap-music')), kifli: b(document.querySelector('.cap-kifli')), util: b(document.querySelector('.utils .u')) }; });
     check('Song, Kifli card and six switches sit in one row without overlapping', r.music.r <= r.kifli.l && r.kifli.r <= r.util.l && Math.abs(r.music.t - r.kifli.t) < 2 && Math.abs(r.music.b - r.kifli.b) < 2, r);
-    await nav('up'); await nav('left');
+    await upTop(); await nav('left');
     check('Left from the first control reaches Kifli, then the song', (await call('where')).zone === 'kifli' && (await nav('left'), (await call('where')).zone === 'music'), await call('where'));
     await nav('right');
     check('Right from the song goes back to Kifli', (await call('where')).zone === 'kifli');
@@ -1523,7 +1583,7 @@ try {
       && g.tiles.length === 4 && g.tiles.every(t => Math.abs(t.height - g.music.height) < 1 && t.bottom <= g.bar.bottom), g);
     check('The bar content keeps the same margin at the screen edges as above and below', Math.abs(g.music.left - g.music.top) < 1.5 && Math.abs((1920 - g.tiles[g.tiles.length - 1].right) - g.music.top) < 1.5, g);
     check('The bar fades out at its lower edge (no hard line)', await current.evaluate(() => { const st = getComputedStyle(document.getElementById('topBar')); return /rgba\(12, 16, 18, 0\) 100%/.test(st.backgroundImage) && st.boxShadow === 'none'; }));
-    await nav('up');
+    await upTop();
     check('Icons only shows no name under the focused icon', await current.evaluate(() => { const l = document.getElementById('utilFocusLabel'); return !l.classList.contains('is-on'); }));
     await nav('left');
     check('The song in the bar is still reached with Left', (await call('where')).zone === 'music');

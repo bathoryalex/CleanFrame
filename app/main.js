@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.53.4';
+  var APP_VERSION = '0.54.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -457,7 +457,7 @@
   function safeId(id) { return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,160}$/.test(id) && ['constructor', 'prototype', '__proto__'].indexOf(id) < 0; }
   function endpointId(id) { return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:#@-]{0,200}$/.test(id); }
   function prefText(v, n) { return typeof v === 'string' ? v.slice(0, n) : ''; }
-  function prefTarget(t) { return t && typeof t === 'object' && (endpointId(t.id) || /^group:g[a-z0-9]{1,16}$/.test(t.id) || /^spotify:(toggle|next|prev)$/.test(t.id) || t.id === 'frame:home' || /^app:[A-Za-z0-9][A-Za-z0-9._-]{0,160}$/.test(t.id)) ? { id: t.id, name: prefText(t.name, 80) } : null; }
+  function prefTarget(t) { return t && typeof t === 'object' && (endpointId(t.id) || /^group:g[a-z0-9]{1,16}$/.test(t.id) || /^spotify:(toggle|next|prev)$/.test(t.id) || (t.id === 'frame:home' || t.id === 'frame:weather') || /^app:[A-Za-z0-9][A-Za-z0-9._-]{0,160}$/.test(t.id)) ? { id: t.id, name: prefText(t.name, 80) } : null; }
   /* 0.13 kept one sensor and one light; they become the first reading and switch. */
   function cleanReadings(s) {
     var list = Array.isArray(s.alexaReadings) ? s.alexaReadings : endpointId(s.alexaTemp) ? [{ id: s.alexaTemp, key: 'temp', name: s.alexaTempName, label: 'Temperature' }] : [];
@@ -812,8 +812,19 @@
         S.lastUtil = f.u;
         return;
       }
+      if (f.zone === 'weather') {
+        if (!weatherFocusable()) f.zone = 'apps';
+        else {
+          if (k === 'ok') openWeather();
+          else if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
+          else if (k === x.inn || k === 'back') f.zone = 'apps';
+          return;
+        }
+      }
       f.zone = 'apps';
-      if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
+      /* Up from the apps: first the weather under the clock, then the top row. */
+      if (k === x.out && weatherFocusable()) f.zone = 'weather';
+      else if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
       else if (k === 'back') openMessage('leave');
       else if (!h.length) { if (k === 'ok') addAppsRoute(); }
       else if (k === x.prev && i > 0) setSel(h[i - 1]);
@@ -823,6 +834,7 @@
     point: function (t, z, i) {
       if (z === 'music') { t.f.zone = 'music'; openNowPlaying(); return; }
       if (z === 'kifli') { t.f.zone = 'kifli'; openKifli(); return; }
+      if (z === 'weather') { t.f.zone = 'weather'; openWeather(); return; }
       if (z === 'util') { t.f.zone = 'util'; t.f.u = i; S.lastUtil = i; }
       else if (z === 'app') { t.f.zone = 'apps'; setSel(S.c.home[i]); }
       else if (z === 'empty') t.f.zone = 'apps';
@@ -1493,6 +1505,7 @@
     if (/^app:/.test(t.id)) return t.name || t.id.slice(4);
     if (SPOTIFY_ACTIONS[t.id]) return T(SPOTIFY_ACTIONS[t.id]);
     if (t.id === 'frame:home') return T('Home screen');
+    if (t.id === 'frame:weather') return T('Weather forecast');
     if (S.c.alexaNames && S.c.alexaNames[t.id]) return S.c.alexaNames[t.id];
     if (isGroup(t.id)) { var g = groupOf(t.id); return g ? g.name : ''; }
     return t.name || '';
@@ -1605,6 +1618,7 @@
     }
     if (t && isSpotify(t.id)) { if (spotifyOn()) spotifyKey(t.id.slice(8)); return; }
     if (t && t.id === 'frame:home') { goHome(); focusStage(); return; }
+    if (t && t.id === 'frame:weather') { if (top().id !== 'weather') openWeather(); return; }
     if (!t || !alexaOn() || (isGroup(t.id) && !groupOf(t.id))) { showToast(T('{0} has nothing assigned. Settings → Connections → Remote buttons.', T(COLOUR_NAMES[colour]))); return; }
     toggleTarget(t);
   }
@@ -2188,7 +2202,14 @@
   function kfSlot(n) { return kfTime(n.slot.from) + '–' + kfTime(n.slot.to); }
   /* Kifli's estimate when it gives one, else the booked slot. */
   function kfWhen(n) { return n.eta ? T('about {0}', kfTime(n.eta)) : kfSlot(n); }
-  function kifliLine(n) { return kfDay(n.slot.day) + ' · ' + kfWhen(n) + (n.delayed ? ' · ' + T('Delayed') : n.onWay ? ' · ' + T('On the way') : ''); }
+  /* Kifli says until when items can still be added to the order (`addItemsUntil`, absent once it is too
+     late); never once the courier has left. */
+  function kfAddable(n) { return !!(n && n.addUntil && !n.onWay && Date.now() < kfAt(n.addUntil, n.addUntil.time)); }
+  function kfAddText(n) {
+    var today = kfDay(n.addUntil.day) === T('Today');
+    return T('Add items until {0}', (today ? '' : kfDay(n.addUntil.day).toLowerCase() + ' ') + kfTime(n.addUntil.time));
+  }
+  function kifliLine(n) { return kfDay(n.slot.day) + ' · ' + kfWhen(n) + (n.delayed ? ' · ' + T('Delayed') : n.onWay ? ' · ' + T('On the way') : kfAddable(n) ? ' · ' + kfAddText(n) : ''); }
   /* After delivery the card stays for an hour, with the products, so the bags can be checked. */
   var KIFLI_DONE_MS = 3600000;
   function kifliDoneOn() { return !!(kif.done && Date.now() - kif.done.at < KIFLI_DONE_MS); }
@@ -2211,6 +2232,8 @@
       FK.next(function (err, n) {
         var gone = !err && kif.next && (!n || n.id !== kif.next.id) ? kif.next : null;
         if (err) kif.err = err; else { kif.err = ''; kif.next = n; kif.at = Date.now(); }
+        clearTimeout(kif.addTimer);
+        if (n && kfAddable(n)) kif.addTimer = setTimeout(render, Math.min(2147483000, kfAt(n.addUntil, n.addUntil.time) - Date.now() + 1000));
         /* The order left the upcoming list: say "Delivered" for an hour, but only if Kifli says so. The
            list keeps the photos from while it was on its way. */
         if (gone) FK.delivered(gone.id, function (e, order) {
@@ -2260,7 +2283,8 @@
   function kifliHtml(focus) {
     var n = kif.next, small, big;
     if (!kifliVisible()) return '';
-    if (n) { small = n.delayed ? T('Delayed') : n.onWay ? T('On the way') : kfDay(n.slot.day); big = kfWhen(n); }
+    if (n && kfAddable(n) && !n.delayed) { small = kfAddText(n); big = n.eta ? kfWhen(n) : kfDay(n.slot.day) + ' ' + kfSlot(n); }
+    else if (n) { small = n.delayed ? T('Delayed') : n.onWay ? T('On the way') : kfDay(n.slot.day); big = kfWhen(n); }
     else if (kif.done.noTime) { small = kfDay(kif.done.order.slot.day); big = T('Delivered'); }
     else { small = T('Delivered'); big = fmtHM(kif.done.at); }
     return '<span class="cap-kifli' + (n && n.delayed ? ' is-late' : '') + (n ? '' : ' is-done') + (focus ? ' is-focus' : '') + '" data-z="kifli" data-i="0" data-action="home.kifli" role="button" aria-label="' + esc('Kifli: ' + small + ', ' + big) + '">'
@@ -2295,6 +2319,22 @@
       if (z === 'act') { pop(); return; }
       if (z === 'kfitem') { t.f.zone = 'list'; t.f.i = i; if (kifliDoneOn() && !kif.next) this.key(t, 'ok'); }
     }
+  };
+
+  /* ---------- Weather forecast ----------
+     OK on the weather (or a remote button set to it) opens the coming hours and days, from the same
+     Open-Meteo answer as the caption. */
+  var WX_NAMES = [[[0], 'Clear'], [[1], 'Mostly clear'], [[2], 'Partly cloudy'], [[3], 'Cloudy'], [[45, 48], 'Fog'], [[51, 53, 55, 56, 57], 'Drizzle'], [[61, 63, 65, 66, 67], 'Rain'],
+    [[71, 73, 75, 77, 85, 86], 'Snow'], [[80, 81, 82], 'Showers'], [[95, 96, 99], 'Thunderstorm']];
+  function wxName(code) { var hit = WX_NAMES.filter(function (x) { return x[0].indexOf(code) >= 0; })[0]; return hit ? T(hit[1]) : ''; }
+  var WEEKDAYS = { en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], hu: ['Vasárnap', 'Hétfő', 'Kedd', 'Szerda', 'Csütörtök', 'Péntek', 'Szombat'] };
+  function wxDayName(d, i) { var p = d.split('-'), w = new Date(+p[0], +p[1] - 1, +p[2]).getDay(); return i === 0 ? T('Today') : i === 1 ? T('Tomorrow') : (WEEKDAYS[S.c.lang] || WEEKDAYS.en)[w]; }
+  function wxIcon(code, day, cls) { return code === null ? '' : '<svg class="ico ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + WX[weatherIcon(code, day)] + '</svg>'; }
+  function openWeather() { push({ id: 'weather', f: {} }); weather.at = Math.min(weather.at, Date.now() - WEATHER_TTL + 15 * 60000); refreshWeather(function () { render(); }); }
+  V.weather = {
+    sheet: true,
+    key: function (t, k) { if (k === 'back' || k === 'ok') pop(); },
+    point: function (t, z) { if (z === 'act') pop(); }
   };
 
   /* ---------- Phone sign-in screen, shared by Alexa and Spotify ---------- */
@@ -2452,7 +2492,7 @@
       .concat([{ id: 'test', label: T('Test the remote buttons'), value: '', forward: true }]);
     else if (t.mode === 'keytarget') {
       var cur = S.c.alexaKeys[t.colour], is = function (id) { return !!cur && cur.id === id; };
-      rows = [{ id: '', label: T('Nothing'), ticked: !cur }, { id: 'h-frame', label: 'Frame Home', header: true }, { id: 'frame:home', label: T('Home screen'), ticked: is('frame:home'), spotify: true }];
+      rows = [{ id: '', label: T('Nothing'), ticked: !cur }, { id: 'h-frame', label: 'Frame Home', header: true }, { id: 'frame:home', label: T('Home screen'), ticked: is('frame:home'), spotify: true }, { id: 'frame:weather', label: T('Weather forecast'), ticked: is('frame:weather'), spotify: true }];
       if (spotifyOn()) rows = rows.concat([{ id: 'h-spotify', label: 'Spotify', header: true }]).concat(Object.keys(SPOTIFY_ACTIONS).map(function (id) { return { id: id, label: T(SPOTIFY_ACTIONS[id]), ticked: is(id), spotify: true }; }));
       if (alexaOn()) rows = rows.concat([{ id: 'h-alexa', label: 'Alexa', header: true }]).concat(switchRows(is));
       rows = rows.concat([{ id: 'h-apps', label: T('Apps on the TV'), header: true }]).concat(appTargets().map(function (a) { return { id: 'app:' + a.appId, label: a.name, ticked: is('app:' + a.appId), app: true }; }));
@@ -3112,7 +3152,8 @@
     var xhr = new XMLHttpRequest();
     xhr.timeout = 8000;
     xhr.open('GET', 'https://api.open-meteo.com/v1/forecast?latitude=' + WEATHER_PLACE.latitude + '&longitude=' + WEATHER_PLACE.longitude
-      + '&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto', true);
+      + '&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,precipitation_probability,weather_code,is_day'
+      + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=6&timezone=auto', true);
     xhr.onload = function () {
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
@@ -3121,7 +3162,7 @@
             weather = { temp: Math.round(now.temperature_2m), code: typeof now.weather_code === 'number' ? now.weather_code : null, day: now.is_day !== 0,
               high: daily && daily.temperature_2m_max && typeof daily.temperature_2m_max[0] === 'number' ? Math.round(daily.temperature_2m_max[0]) : null,
               low: daily && daily.temperature_2m_min && typeof daily.temperature_2m_min[0] === 'number' ? Math.round(daily.temperature_2m_min[0]) : null,
-              at: Date.now() };
+              hours: wxHours(d.hourly), days: wxDays(daily), at: Date.now() };
             saveWeatherCache();
           }
         } catch (e) { /* optional */ }
@@ -3131,12 +3172,42 @@
     xhr.onerror = xhr.ontimeout = function () { if (done) done(); };
     try { xhr.send(); } catch (e) { if (done) done(); }
   }
-  function weatherCaptionHtml() {
+  /* Hours and days from Open-Meteo, as plain numbers; local times ('YYYY-MM-DDTHH:MM', timezone=auto). */
+  function num(a, i) { return a && typeof a[i] === 'number' ? a[i] : null; }
+  function wxHours(h) {
+    var out = [], i;
+    if (!h || !h.time) return out;
+    for (i = 0; i < h.time.length && out.length < 48; i++) out.push({ t: String(h.time[i]), temp: num(h.temperature_2m, i), pop: num(h.precipitation_probability, i), code: num(h.weather_code, i), day: num(h.is_day, i) !== 0 });
+    return out;
+  }
+  function wxDays(d) {
+    var out = [], i;
+    if (!d || !d.time) return out;
+    for (i = 0; i < d.time.length && i < 7; i++) out.push({ d: String(d.time[i]), code: num(d.weather_code, i), hi: num(d.temperature_2m_max, i), lo: num(d.temperature_2m_min, i), pop: num(d.precipitation_probability_max, i) });
+    return out;
+  }
+  function wxLocal(t) { var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(t || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0; }
+  /* From the coming hour on: the hours still ahead. */
+  function wxAhead(n) { var now = Date.now() - 3600000; return (weather.hours || []).filter(function (h) { return wxLocal(h.t) > now; }).slice(0, n); }
+  function wxWet(code) { return code !== null && code >= 51; }
+  function wxSnow(code) { return code !== null && (code >= 71 && code <= 77 || code === 85 || code === 86); }
+  /* The first hour in the next six with rain (or snow) likely, when it is not already wet now. */
+  function rainSoon() {
+    if (wxWet(weather.code)) return null;
+    var hit = null;
+    wxAhead(7).slice(1).forEach(function (h) { if (!hit && wxWet(h.code) && (h.pop === null || h.pop >= 40)) hit = h; });
+    return hit;
+  }
+  function rainText(h) { return T(wxSnow(h.code) ? 'Snow around {0}' : 'Rain around {0}', fmtHM(wxLocal(h.t))); }
+  function weatherFocusable() { return S.c.weather !== 'off' && weather.temp !== null; }
+  function weatherCaptionHtml(focus) {
     if (S.c.weather === 'off' || weather.temp === null) return '';
-    var html = '<span class="weather" aria-label="' + esc(T('{0} weather', WEATHER_PLACE.name)) + '">';
+    var rain = rainSoon();
+    var html = '<span class="weather' + (focus ? ' is-focus' : '') + '" data-z="weather" data-i="0" data-action="home.weather" role="button" aria-label="' + esc(T('{0} weather', WEATHER_PLACE.name)) + '">';
     if (weather.code !== null) html += '<svg class="ico wx-icon" viewBox="0 0 24 24" aria-hidden="true">' + WX[weatherIcon(weather.code, weather.day)] + '</svg>';
     html += '<span class="wx-temp">' + weather.temp + '°</span>';
     if (S.c.weather === 'day' && weather.high !== null && weather.low !== null) html += '<span class="wx-range">' + weather.high + '° / ' + weather.low + '°</span>';
+    if (rain) html += '<span class="wx-rain"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + WX[wxSnow(rain.code) ? 'snow' : 'rain'] + '</svg>' + esc(rainText(rain)) + '</span>';
     return html + '</span>';
   }
   function clockParts() {
@@ -3388,7 +3459,7 @@
   }
   function renderCaption(t, hs) {
     var ch = '';
-    var weatherHtml = weatherCaptionHtml() + readingsCaptionHtml(), date = dateLineHtml(), html;
+    var weatherHtml = weatherCaptionHtml(hs.zone === 'weather') + readingsCaptionHtml(), date = dateLineHtml(), html;
     // Centred: date and weather share one smaller line under the clock. Corner: the date is a quiet second line.
     if (S.c.clockPos !== 'corner') html = '<span class="caption-head"><span class="clock">' + ch + '</span>' + (date || weatherHtml ? '<span class="caption-sub">' + date + weatherHtml + '</span>' : '') + '</span>';
     else html = '<span class="caption-head"><span class="clock">' + ch + '</span>' + weatherHtml + '</span>' + date;
@@ -3898,6 +3969,13 @@
         + '<div class="kf-items" data-slot="items"><p class="kf-items-head" data-slot="ihead"></p><div class="kf-view" data-slot="view"><div class="kf-list" data-slot="list"></div></div>'
         + '<p class="kf-more" data-slot="more"></p></div></div><div class="kf-hint" data-slot="hint"></div>';
     },
+    weather: function () {
+      return '<div class="wxs"><div class="wxs-now"><p class="kf-k" data-slot="kick"></p><div class="wxs-main"><span class="wxs-icon" data-slot="icon"></span><span class="wxs-temp" data-slot="temp"></span>'
+        + '<div class="wxs-desc"><p class="wxs-name" data-slot="name"></p><p class="wxs-range" data-slot="range"></p><p class="wxs-rain" data-slot="rain"></p></div></div></div>'
+        + '<p class="kf-k wxs-h">' + esc(T('Next hours')) + '</p><div class="wxs-hours" data-slot="hours"></div>'
+        + '<p class="kf-k wxs-h">' + esc(T('Next days')) + '</p><div class="wxs-days" data-slot="days"></div>'
+        + '<p class="wxs-src">' + esc(T('Forecast: Open-Meteo')) + '</p></div><div class="kf-hint"><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span></div>';
+    },
     alexalist: function () {
       return '<div class="alexa-pick"><h2 class="s-title" data-slot="title"></h2><p class="s-sub" data-slot="sub"></p><div class="alexa-list" data-slot="list"></div>'
         + '<div class="row-cue alexa-before" data-slot="before" aria-hidden="true">' + icon('up') + '</div><div class="row-cue alexa-after" data-slot="after" aria-hidden="true">' + icon('down') + '</div></div>';
@@ -4044,7 +4122,7 @@
       setHTML(el.big, n && n.eta ? '<span class="kf-about">' + esc(T('about {0}', '').trim()) + '</span> ' + esc(kfTime(n.eta)) : esc(n ? kfSlot(n) : done ? (kif.done.noTime ? T('Delivered') : fmtHM(kif.done.at)) : T('No delivery on the way')));
       mins = n && n.onWay && n.eta ? Math.round((kfAt(n.slot, n.eta) - Date.now()) / 60000) : 0;
       setHTML(el.slot, esc(o && o.slot ? kfDay(o.slot.day) + ' · ' + T('Slot {0}', kfSlot(o)) + (mins > 0 ? ' · ' + T('{0} min to go', mins) : '') : ''));
-      setHTML(el.tl, o ? [[T('Placed'), o.placed ? kfTime(o.placed) : ''], [T('Packed'), step === 1 ? n.title : ''], [T('On the way'), step >= 2 && o.extra ? o.extra : ''], [T('Delivered'), done && !kif.done.noTime ? fmtHM(kif.done.at) : '']].map(function (s, i) {
+      setHTML(el.tl, o ? [[T('Placed'), (o.placed ? kfTime(o.placed) : '') + (n && kfAddable(n) ? (o.placed ? ' · ' : '') + kfAddText(n) : '')], [T('Packed'), step === 1 ? n.title : ''], [T('On the way'), step >= 2 && o.extra ? o.extra : ''], [T('Delivered'), done && !kif.done.noTime ? fmtHM(kif.done.at) : '']].map(function (s, i) {
         return '<li class="kf-st' + (i <= step ? ' is-on' : '') + (i === step ? ' is-now' : '') + '"><b>' + esc(s[0]) + '</b>' + (s[1] ? '<i>' + esc(s[1]) + '</i>' : '') + '</li>';
       }).join('') : '');
       setHTML(el.msg, esc(done ? T('Check that everything arrived: OK ticks an item.') : n ? (n.message ? '„' + n.message + '”' : T('Kifli has not sent an estimate yet. The booked slot is shown.')) : kif.err ? kifliErrText(kif.err) : ''));
@@ -4066,6 +4144,23 @@
       setHTML(el.more, list.length > (t.f.top + KF_ROWS) * 2 ? esc('▼ ' + T('{0} more', list.length - (t.f.top + KF_ROWS) * 2)) : '');
       setHTML(el.hint, (focus >= 0 && done ? '<span><span class="remote-key">OK</span>' + esc(T('Tick')) + '</span>' : focus < 0 ? '<span><span class="remote-key">OK</span>' + esc(T('Close')) + '</span>' : '')
         + (list.length ? '<span><span class="remote-key">◀ ▶ ▲ ▼</span>' + esc(T('Items')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>');
+    },
+    weather: function (t, el) {
+      var rain = rainSoon(), hours = wxAhead(12), days = weather.days || [];
+      el.kick.textContent = WEATHER_PLACE.name + ' · ' + T('Weather');
+      setHTML(el.icon, weather.code !== null ? wxIcon(weather.code, weather.day) : '');
+      setHTML(el.temp, weather.temp !== null ? esc(weather.temp + '°') : '–');
+      setHTML(el.name, esc(wxName(weather.code)));
+      setHTML(el.range, weather.high !== null && weather.low !== null ? esc(T('High {0}°, low {1}°', weather.high, weather.low)) : '');
+      setHTML(el.rain, rain ? esc(rainText(rain)) : wxWet(weather.code) ? '' : esc(T('No rain in the next six hours')));
+      setHTML(el.hours, hours.map(function (h, i) {
+        return '<div class="wxs-hour"><span class="wxs-t">' + esc(i === 0 ? T('Now') : fmtHM(wxLocal(h.t))) + '</span>' + wxIcon(h.code, h.day) + '<span class="wxs-deg">' + (h.temp === null ? '–' : Math.round(h.temp) + '°') + '</span>'
+          + '<span class="wxs-pop' + (h.pop >= 40 ? ' is-wet' : '') + '"><i style="height:' + (h.pop || 0) + '%"></i></span><span class="wxs-pp">' + (h.pop === null ? '' : h.pop + '%') + '</span></div>';
+      }).join(''));
+      setHTML(el.days, days.slice(0, 6).map(function (d, i) {
+        return '<div class="wxs-day"><span class="wxs-dn">' + esc(wxDayName(d.d, i)) + '</span>' + wxIcon(d.code, true) + '<span class="wxs-hl"><b>' + (d.hi === null ? '–' : Math.round(d.hi) + '°') + '</b> ' + (d.lo === null ? '' : Math.round(d.lo) + '°') + '</span>'
+          + '<span class="wxs-pp">' + (d.pop === null ? '' : esc(T('{0}% rain', d.pop))) + '</span></div>';
+      }).join(''));
     },
     backup: function (t, el) {
       var exp = t.mode === 'export';

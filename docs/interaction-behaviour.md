@@ -493,3 +493,12 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **The estimate on one line.** In English *about 18:34* broke onto two lines in the Kifli details; *about* (*kb.*) is now set small in front of the time, which keeps its large size.
 - **README screenshots:** Home now shows the Kifli card in the top Dock bar, and two new screenshots show the Kifli details on the way and after delivery with items ticked. The Dock layout screenshot is gone. The Kifli screenshots use a sample order with product pictures drawn for the README; Kifli's own product photos are not used.
 
+## 0.54
+
+- **Kifli: until when items can be added.** Kifli's answer has `addItemsUntil` (local *YYYY-MM-DD HH:MM*) while the order can still be extended, and leaves it out once it cannot. Until then, and while the courier has not left, the card's small line says *Add items until 9:00* (*Bővíthető 9:00-ig*; with *tomorrow* or the date when it is not today) and the large line shows the day and slot (or Kifli's estimate). The details show it under *Placed*. The card switches back at that time without waiting for the next check.
+- **Weather forecast.** The weather now also asks Open-Meteo for the hours (temperature, chance of rain, conditions, day or night) and six days (conditions, high, low, chance of rain); kept with the cached weather for an hour.
+- **Rain alert.** When it is dry now and one of the next six hours has rain or snow with at least a 40 % chance, the weather adds *Rain around 15:00* (or *Snow around …*) with a small icon.
+- **Up from the apps focuses the weather** (a pill around it; the separator dot hides meanwhile), when the weather is shown. Up again goes to the top row as before; Down or Back returns to the apps; OK opens the forecast. With the weather off, Up goes straight to the top row.
+- **The forecast sheet:** the place, the current conditions in large type with the day's high and low and the rain alert (or *No rain in the next six hours*); the next twelve hours (time, icon, temperature, a small bar for the chance of rain, blue from 40 %); the next six days (Today, Tomorrow, then weekdays; icon, high and low, chance of rain). Back or OK closes it. Opening it asks again when the forecast is more than 45 minutes old.
+- **Remote buttons** can be set to *Weather forecast* (Frame Home group, under Home screen).
+
