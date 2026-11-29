@@ -1498,6 +1498,28 @@ try {
     await current.evaluate(() => ShoreQA.activate('choice.homeLayout.default')); await nav('back'); await nav('back'); await current.waitForTimeout(300);
     check('Default brings back the usual centred Home', await current.evaluate(() => !document.querySelector('.hg') && !!document.querySelector('.caption > .caption-head')));
   });
+  await run('Custom Home arrangement: the arrows follow where the widgets stand', async () => {
+    await page({ seed: baseline({ clockPos: 'center', date: 'on', homeLayout: 'custom', homeCells: { clock: '13', info: '23', calendar: '00', transit: '46' } }) });
+    await current.evaluate(() => {
+      localStorage.setItem('cleanframe.calendar.v1', JSON.stringify({ cals: [{ id: 'c1', url: 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics', name: 'Family', colour: 'teal' }] }));
+      localStorage.setItem('cleanframe.bkk.v1', JSON.stringify({ key: 'BKKKEY12345', picks: [{ stopId: 'BKK_F01234', stop: 'Sample square', routeId: 'BKK_R7E', route: '7E', color: '0A5FA8', text: 'FFFFFF', type: 'BUS', dir: 'Sample terminus' }] })); });
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.hg [data-z="calendar"]') && document.querySelector('.hg .tr-panel .tr-row b') && document.querySelector('.hg [data-z="weather"]'));
+    const zone = async () => (await call('where')).zone;
+    await nav('up');
+    check('Up from the apps takes the lowest widget: the departures at the bottom right', await zone() === 'transit');
+    await nav('up');
+    check('Up from there goes to the weather in the middle', await zone() === 'weather');
+    await nav('left');
+    check('Left from the weather reaches the calendar at the top left', await zone() === 'calendar');
+    await nav('right');
+    check('Right from the calendar comes back to the weather', await zone() === 'weather');
+    await nav('down');
+    check('Down from the weather goes to the departures below it', await zone() === 'transit');
+    await nav('down');
+    check('Down from the lowest widget goes to the apps', await zone() === 'apps');
+    await nav('up'); await nav('up'); await nav('left'); await nav('up');
+    check('Up from the top widget reaches the top row', await zone() === 'util');
+  });
   await run('Kifli: the card shares the top Dock bar with the song', async () => {
     await page({ seed: baseline({ topStyle: 'bar', controls: 'both', clockPos: 'center', alexaSwitches: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Left lamp' }, { id: 'amzn1.alexa.endpoint.lamp-2', name: 'Right lamp' }, { id: 'amzn1.alexa.endpoint.lamp-3', name: 'Piano lamp' }, { id: 'amzn1.alexa.endpoint.plug-1', name: 'Fan' }, { id: 'amzn1.alexa.endpoint.temp-1', name: 'Bedroom' }, { id: 'amzn1.alexa.endpoint.echo-1', name: 'Globe' }] }) });
     await current.evaluate(() => {

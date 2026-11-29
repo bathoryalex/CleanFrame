@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.57.0';
+  var APP_VERSION = '0.57.1';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -823,6 +823,10 @@
         if (ci < 0) f.zone = 'apps';
         else {
           if (k === 'ok') CAP_OPEN[f.zone]();
+          else if (gridOn() && (k === 'up' || k === 'down' || k === 'left' || k === 'right')) {
+            var to = capMove(f.zone, k);
+            if (to === 'util') { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); } else if (to) f.zone = to;
+          }
           else if (k === x.out && ci + 1 < cz.length) f.zone = cz[ci + 1];
           else if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
           else if (k === x.inn) f.zone = ci > 0 ? cz[ci - 1] : 'apps';
@@ -831,7 +835,8 @@
         }
       }
       f.zone = 'apps';
-      if (k === x.out && cz.length) f.zone = cz[0];
+      if (k === x.out && cz.length && gridOn()) f.zone = capMove('apps', 'up') || cz[0];
+      else if (k === x.out && cz.length) f.zone = cz[0];
       else if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
       else if (k === 'back') openMessage('leave');
       else if (!h.length) { if (k === 'ok') addAppsRoute(); }
@@ -3623,6 +3628,36 @@
       placed.push(it);
       it.g.style.left = Math.round(it.x) + 'px'; it.g.style.top = Math.round(it.y) + 'px';
     });
+  }
+  /* With a custom arrangement the caption's widgets are walked by where they stand: the arrows go to the
+     nearest widget that way (distance along the arrow plus twice the distance across it). Up from the
+     apps takes the lowest widget, nearest the chosen app; with nothing further up, Up reaches the top
+     row and Down the apps; Left and Right stay put at the edge. */
+  function capMove(from, k) {
+    var stage = document.querySelector('.stage'), rects = {}, cur, best = null, bestScore = Infinity;
+    capZones().forEach(function (z) { var e = caption.querySelector('[data-z="' + z + '"]'); if (e) rects[z] = e.getBoundingClientRect(); });
+    if (from === 'apps') {
+      var tile = stage && stage.querySelector('.dock [data-z="app"].is-focus, .dock .is-focus') || stage && stage.querySelector('.dock'), t = tile ? tile.getBoundingClientRect() : { left: 0, right: 0, top: 1080 };
+      cur = { cx: (t.left + t.right) / 2, top: t.top };
+      Object.keys(rects).forEach(function (z) {
+        var r = rects[z], score = Math.max(0, cur.top - r.bottom) + 0.5 * Math.abs((r.left + r.right) / 2 - cur.cx);
+        if (score < bestScore) { bestScore = score; best = z; }
+      });
+      return best;
+    }
+    if (!rects[from]) return 'apps';
+    cur = rects[from];
+    var cx = (cur.left + cur.right) / 2, cy = (cur.top + cur.bottom) / 2;
+    Object.keys(rects).forEach(function (z) {
+      if (z === from) return;
+      var r = rects[z], zx = (r.left + r.right) / 2, zy = (r.top + r.bottom) / 2, along, across;
+      if (k === 'up') { if (zy >= cy - 10) return; along = cy - zy; across = Math.abs(zx - cx); }
+      else if (k === 'down') { if (zy <= cy + 10) return; along = zy - cy; across = Math.abs(zx - cx); }
+      else if (k === 'left') { if (zx >= cx - 10) return; along = cx - zx; across = Math.abs(zy - cy); }
+      else { if (zx <= cx + 10) return; along = zx - cx; across = Math.abs(zy - cy); }
+      if (along + 2 * across < bestScore) { bestScore = along + 2 * across; best = z; }
+    });
+    return best || (k === 'up' ? 'util' : k === 'down' ? 'apps' : null);
   }
   /* Blocks that show now, in the order Left and Right walk them while arranging. */
   function gridBlocks() {
