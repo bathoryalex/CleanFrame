@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.52.5';
+  var APP_VERSION = '0.52.6';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2189,8 +2189,8 @@
   /* Kifli's estimate when it gives one, else the booked slot. */
   function kfWhen(n) { return n.eta ? T('about {0}', kfTime(n.eta)) : kfSlot(n); }
   function kifliLine(n) { return kfDay(n.slot.day) + ' · ' + kfWhen(n) + (n.delayed ? ' · ' + T('Delayed') : n.onWay ? ' · ' + T('On the way') : ''); }
-  /* After delivery the card stays for two hours, with the products, so the bags can be checked. */
-  var KIFLI_DONE_MS = 2 * 3600000;
+  /* After delivery the card stays for an hour, with the products, so the bags can be checked. */
+  var KIFLI_DONE_MS = 3600000;
   function kifliDoneOn() { return !!(kif.done && Date.now() - kif.done.at < KIFLI_DONE_MS); }
   function kifliVisible() { return !!(kifliOn() && S.c.kifliShow !== 'off' && (kif.next || kifliDoneOn())); }
   /* Every 2 minutes from two hours before the slot until two hours after it, every 5 on the day,
@@ -2211,7 +2211,7 @@
       FK.next(function (err, n) {
         var gone = !err && kif.next && (!n || n.id !== kif.next.id) ? kif.next : null;
         if (err) kif.err = err; else { kif.err = ''; kif.next = n; kif.at = Date.now(); }
-        /* The order left the upcoming list: say "Delivered" for two hours, but only if Kifli says so. The
+        /* The order left the upcoming list: say "Delivered" for an hour, but only if Kifli says so. The
            list keeps the photos from while it was on its way. */
         if (gone) FK.delivered(gone.id, function (e, order) {
           if (e || !order) return;

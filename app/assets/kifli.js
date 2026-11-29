@@ -195,7 +195,7 @@
     });
   }
   /* The last delivered order's number and when the TV noticed it, so the "Delivered" card and its list
-     survive a restart. Only these two numbers are stored; the products are asked for again. */
+     survive a restart (for an hour). Only these two numbers are stored; the products are asked for again. */
   function markDone(id, at) { state.done = id ? { id: +id, at: +at } : null; persist(); }
   function lastDone() { var d = state.done; return d && d.id && d.at ? { id: d.id, at: d.at } : null; }
 

@@ -1191,9 +1191,9 @@ try {
     await nav('up'); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-row').length === 2);
     check('After a restart the Delivered card and its list come back from Kifli', await current.evaluate(() => document.querySelector('.kf-row .kf-qty').textContent === '2 × 500 g'));
     await nav('back');
-    await current.evaluate(() => { const k = JSON.parse(localStorage.getItem('cleanframe.kifli.v1')); k.done.at = Date.now() - 3 * 3600000; localStorage.setItem('cleanframe.kifli.v1', JSON.stringify(k)); });
+    await current.evaluate(() => { const k = JSON.parse(localStorage.getItem('cleanframe.kifli.v1')); k.done.at = Date.now() - 61 * 60000; localStorage.setItem('cleanframe.kifli.v1', JSON.stringify(k)); });
     await current.reload(); await ready(); await current.waitForTimeout(800);
-    check('Two hours after delivery, with nothing on its way, the card stays away', await current.evaluate(() => !document.querySelector('.cap-kifli')));
+    check('An hour after delivery, with nothing on its way, the card stays away', await current.evaluate(() => !document.querySelector('.cap-kifli')));
     await group('connections'); await act('conn.kifli');
     check('Settings say no delivery is on the way', await current.evaluate(() => /No delivery on the way|Nincs úton rendelés/.test(document.body.innerText)));
     await act('kifli.signout'); await nav('right'); await nav('ok');

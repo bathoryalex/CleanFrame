@@ -465,3 +465,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **After a restart** within those two hours the card comes back: the TV stores only the delivered order's number and the time it noticed the delivery (`cleanframe.kifli.v1`), and asks Kifli for that order again; Kifli lists a delivered order's products without photos. Signing out clears it.
 - When there is nothing on its way, Kifli answers `{ success: true, data: null, is_empty: true }` with no `orders` list; this is what the checks now use.
 
+## 0.52.6
+
+- The *Delivered* card (and its product list) now stays for one hour instead of two, also after a restart.
+
