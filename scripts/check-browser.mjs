@@ -1149,8 +1149,8 @@ try {
     await nav('up'); await nav('left');
     check('Left from the first Home control focuses the Kifli card', (await call('where')).zone === 'kifli' && await current.evaluate(() => document.querySelector('.cap-kifli').classList.contains('is-focus')), await call('where'));
     await nav('ok'); await current.waitForFunction(() => document.querySelector('.kf-big'));
-    check('OK opens the details: the estimate, the booked slot and Kifli’s own message', await current.evaluate(() => /(about|kb\.) 17:22/.test(document.querySelector('.kf-big').textContent) && /17:30–17:45/.test(document.querySelector('.kf-slot').textContent)
-      && document.querySelector('.kf-title').textContent === 'Készül a rendelésed!' && /várhatóan 17:22-kor kézbesíti/.test(document.querySelector('.kf-msg').textContent) && /25/.test(document.querySelector('.kf-meta').textContent)));
+    check('OK opens the details: the estimate, the booked slot, Kifli’s own message and the item count over the list', await current.evaluate(() => /(about|kb\.) 17:22/.test(document.querySelector('.kf-big').textContent) && /17:30–17:45/.test(document.querySelector('.kf-slot').textContent)
+      && document.querySelector('.kf-title').textContent === 'Készül a rendelésed!' && /várhatóan 17:22-kor kézbesíti/.test(document.querySelector('.kf-msg').textContent) && /25/.test(document.querySelector('.kf-items-head').textContent) && !/25/.test(document.querySelector('.kf-meta').textContent)));
     check('The details list the products with count, pack size and photo', await current.evaluate(() => { const rows = [...document.querySelectorAll('.kf-row')];
       return rows.length === 12 && rows[0].querySelector('.kf-name').textContent === 'Sample bread' && rows[0].querySelector('.kf-qty').textContent === '2 × 500 g' && /^https:\/\/cdn\.kifli\.hu\//.test(rows[0].querySelector('.kf-img').getAttribute('src'))
         && rows[1].querySelector('.kf-qty').textContent === '1 l' && rows[2].querySelector('.kf-img.is-empty'); }));
