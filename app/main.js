@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.52.0';
+  var APP_VERSION = '0.52.1';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -117,6 +117,7 @@
     updown: '<path d="m7.5 9.5 4.5-4.5 4.5 4.5M7.5 14.5l4.5 4.5 4.5-4.5"/>',
     minus2: '<path d="M6 12h12"/>',
     tv: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7"/>',
+    tree: '<path d="M12 4.6 7.6 10.2h2.6L6.2 15.2h3.1l-4.1 4.9h13.6l-4.1-4.9h3.1l-4-5h2.6Z"/><path d="M12 20.1v2.4"/><path d="m12 1.2.55 1.15 1.25.18-.9.88.21 1.24L12 4.07l-1.11.58.21-1.24-.9-.88 1.25-.18Z" fill="currentColor" stroke-width="1"/>',
     speaker: '<rect x="6" y="2.8" width="12" height="18.4" rx="2.4"/><circle cx="12" cy="14.5" r="3.2"/><circle cx="12" cy="7.2" r="1"/>',
     volume: '<path d="M3.5 9.6h3.6L12 5.4v13.2l-4.9-4.2H3.5z"/><path d="M15.6 9.2a4 4 0 0 1 0 5.6"/><path d="M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/>',
     mute: '<path d="M3.5 9.6h3.6L12 5.4v13.2l-4.9-4.2H3.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
@@ -468,8 +469,8 @@
     return list.map(prefTarget).filter(function (t) { return t && !/^(spotify|app):/.test(t.id); }).slice(0, 6);
   }
   /* A switch's icon, per light or group id; the bulb unless chosen. */
-  var SWITCH_ICONS = ['light', 'fan', 'snow', 'flame', 'plug', 'tv', 'speaker', 'power'];
-  var SWITCH_ICON_NAMES = { light: 'Light bulb', fan: 'Fan', snow: 'Air conditioning', flame: 'Heating', plug: 'Plug', tv: 'TV', speaker: 'Speaker', power: 'Switch' };
+  var SWITCH_ICONS = ['light', 'tree', 'fan', 'snow', 'flame', 'plug', 'tv', 'speaker', 'power'];
+  var SWITCH_ICON_NAMES = { light: 'Light bulb', tree: 'Christmas tree', fan: 'Fan', snow: 'Air conditioning', flame: 'Heating', plug: 'Plug', tv: 'TV', speaker: 'Speaker', power: 'Switch' };
   function cleanIcons(o) {
     var out = {}, n = 0;
     if (o && typeof o === 'object') Object.keys(o).forEach(function (id) { if (n < 64 && typeof id === 'string' && id.length <= 200 && SWITCH_ICONS.indexOf(o[id]) > 0) { out[id] = o[id]; n++; } });

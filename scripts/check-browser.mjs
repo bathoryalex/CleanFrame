@@ -1465,7 +1465,8 @@ try {
     await act('alexa.row.0');
     const names = await current.evaluate(() => [...document.querySelectorAll('.alexa-row .alexa-name')].map(e => e.textContent));
     check('Name on Home comes first, then the icons', /Name on Home/.test(names[0]) && names[1] === 'Light bulb' && names.length >= 5, names);
-    await act('alexa.row.3');
+    check('A Christmas tree is offered right after the bulb', names[2] === 'Christmas tree', names);
+    await act('alexa.row.4');
     check('The choice is saved for that light', (await stored()).alexaIcons['amzn1.alexa.endpoint.lamp-1'] === 'fan', (await stored()).alexaIcons);
     await scene('home');
     check('Home shows the fan icon on the switch', await current.evaluate(() => document.querySelector('[data-action="util.sw0"]').innerHTML.indexOf('rotate(120 12 12)') >= 0));

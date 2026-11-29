@@ -439,3 +439,6 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **Kept in memory only.** The products come from the same `fetch_orders` answer as the status; they are held with the rest of the order in memory and never written to storage. Photos load only from `cdn.kifli.hu` (now in the app's `<access>` list); any other address shows an empty tile. The address and the courier note are still never kept or shown.
 - **Six switches and the Kifli card.** With the top Dock bar, six Alexa switches, Wi‑Fi QR, All apps and Settings, the song card narrows (to as little as 280 px; long titles scroll) so the Kifli card fits before the switches. Checked in the browser with names under the controls, the widest case.
 
+## 0.52.1
+
+- **Christmas tree icon** for Alexa switches (Settings → Connections → Alexa → Switch icons), right after the bulb: a three-tier tree with a small star, drawn in the same line style as the other icons. A switch with it lights up like the others when on.

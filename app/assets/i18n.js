@@ -361,6 +361,7 @@ window.CleanFrameI18n = {
     'Choose how each switch looks on Home: a light, a fan, air conditioning and more.': 'Válaszd ki, hogyan nézzen ki a Kezdőlapon az egyes kapcsolók ikonja: lámpa, ventilátor, klíma és más.',
     'Choose an icon for this switch.': 'Válassz ikont ehhez a kapcsolóhoz.',
     'Light bulb': 'Lámpa',
+    'Christmas tree': 'Karácsonyfa',
     'Fan': 'Ventilátor',
     'Air conditioning': 'Klíma',
     'Heating': 'Fűtés',
