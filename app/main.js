@@ -3985,7 +3985,7 @@
     },
     pair: function (t, el) {
       var p = pairInfo(t.mode), st = p.st;
-      var text = { waiting: T('Waiting for the phone…'), registering: T('Signing in…'), done: T(p.done), failed: T('Sign-in didn’t work ({0}). OK tries again.', st.detail || '?') }[st.phase] || '';
+      var text = { waiting: st.url ? T('Waiting for the phone…') : T('Preparing the sign-in…'), registering: T('Signing in…'), done: T(p.done), failed: T('Sign-in didn’t work ({0}). OK tries again.', st.detail || '?') }[st.phase] || '';
       var dot = { waiting: 'waiting', registering: 'processing', done: 'done', failed: 'offline' }[st.phase] || 'connecting';
       if (st.url && el.qr._payload !== st.url && window.qrcode) { drawQr(el.qr, st.url); el.qr._payload = st.url; }
       setHTML(el.url, esc(p.page.replace(/^https:\/\//, '').replace(/\/$/, '')));

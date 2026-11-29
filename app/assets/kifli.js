@@ -24,8 +24,11 @@
   function persist() { try { localStorage.setItem(STORE, JSON.stringify(state)); return true; } catch (e) { return false; } }
   var session = '', sessionBusy = null;
 
-  /* One registration per TV and sign-in page; kept after a sign-out so it is not repeated. */
+  /* A client registered once for the sign-in page (fork.js `kifli.clientId`) is used as it is: then the
+     TV never calls the registration endpoint, whose JSON request needs a preflight that Kifli's server
+     answers with a redirect. Without one, the TV registers itself once and keeps it after a sign-out. */
   function client(done) {
+    if (cfg.clientId) { done(null, cfg.clientId); return; }
     if (state.client && state.redirect === cfg.page) { done(null, state.client); return; }
     P.request({ method: 'POST', url: REGISTER, headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ client_name: 'Frame Home', redirect_uris: [cfg.page], grant_types: ['authorization_code', 'refresh_token'],
@@ -64,7 +67,7 @@
   function token(force, done) {
     if (!state.refresh) { done('signed out'); return; }
     if (!force && state.access && Date.now() < state.until) { done(null, state.access); return; }
-    tokenRequest({ grant_type: 'refresh_token', refresh_token: state.refresh, client_id: state.client, resource: MCP }, done);
+    tokenRequest({ grant_type: 'refresh_token', refresh_token: state.refresh, client_id: cfg.clientId || state.client, resource: MCP }, done);
   }
   function forget() { state.refresh = ''; state.access = ''; state.until = 0; session = ''; persist(); }
 

@@ -423,6 +423,7 @@ window.CleanFrameI18n = {
     'Your password goes only to Kifli. Frame Home only reads your upcoming delivery; it cannot order, change or cancel anything.': 'A jelszavad csak a Kiflihez kerül. A Frame Home csak a közelgő kiszállításodat olvassa; rendelni, módosítani vagy lemondani nem tud.',
     'Connected. Your next delivery shows on Home beside the song.': 'Összekapcsolva. A következő kiszállításod a Kezdőlapon, a dal mellett látszik.',
     'Next delivery': 'Következő kiszállítás',
+    'Preparing the sign-in…': 'A belépés előkészítése…',
     'In the order': 'A rendelésben',
     'Booked slot {0}': 'Foglalt idősáv: {0}',
     'Kifli reports it delivered (checked at {0}).': 'A Kifli szerint kiszállították (ellenőrizve: {0}).',
