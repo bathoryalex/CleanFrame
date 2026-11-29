@@ -109,6 +109,7 @@ async function page(options = {}) {
     if (url.includes('/file/')) { const m = list.find(x => url.includes('/file/' + x.id + '.')); return m ? route.fulfill({ contentType: m.type || 'image/jpeg', headers: { 'Access-Control-Allow-Origin': '*' }, body: m.slice ? readFileSync(root + m.image).subarray(m.slice[0], m.slice[1]) : readFileSync(root + m.image) }) : route.fulfill({ status: 404 }); }
     if (url.includes('/framehome-cal-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__calMsg ? JSON.stringify({ id: 'c1', event: 'message', message: current.__calMsg }) + '\n' : '' });
     if (url.includes('/framehome-spotify-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__spotify && current.__spotify.code ? JSON.stringify({ id: 's1', event: 'message', message: JSON.stringify({ code: 'SPcode123' }) }) + '\n' : '' });
+    if (url.includes('/framehome-bkk-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__bkkMsg ? JSON.stringify({ id: 'b1', event: 'message', message: current.__bkkMsg }) + '\n' : '' });
     if (url.includes('/framehome-kifli-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__kifli && current.__kifli.code ? JSON.stringify({ id: 'k1', event: 'message', message: JSON.stringify({ code: 'KFcode123' }) }) + '\n' : '' });
     if (url.includes('/framehome-alexa-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__alexa && current.__alexa.code ? JSON.stringify({ id: 'a1', event: 'message', message: JSON.stringify({ code: 'ANtestCode123', domain: 'com' }) }) + '\n' : '' });
     const open = url.includes('poll=1') ? '' : JSON.stringify({ event: 'open' }) + '\n';
@@ -155,6 +156,27 @@ async function page(options = {}) {
     return route.fulfill({ status: 400, headers: amazon, body: '' });
   });
   // Spotify: token endpoint and the player API, answered locally.
+  // BKK FUTÁR: stops, routes and departures relative to now; the key must match.
+  current.__bkk = { key: 'BKKKEY12345', calls: [], routes: { BKK_R7E: { shortName: '7E', color: '0A5FA8', textColor: 'FFFFFF', type: 'BUS' }, BKK_R4: { shortName: '4', color: 'FFD800', textColor: '000000', type: 'TRAM' },
+      BKK_R100: { shortName: '100E', color: '1E1E1E', textColor: 'FFFFFF', type: 'BUS' }, BKK_RM2: { shortName: 'M2', color: 'E41F18', textColor: 'FFFFFF', type: 'SUBWAY' } },
+    stops: { BKK_F01234: { name: 'Sample square', deps: [['BKK_R7E', 'Sample terminus', 3, true], ['BKK_R4', 'Sample bridge', 5, false], ['BKK_R100', 'Airport sample', 7, true], ['BKK_R7E', 'Sample terminus', 11, true], ['BKK_R4', 'Sample bridge', 14, false], ['BKK_R7E', 'Sample terminus', 19, false]] },
+      BKK_F05678: { name: 'Sample station', deps: [['BKK_RM2', 'Sample end', 0, true], ['BKK_RM2', 'Sample end', 4, true], ['BKK_RM2', 'Sample end', 8, false]] } } };
+  await current.route('https://futar.bkk.hu/**', route => {
+    const B = current.__bkk, u = new URL(route.request().url()), h = { 'Access-Control-Allow-Origin': '*' };
+    B.calls.push(u.pathname.split('/').pop() + '?' + u.searchParams.get('stopId'));
+    if (u.searchParams.get('key') !== B.key) return route.fulfill({ status: 401, headers: h, contentType: 'text/plain', body: 'Invalid API key. Please register at https://opendata.bkk.hu' });
+    const now = Math.floor(Date.now() / 1000), refs = { routes: B.routes, trips: {}, stops: {} };
+    if (u.pathname.endsWith('/search.json')) {
+      Object.keys(B.stops).forEach(id => { refs.stops[id] = { id, name: B.stops[id].name, routeIds: [...new Set(B.stops[id].deps.map(d => d[0]))] }; });
+      return route.fulfill({ headers: h, contentType: 'application/json', body: JSON.stringify({ code: 200, currentTime: Date.now(), data: { entry: { stopIds: Object.keys(B.stops), routeIds: [] }, references: refs } }) });
+    }
+    const id = u.searchParams.get('stopId'), st = B.stops[id];
+    if (!st) return route.fulfill({ headers: h, contentType: 'application/json', body: JSON.stringify({ code: 404, data: null }) });
+    refs.stops[id] = { id, name: st.name };
+    const stopTimes = st.deps.map((d, i) => { const tid = id + '_t' + i; refs.trips[tid] = { id: tid, routeId: d[0], tripHeadsign: d[1] }; const at = now + d[2] * 60 + 20;
+      return Object.assign({ stopId: id, tripId: tid, stopHeadsign: d[1], departureTime: at }, d[3] ? { predictedDepartureTime: at } : {}); });
+    return route.fulfill({ headers: h, contentType: 'application/json', body: JSON.stringify({ code: 200, currentTime: Date.now(), data: { entry: { stopId: id, stopTimes }, references: refs } }) });
+  });
   // Kifli: a local stand-in for identity.kifli.hu (registration, tokens) and the MCP server (JSON-RPC).
   const kday = (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date());
   current.__kifli = { code: false, registers: [], tokens: [], calls: [], sse: false, day: kday,
@@ -662,7 +684,7 @@ try {
   });
   await run('Spotify: phone sign-in, now playing and the remote', async () => {
     await page(); await group('connections');
-    check('Connections lists Alexa, Spotify, the calendar and Kifli', same(await current.evaluate(() => [...document.querySelectorAll('[data-action^="conn."]')].map(e => e.getAttribute('data-action'))), ['conn.alexa', 'conn.spotify', 'conn.calendar', 'conn.kifli']));
+    check('Connections lists Alexa, Spotify, the calendar, BKK and Kifli', same(await current.evaluate(() => [...document.querySelectorAll('[data-action^="conn."]')].map(e => e.getAttribute('data-action'))), ['conn.alexa', 'conn.spotify', 'conn.calendar', 'conn.bkk', 'conn.kifli']));
     await act('conn.spotify'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'spotify');
     check('Spotify settings go back to Connections', /Connections|Kapcsolatok/.test(await current.locator('.setting-back').first().textContent()));
     await act('spotify.connect');
@@ -1101,7 +1123,7 @@ try {
     await nav('back'); await current.waitForTimeout(200);
     check('Back from there returns to the overview on the Wi‑Fi QR tile', await current.evaluate(() => document.querySelector('.metro-tile.is-focus').getAttribute('data-id')) === 'wifiqr');
     await current.evaluate(() => ShoreQA.activate('settings.group.connections')); await current.waitForTimeout(200); await act('conn.alexa'); await current.waitForTimeout(200);
-    check('Pages under Connections are a pivot too: Alexa, Spotify, Calendar, Kifli', same(await current.evaluate(() => [...document.querySelectorAll('.pivot-head .pivot-item')].map(e => e.textContent + (e.classList.contains('is-current') ? '*' : ''))), ['Alexa*', 'Spotify', 'Calendar', 'Kifli']));
+    check('Pages under Connections are a pivot too: Alexa, Spotify, Calendar, Kifli, BKK', same(await current.evaluate(() => [...document.querySelectorAll('.pivot-head .pivot-item')].map(e => e.textContent + (e.classList.contains('is-current') ? '*' : ''))), ['Alexa*', 'Spotify', 'Calendar', 'Kifli', 'BKK departures']));
     await nav('right'); await current.waitForTimeout(200);
     check('Right moves from Alexa to Spotify', (await state()).settingsGroup === 'spotify');
     await nav('back'); await current.waitForTimeout(200);
@@ -1305,6 +1327,84 @@ try {
     await group('region'); await act('choice.weather.off'); await scene('home');
     await nav('up');
     check('With the weather off, Up goes straight to the top row', (await call('where')).zone === 'util');
+  });
+  await run('BKK: departures from the phone, under the calendar, the sheet and the switch', async () => {
+    await page({ seed: baseline({ clockPos: 'center' }) });
+    const B = current.__bkk;
+    await group('connections'); await act('conn.bkk');
+    await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'bkk');
+    await act('bkk.connect');
+    await current.waitForFunction(() => document.querySelector('.phone-qr') && document.querySelector('.phone-qr')._payload);
+    const url = await current.evaluate(() => document.querySelector('.phone-qr')._payload), frag = new URLSearchParams(url.split('#')[1]);
+    check('The QR code opens the BKK page with a channel and an encryption key', url.startsWith('https://bathoryalex.github.io/CleanFrame/bkk/#t=framehome-bkk-') && /^[A-Za-z0-9_-]{43}$/.test(frag.get('k')), url);
+    const enc = (keyB64, text) => { const key = Buffer.from(keyB64, 'base64url'), nonce = Buffer.from('0123456789abcdef'), data = Buffer.from(text, 'utf8'), out = Buffer.alloc(data.length);
+      for (let i = 0; i < data.length; i++) { const ctr = Buffer.alloc(4); ctr.writeUInt32BE(Math.floor(i / 32)); out[i] = data[i] ^ createHash('sha256').update(Buffer.concat([key, nonce, ctr])).digest()[i % 32]; }
+      return JSON.stringify({ code: out.toString('base64url'), n: nonce.toString('base64url') }); };
+    const picks = [{ stopId: 'BKK_F01234', stop: 'Sample square', routeId: 'BKK_R7E', route: '7E', color: '0A5FA8', text: 'FFFFFF', type: 'BUS', dir: 'Sample terminus' },
+      { stopId: 'BKK_F01234', stop: 'Sample square', routeId: 'BKK_R4', route: '4', color: 'FFD800', text: '000000', type: 'TRAM', dir: 'Sample bridge' },
+      { stopId: 'BKK_F05678', stop: 'Sample station', routeId: 'BKK_RM2', route: 'M2', color: 'E41F18', text: 'FFFFFF', type: 'SUBWAY', dir: 'Sample end' }];
+    current.__bkkMsg = enc(frag.get('k'), JSON.stringify({ k: B.key, p: picks }));
+    await current.waitForFunction(() => /Done|Kész/.test(document.querySelector('.phone-status').textContent), null, { timeout: 15000 });
+    check('The TV keeps the key and the three routes', await current.evaluate(() => { const b = JSON.parse(localStorage.getItem('cleanframe.bkk.v1')); return b.key === 'BKKKEY12345' && b.picks.length === 3 && b.picks[2].route === 'M2'; }));
+    current.__bkkMsg = null; await nav('ok'); await scene('home');
+    await current.waitForFunction(() => document.querySelectorAll('.tr-panel .tr-row').length === 3 && /3/.test(document.querySelector('.tr-row b').textContent));
+    check('Home lists the three routes under the calendar with their colours and minutes', await current.evaluate(() => { const r = [...document.querySelectorAll('.tr-row')], b = r[0].querySelector('.tr-badge');
+      return b.textContent === '7E' && b.style.background.replace(/\s/g, '') === 'rgb(10,95,168)' && /Sample terminus/.test(r[0].textContent) && /3 min/.test(r[0].querySelector('b').textContent) && /11, 19/.test(r[0].querySelector('.tr-more').textContent)
+        && !!r[0].querySelector('.tr-live') && !r[1].querySelector('.tr-live') && /now/.test(r[2].querySelector('b').textContent); }));
+    check('Both stops are asked, each once', B.calls.filter(c => /^arrivals/.test(c)).length === 2, B.calls);
+    await nav('up');
+    check('Up from the apps focuses the departures first', (await call('where')).zone === 'transit' && await current.evaluate(() => document.querySelector('.tr-panel').classList.contains('is-focus')));
+    await nav('up');
+    check('Up again goes to the weather, Down comes back', (await call('where')).zone === 'weather' && (await nav('down'), (await call('where')).zone === 'transit'));
+    await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.trs-stop').length === 2);
+    check('OK opens every departure at the two stops, the chosen routes stand out', await current.evaluate(() => { const st = [...document.querySelectorAll('.trs-stop')], deps = [...st[0].querySelectorAll('.trs-dep')];
+      return /Sample square/.test(st[0].querySelector('.trs-name').textContent) && deps.length === 6 && deps.filter(d => d.classList.contains('is-picked')).length === 5 && /100E/.test(deps[2].textContent) && !deps[2].classList.contains('is-picked')
+        && /\d{1,2}:\d{2}/.test(deps[0].querySelector('small').textContent) && /Sample station/.test(st[1].textContent); }));
+    await nav('back');
+    check('Back closes it', (await state()).view === 'home');
+    await group('connections'); await act('conn.bkk'); await act('choice.bkkShow.off'); await scene('home');
+    check('Departures can be hidden', await current.evaluate(() => !document.querySelector('.tr-panel')));
+    await nav('up');
+    check('Hidden, Up goes to the weather', (await call('where')).zone === 'weather');
+    await group('connections'); await act('conn.bkk'); await act('choice.bkkShow.on');
+    B.key = 'OTHER'; current.__expectedFailures.push('futar.bkk.hu/api');
+    await current.reload(); await ready(); await current.waitForTimeout(1500);
+    await group('connections'); await act('conn.bkk');
+    check('A refused key is explained in Settings', /did not accept|nem fogadta el/.test(await current.evaluate(() => document.body.innerText)));
+    await act('bkk.signout'); await nav('right'); await nav('ok');
+    check('Forget clears the key and the routes', await current.evaluate(() => { const b = JSON.parse(localStorage.getItem('cleanframe.bkk.v1')); return !b.key && !b.picks.length; }));
+  });
+  await run('BKK phone page: search a stop, pick routes and send them encrypted', async () => {
+    const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [];
+    await phone.route('https://ntfy.sh/**', async route => { posts.push({ url: route.request().url(), body: route.request().postData(), tags: route.request().headers()['tags'] }); await route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }); });
+    const stops = { BKK_F01234: { name: 'Sample square', deps: [['BKK_R7E', 'Sample terminus', 3], ['BKK_R4', 'Sample bridge', 5], ['BKK_R7E', 'Sample terminus', 11]] }, BKK_F05678: { name: 'Sample station', deps: [['BKK_RM2', 'Sample end', 1]] } };
+    const routes = { BKK_R7E: { shortName: '7E', color: '0A5FA8', textColor: 'FFFFFF', type: 'BUS' }, BKK_R4: { shortName: '4', color: 'FFD800', textColor: '000000', type: 'TRAM' }, BKK_RM2: { shortName: 'M2', color: 'E41F18', textColor: 'FFFFFF', type: 'SUBWAY' } };
+    await phone.route('https://futar.bkk.hu/**', route => { const u = new URL(route.request().url()), h = { 'Access-Control-Allow-Origin': '*' };
+      if (u.searchParams.get('key') !== 'BKKKEY12345') return route.fulfill({ status: 401, headers: h, body: 'Invalid API key' });
+      if (u.pathname.endsWith('/search.json')) return route.fulfill({ headers: h, contentType: 'application/json', body: JSON.stringify({ data: { entry: { stopIds: Object.keys(stops) }, references: { routes, stops: Object.fromEntries(Object.entries(stops).map(([id, s]) => [id, { id, name: s.name, routeIds: [...new Set(s.deps.map(d => d[0]))] }])) } } }) });
+      const id = u.searchParams.get('stopId'), trips = {};
+      const stopTimes = stops[id].deps.map((d, i) => { trips[id + i] = { routeId: d[0], tripHeadsign: d[1] }; return { tripId: id + i, stopHeadsign: d[1], departureTime: 1 }; });
+      return route.fulfill({ headers: h, contentType: 'application/json', body: JSON.stringify({ data: { entry: { stopId: id, stopTimes }, references: { routes, trips } } }) }); });
+    const topic = 'framehome-bkk-abcdefghijklmnopqrst', k = Buffer.alloc(32, 7).toString('base64url');
+    try {
+      await phone.goto('file://' + root + 'docs/bkk/index.html#t=' + topic + '&k=' + k);
+      await phone.fill('#key', 'WRONG'); await phone.fill('#q', 'Sample'); await phone.click('#find');
+      await phone.waitForFunction(() => /did not accept|nem fogadta el/.test(document.getElementById('fstatus').textContent));
+      check('A wrong API key is reported on the phone', true);
+      await phone.fill('#key', 'BKKKEY12345'); await phone.click('#find'); await phone.waitForFunction(() => document.querySelectorAll('.stop').length === 2);
+      check('Search lists the stops with their route colours', await phone.evaluate(() => /Sample square/.test(document.querySelector('.stop').textContent) && document.querySelectorAll('.stop')[0].querySelectorAll('.chip').length === 2));
+      await phone.click('.stop .stop-head'); await phone.waitForFunction(() => document.querySelectorAll('.route').length === 2);
+      check('A stop shows each route once with where it goes', await phone.evaluate(() => [...document.querySelectorAll('.route')].map(r => r.querySelector('.chip').textContent + ' ' + r.querySelector('.to').textContent).join('|') === '7E → Sample terminus|4 → Sample bridge'));
+      await phone.click('.route'); await phone.click('.stop:nth-child(2) .stop-head'); await phone.waitForFunction(() => document.querySelectorAll('.route').length === 3);
+      await phone.click('.stop:nth-child(2) .route');
+      check('Chosen routes are listed with a count', await phone.evaluate(() => document.querySelectorAll('.pick').length === 2 && /2 \/ 3/.test(document.getElementById('count').textContent)));
+      await phone.click('#send'); await phone.waitForFunction(() => /Done|Kész/.test(document.getElementById('status').textContent));
+      const msg = JSON.parse(posts[0].body), key = Buffer.alloc(32, 7), nonce = Buffer.from(msg.n, 'base64url'), data = Buffer.from(msg.code, 'base64url'), out = Buffer.alloc(data.length);
+      for (let i = 0; i < data.length; i++) { const ctr = Buffer.alloc(4); ctr.writeUInt32BE(Math.floor(i / 32)); out[i] = data[i] ^ createHash('sha256').update(Buffer.concat([key, nonce, ctr])).digest()[i % 32]; }
+      const got = JSON.parse(out.toString('utf8'));
+      check('The phone sends the key and the routes, encrypted, to the TV channel only', posts.length === 1 && posts[0].url === 'https://ntfy.sh/' + topic && posts[0].tags === 'frame-home-bkk' && !/BKKKEY/.test(posts[0].body)
+        && got.k === 'BKKKEY12345' && got.p.length === 2 && got.p[0].route === '7E' && got.p[1].route === 'M2' && got.p[1].dir === 'Sample end', got);
+    } finally { await phone.close(); }
   });
   await run('Kifli: the card shares the top Dock bar with the song', async () => {
     await page({ seed: baseline({ topStyle: 'bar', controls: 'both', clockPos: 'center', alexaSwitches: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Left lamp' }, { id: 'amzn1.alexa.endpoint.lamp-2', name: 'Right lamp' }, { id: 'amzn1.alexa.endpoint.lamp-3', name: 'Piano lamp' }, { id: 'amzn1.alexa.endpoint.plug-1', name: 'Fan' }, { id: 'amzn1.alexa.endpoint.temp-1', name: 'Bedroom' }, { id: 'amzn1.alexa.endpoint.echo-1', name: 'Globe' }] }) });

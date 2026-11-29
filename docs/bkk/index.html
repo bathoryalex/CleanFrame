@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#11171a">
+<title>Frame Home · BKK departures</title>
+<style>
+  /* Frame Home BKK departures helper. The TV's channel and a 32-byte key arrive in the URL fragment,
+     which browsers never send to a server. Your BKK FUTÁR API key and the chosen routes are encrypted
+     here (keystream = SHA-256(key | nonce | counter)) before they pass through ntfy.sh; only the TV has
+     the key. Stop search and departures come straight from futar.bkk.hu with your API key. */
+  :root {
+    --bg: #f2efe8; --card: #ffffff; --ink: #1d1a16; --mute: rgba(29, 26, 22, .62); --line: rgba(29, 26, 22, .12);
+    --accent: #1d1a16; --accent-ink: #f2efe8; --ok: #2f8a4c; --warn: #a2560f; --track: rgba(29, 26, 22, .10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #11171a; --card: #1b2327; --ink: #f4f4f1; --mute: rgba(244, 244, 241, .64); --line: rgba(244, 244, 241, .12);
+      --accent: #f3f3ef; --accent-ink: #141618; --ok: #7fd18b; --warn: #e9a35b; --track: rgba(244, 244, 241, .12); }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { min-height: 100vh; background: var(--bg); color: var(--ink); font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  main { max-width: 520px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 20px; }
+  h1 { font-size: 22px; line-height: 1.2; font-weight: 650; letter-spacing: -.3px; }
+  .sub { color: var(--mute); font-size: 15px; margin-top: 4px; }
+  .card { background: var(--card); border-radius: 22px; padding: 18px; box-shadow: 0 1px 0 var(--line), 0 10px 30px rgba(0, 0, 0, .06); display: flex; flex-direction: column; gap: 12px; }
+  h2 { font-size: 17px; font-weight: 650; }
+  .step { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 14px; margin-right: 8px; }
+  p { font-size: 15px; }
+  .note { color: var(--mute); font-size: 13px; }
+  .row { display: flex; gap: 10px; }
+  a.button, button { appearance: none; border: 0; font: inherit; font-weight: 600; border-radius: 16px; min-height: 52px; padding: 0 16px; display: flex; align-items: center; justify-content: center; width: 100%; cursor: pointer; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  a.button { background: var(--accent); color: var(--accent-ink); }
+  button.soft { background: var(--track); color: var(--ink); min-height: 44px; font-size: 15px; }
+  button.send { background: var(--accent); color: var(--accent-ink); }
+  button:disabled { opacity: .45; cursor: default; }
+  textarea { width: 100%; min-height: 96px; border-radius: 14px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: 14px/1.4 ui-monospace, Menlo, monospace; padding: 12px; resize: vertical; }
+  .status { font-size: 15px; min-height: 22px; }
+  .status.ok { color: var(--ok); } .status.warn { color: var(--warn); }
+  .missing { display: none; }
+  body.no-channel .card { display: none; } body.no-channel .missing { display: block; }
+
+  input[type=text], input[type=search] { width: 100%; min-height: 52px; border-radius: 14px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: 16px/1.4 inherit; padding: 0 14px; }
+  .stops { display: flex; flex-direction: column; gap: 10px; }
+  .stop { border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .stop-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 0; min-height: 0; width: 100%; }
+  .stop-name { font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 26px; padding: 0 8px; border-radius: 7px; font-size: 14px; font-weight: 700; }
+  .route { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 10px; border-radius: 12px; background: var(--track); color: var(--ink); font-weight: 500; justify-content: flex-start; text-align: left; }
+  .route.on { outline: 2px solid var(--ok); }
+  .route .to { flex: 1; font-size: 15px; }
+  .route .tick { font-size: 18px; color: var(--ok); }
+  .picked { display: flex; flex-direction: column; gap: 8px; }
+  .pick { display: flex; align-items: center; gap: 10px; }
+  .pick .to { flex: 1; font-size: 15px; }
+  .pick button { width: auto; min-height: 36px; padding: 0 12px; font-size: 14px; }
+  .muted { color: var(--mute); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 data-t="title">BKK departures on Frame Home</h1>
+    <p class="sub" data-t="subtitle">Choose up to three routes at your stops. Their next departures show on the TV under the calendar.</p>
+  </header>
+
+  <section class="card">
+    <h2><span class="step">1</span><span data-t="s1">Your BKK FUTÁR API key</span></h2>
+    <p data-t="s1text">FUTÁR needs a free personal key. Register at opendata.bkk.hu, then copy the key from Key management.</p>
+    <input type="text" id="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+    <p class="note" id="keynote" data-t="keynote">The key stays on this phone and on the TV. It is encrypted on its way to the TV.</p>
+    <a class="button" href="https://opendata.bkk.hu/" target="_blank" rel="noopener" data-t="register" style="background:var(--track);color:var(--ink)">Open opendata.bkk.hu</a>
+  </section>
+
+  <section class="card">
+    <h2><span class="step">2</span><span data-t="s2">Find your stop</span></h2>
+    <div class="row"><input type="search" id="q" autocomplete="off" placeholder="Deák Ferenc tér"><button class="send" id="find" type="button" style="width:auto;padding:0 18px" data-t="find">Search</button></div>
+    <p class="status" id="fstatus" aria-live="polite"></p>
+    <div class="stops" id="stops"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="step">3</span><span data-t="s3">Chosen routes</span> <span class="muted" id="count"></span></h2>
+    <div class="picked" id="picked"></div>
+    <button class="send" id="send" type="button" disabled data-t="send">Send to TV</button>
+    <p class="status" id="status" aria-live="polite"></p>
+  </section>
+
+  <p class="missing" data-t="missing">Open this page by scanning the QR code on the TV.</p>
+</main>
+<script>
+(function () {
+  'use strict';
+  var EN = {
+    sending: 'Sending…', sent: 'Done. Look at the TV.', failed: 'Could not reach the relay. Try again.', nocrypto: 'This browser cannot encrypt. Open the page in Chrome or Safari.',
+    nokey: 'Enter your API key first.', badkey: 'BKK did not accept this API key.', searching: 'Searching…', none: 'No stop found.', offline: 'BKK did not answer. Try again.',
+    full: 'Three routes are chosen. Remove one first.', loading: 'Loading the routes here…', noroutes: 'No departures here in the next two hours.', remove: 'Remove', keyOnTv: 'The TV already has a key. Leave this empty to keep it.', empty: 'Nothing chosen yet.'
+  };
+  var TEXT = {
+    hu: {
+      title: 'BKK indulások a Frame Home-on', subtitle: 'Válassz legfeljebb három járatot a megállóidban. A következő indulásaik a TV-n a naptár alatt látszanak.',
+      s1: 'A BKK FUTÁR API-kulcsod', s1text: 'A FUTÁR-hoz ingyenes, személyes kulcs kell. Regisztrálj az opendata.bkk.hu-n, aztán másold ki a kulcsot a Kulcskezelésből.',
+      keynote: 'A kulcs ezen a telefonon és a TV-n marad. A TV felé titkosítva megy.', register: 'Az opendata.bkk.hu megnyitása',
+      s2: 'Keresd meg a megállód', find: 'Keresés', s3: 'Kiválasztott járatok', send: 'Küldés a TV-re', missing: 'Ezt az oldalt a TV-n lévő QR-kód beolvasásával nyisd meg.',
+      sending: 'Küldés…', sent: 'Kész. Nézd a TV-t.', failed: 'Nem értem el a továbbítót. Próbáld újra.', nocrypto: 'Ez a böngésző nem tud titkosítani. Nyisd meg Chrome-ban vagy Safariban.',
+      nokey: 'Előbb add meg az API-kulcsot.', badkey: 'A BKK nem fogadta el ezt az API-kulcsot.', searching: 'Keresés…', none: 'Nincs ilyen megálló.', offline: 'A BKK nem válaszolt. Próbáld újra.',
+      full: 'Már három járat van kiválasztva. Előbb vegyél ki egyet.', loading: 'A járatok betöltése…', noroutes: 'A következő két órában nincs innen indulás.', remove: 'Kivesz', keyOnTv: 'A TV-n már van kulcs. Ha üresen hagyod, az marad.', empty: 'Még nincs kiválasztva semmi.'
+    }
+  };
+  var lang = /^hu\b/i.test(navigator.language || '') ? 'hu' : 'en';
+  function t(k) { return (TEXT[lang] && TEXT[lang][k]) || EN[k] || k; }
+  document.documentElement.lang = lang;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) { var v = TEXT[lang] && TEXT[lang][el.getAttribute('data-t')]; if (v) el.textContent = v; });
+  var frag = {};
+  location.hash.replace(/^#/, '').split('&').forEach(function (pair) { var i = pair.indexOf('='); if (i > 0) frag[pair.slice(0, i)] = decodeURIComponent(pair.slice(i + 1)); });
+  if (!/^framehome-bkk-[A-Za-z0-9]{16,40}$/.test(frag.t || '') || !/^[A-Za-z0-9_-]{43}$/.test(frag.k || '')) { document.body.className = 'no-channel'; return; }
+  try { history.replaceState(null, '', location.pathname); } catch (e) { /* keep */ }
+  var API = 'https://futar.bkk.hu/api/query/v1/ws/otp/api/where/', KEYSTORE = 'framehome-bkk-key', MAX = 3;
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function hex(c) { return /^[0-9A-Fa-f]{6}$/.test(c || '') ? c : ''; }
+  var keyEl = $('key'), picks = [];
+  try { keyEl.value = localStorage.getItem(KEYSTORE) || ''; } catch (e) { /* private mode */ }
+  if (frag.h === '1') $('keynote').textContent = t('keyOnTv');
+  function apiKey() { return keyEl.value.trim(); }
+  function say(el, text, kind) { el.textContent = text; el.className = 'status' + (kind ? ' ' + kind : ''); }
+  function get(path, done) {
+    var x = new XMLHttpRequest();
+    x.open('GET', API + path + (path.indexOf('?') < 0 ? '?' : '&') + 'version=4&appVersion=framehome-1&key=' + encodeURIComponent(apiKey()), true);
+    x.onload = function () { var j = null; try { j = JSON.parse(x.responseText); } catch (e) { /* not json */ } done(x.status, j); };
+    x.onerror = function () { done(0, null); };
+    x.send();
+  }
+  function chip(r) { return '<span class="chip" style="background:#' + (hex(r.color) || '009FE3') + ';color:#' + (hex(r.textColor || r.text) || 'FFFFFF') + '">' + esc(r.shortName || r.route || '?') + '</span>'; }
+
+  $('find').addEventListener('click', search);
+  $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') search(); });
+  function search() {
+    var q = $('q').value.trim(), fs = $('fstatus');
+    if (!q) return;
+    if (!apiKey() && frag.h !== '1') { say(fs, t('nokey'), 'warn'); return; }
+    if (!apiKey()) { say(fs, t('nokey'), 'warn'); return; }
+    try { localStorage.setItem(KEYSTORE, apiKey()); } catch (e) { /* private mode */ }
+    say(fs, t('searching')); $('stops').innerHTML = '';
+    get('search.json?query=' + encodeURIComponent(q) + '&includeReferences=routes,stops', function (status, j) {
+      if (status === 401 || status === 403) { say(fs, t('badkey'), 'warn'); return; }
+      var entry = j && j.data && j.data.entry, refs = j && j.data && j.data.references || {}, stops = refs.stops || {}, routes = refs.routes || {};
+      if (!entry) { say(fs, t('offline'), 'warn'); return; }
+      var ids = (entry.stopIds || []).filter(function (id) { return stops[id]; }).slice(0, 12);
+      if (!ids.length) { say(fs, t('none'), 'warn'); return; }
+      say(fs, '');
+      $('stops').innerHTML = ids.map(function (id) {
+        var s = stops[id];
+        return '<div class="stop" data-id="' + esc(id) + '"><button class="stop-head" type="button"><span><span class="stop-name">' + esc(s.name) + '</span>' + (s.description ? '<br><span class="muted">' + esc(s.description) + '</span>' : '') + '</span>'
+          + '<span class="chips">' + (s.routeIds || []).slice(0, 8).map(function (r) { return routes[r] ? chip(routes[r]) : ''; }).join('') + '</span></button><div class="routes"></div></div>';
+      }).join('');
+      Array.prototype.forEach.call($('stops').querySelectorAll('.stop'), function (el) { el.querySelector('.stop-head').addEventListener('click', function () { openStop(el, stops[el.getAttribute('data-id')]); }); });
+    });
+  }
+  /* A stop's routes with where they go, from its next departures. */
+  function openStop(el, s) {
+    var box = el.querySelector('.routes'), id = el.getAttribute('data-id');
+    if (box.innerHTML) { box.innerHTML = ''; return; }
+    box.innerHTML = '<p class="muted">' + esc(t('loading')) + '</p>';
+    get('arrivals-and-departures-for-stop.json?stopId=' + encodeURIComponent(id) + '&minutesBefore=0&minutesAfter=120&limit=60&onlyDepartures=true&includeReferences=routes,trips', function (status, j) {
+      var entry = j && j.data && j.data.entry, refs = j && j.data && j.data.references || {}, trips = refs.trips || {}, routes = refs.routes || {}, seen = {}, rows = [];
+      if (!entry) { box.innerHTML = '<p class="muted">' + esc(t(status === 401 ? 'badkey' : 'offline')) + '</p>'; return; }
+      (entry.stopTimes || []).forEach(function (st) {
+        var tr = trips[st.tripId] || {}, r = routes[tr.routeId], to = st.stopHeadsign || tr.tripHeadsign || '';
+        if (!r || seen[tr.routeId + '|' + to]) return;
+        seen[tr.routeId + '|' + to] = 1;
+        rows.push({ stopId: id, stop: s.name, routeId: tr.routeId, route: r.shortName || '', color: hex(r.color) || '009FE3', text: hex(r.textColor) || 'FFFFFF', type: r.type || 'BUS', dir: to });
+      });
+      if (!rows.length) { box.innerHTML = '<p class="muted">' + esc(t('noroutes')) + '</p>'; return; }
+      box.innerHTML = rows.map(function (p, i) { return '<button class="route' + (isPicked(p) ? ' on' : '') + '" type="button" data-i="' + i + '">' + chip(p) + '<span class="to">→ ' + esc(p.dir) + '</span><span class="tick">' + (isPicked(p) ? '✓' : '') + '</span></button>'; }).join('');
+      Array.prototype.forEach.call(box.querySelectorAll('.route'), function (b) { b.addEventListener('click', function () { toggle(rows[+b.getAttribute('data-i')], b); }); });
+    });
+  }
+  function isPicked(p) { return picks.some(function (x) { return x.stopId === p.stopId && x.routeId === p.routeId; }); }
+  function toggle(p, btn) {
+    if (isPicked(p)) picks = picks.filter(function (x) { return !(x.stopId === p.stopId && x.routeId === p.routeId); });
+    else if (picks.length >= MAX) { say($('status'), t('full'), 'warn'); return; }
+    else picks.push(p);
+    btn.className = 'route' + (isPicked(p) ? ' on' : ''); btn.querySelector('.tick').textContent = isPicked(p) ? '✓' : '';
+    showPicked();
+  }
+  function showPicked() {
+    $('count').textContent = picks.length + ' / ' + MAX;
+    $('picked').innerHTML = picks.length ? picks.map(function (p, i) { return '<div class="pick">' + chip(p) + '<span class="to">' + esc(p.stop) + ' → ' + esc(p.dir) + '</span><button class="soft" type="button" data-i="' + i + '">' + esc(t('remove')) + '</button></div>'; }).join('') : '<p class="muted">' + esc(t('empty')) + '</p>';
+    Array.prototype.forEach.call($('picked').querySelectorAll('button'), function (b) { b.addEventListener('click', function () { picks.splice(+b.getAttribute('data-i'), 1); showPicked(); }); });
+    $('send').disabled = !picks.length; say($('status'), '');
+  }
+  showPicked();
+
+  function b64urlDecode(s) { var b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '===='.slice(s.length % 4 || 4)), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  function b64url(a) { var s = ''; for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  var key = b64urlDecode(frag.k);
+  /* keystream block i = SHA-256(key | nonce | i), XORed with the UTF-8 message. */
+  function encrypt(text) {
+    var data = new TextEncoder().encode(text), nonce = crypto.getRandomValues(new Uint8Array(16)), blocks = [], n = Math.ceil(data.length / 32), i;
+    for (i = 0; i < n; i++) {
+      var input = new Uint8Array(key.length + nonce.length + 4);
+      input.set(key); input.set(nonce, key.length);
+      input[input.length - 4] = (i >>> 24) & 255; input[input.length - 3] = (i >>> 16) & 255; input[input.length - 2] = (i >>> 8) & 255; input[input.length - 1] = i & 255;
+      blocks.push(crypto.subtle.digest('SHA-256', input));
+    }
+    return Promise.all(blocks).then(function (list) {
+      var out = new Uint8Array(data.length), j;
+      for (j = 0; j < data.length; j++) out[j] = data[j] ^ new Uint8Array(list[j >> 5])[j & 31];
+      return { code: b64url(out), n: b64url(nonce) };
+    });
+  }
+  $('send').addEventListener('click', function () {
+    var st = $('status'), send = $('send');
+    if (!apiKey() && frag.h !== '1') { say(st, t('nokey'), 'warn'); return; }
+    if (!window.crypto || !crypto.subtle) { say(st, t('nocrypto'), 'warn'); return; }
+    send.disabled = true; say(st, t('sending'));
+    var msg = { p: picks.map(function (p) { return { stopId: p.stopId, stop: p.stop.slice(0, 40), routeId: p.routeId, route: p.route, color: p.color, text: p.text, type: p.type, dir: p.dir.slice(0, 40) }; }) };
+    if (apiKey()) msg.k = apiKey();
+    encrypt(JSON.stringify(msg)).then(function (m) {
+      var x = new XMLHttpRequest();
+      x.open('POST', 'https://ntfy.sh/' + frag.t, true);
+      x.setRequestHeader('Tags', 'frame-home-bkk');
+      x.onload = function () { if (x.status >= 200 && x.status < 300) say(st, t('sent'), 'ok'); else { send.disabled = false; say(st, t('failed'), 'warn'); } };
+      x.onerror = function () { send.disabled = false; say(st, t('failed'), 'warn'); };
+      x.send(JSON.stringify(m));
+    }, function () { send.disabled = false; say(st, t('nocrypto'), 'warn'); });
+  });
+}());
+</script>
+</body>
+</html>

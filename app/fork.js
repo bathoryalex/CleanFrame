@@ -41,6 +41,8 @@ window.FrameFork = {
      registered once at identity.kifli.hu, which only allows local redirect addresses for this: Kifli
      returns to `redirect`, which does not load on a phone, and the page (docs/kifli/) takes its address
      by paste. Empty `page` hides Kifli. */
+  /* BKK departures: the phone page (docs/bkk/) takes your FUTÁR API key and the routes. Empty hides it. */
+  bkkPage: 'https://bathoryalex.github.io/CleanFrame/bkk/',
   kifli: { page: 'https://bathoryalex.github.io/CleanFrame/kifli/', clientId: 'RWx1I77VFzjDQCr76nSqkhrgbEJwlhyW19Q9XrIP9_8', redirect: 'http://localhost:53682/callback' },
 
   /* Shown beside the clock. Coordinates only; Open-Meteo needs no key. */

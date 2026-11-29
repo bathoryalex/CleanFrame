@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.54.0';
+  var APP_VERSION = '0.55.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -30,7 +30,7 @@
   }
   window.FrameText = T;
   /* Saved preferences outside the appearance bundle: they apply at once and load nothing. */
-  var PREF_VALUES = { lang: ['en', 'hu'], clock: ['24', '12'], date: ['off', 'on'], clockPos: ['corner', 'center', 'large'], weather: ['off', 'now', 'day'], spotifyShow: ['on', 'off'], kifliShow: ['on', 'off'], keyHints: ['auto', 'pressed', 'always', 'off'], switchStyle: ['both', 'icons', 'text'], clockStyle: ['classic', 'thin', 'led', 'flip'], seconds: ['off', 'on'], layoutView: ['dock', 'tiles', 'modern'], holidays: ['off', 'on'], namedays: ['off', 'on'], calShow: ['on', 'off'], topStyle: ['cards', 'bar'], settingsLook: ['original', 'metro'] };
+  var PREF_VALUES = { lang: ['en', 'hu'], clock: ['24', '12'], date: ['off', 'on'], clockPos: ['corner', 'center', 'large'], weather: ['off', 'now', 'day'], spotifyShow: ['on', 'off'], kifliShow: ['on', 'off'], bkkShow: ['on', 'off'], keyHints: ['auto', 'pressed', 'always', 'off'], switchStyle: ['both', 'icons', 'text'], clockStyle: ['classic', 'thin', 'led', 'flip'], seconds: ['off', 'on'], layoutView: ['dock', 'tiles', 'modern'], holidays: ['off', 'on'], namedays: ['off', 'on'], calShow: ['on', 'off'], topStyle: ['cards', 'bar'], settingsLook: ['original', 'metro'] };
   var PREF_NAMES = { en: 'English', hu: 'Magyar', '24': '24-hour', '12': '12-hour', corner: 'Corner', center: 'Centre', large: 'Large', off: 'Off', on: 'On', now: 'Basic', day: 'Full', both: 'Both', icons: 'Icons', text: 'Text', classic: 'Classic', thin: 'Thin', led: 'LED', flip: 'Flip', list: 'List', dock: 'Dock', tiles: 'Tiles', modern: 'Modern dock', cards: 'Separate widgets', bar: 'Dock', original: 'Original', metro: 'Metro' };
   WALLS.forEach(function (w) { w.ut = w.ut || { tr: 'light', br: 'light' }; w.frostVeil = w.frostVeil || .12; });
   var MODES = [
@@ -46,6 +46,7 @@
   var BACKUP_PAGE = window.FrameFork && window.FrameFork.backupPage || '', FB = window.FrameBackup || null;
   var SPOTIFY_PAGE = window.FrameFork && window.FrameFork.spotify && window.FrameFork.spotify.page || '', FS = window.FrameSpotify && window.FrameSpotify.configured ? window.FrameSpotify : null;
   var KIFLI_PAGE = window.FrameFork && window.FrameFork.kifli && window.FrameFork.kifli.page || '', FK = window.FrameKifli && window.FrameKifli.configured ? window.FrameKifli : null;
+  var BKK_PAGE = window.FrameFork && window.FrameFork.bkkPage || '', FT = window.FrameBKK && BKK_PAGE ? window.FrameBKK : null;
   var custom = { urls: null, stamp: 0, phase: 'idle', name: '', busy: false, queued: null, seen: {}, sets: {}, lost: false, percent: 0, stillMsg: null, link: 'idle', detail: '', relay: null };
   function addCustomWall(tone) {
     var w = wall(CUSTOM);
@@ -77,6 +78,7 @@
     groupDelete: { title: 'Delete this group?', line: 'The lights stay in Alexa; only the group is removed.', note: '', actions: [['stay', 'Cancel'], ['groupdel', 'Delete']] },
     calendarOut: { title: 'Disconnect the calendar?', line: 'Frame Home forgets your calendar address.', note: 'To stop the address working anywhere, reset it in Google Calendar or Outlook.', actions: [['stay', 'Cancel'], ['calendarout', 'Disconnect']] },
     spotifyOut: { title: 'Sign out of Spotify?', line: 'Frame Home forgets your Spotify sign-in.', note: 'You can also remove its access in your Spotify account settings.', actions: [['stay', 'Cancel'], ['spotifyout', 'Sign out']] },
+    bkkOut: { title: 'Forget the BKK departures?', line: 'Frame Home forgets your FUTÁR API key and the chosen routes.', note: 'The key itself stays valid at opendata.bkk.hu.', actions: [['stay', 'Cancel'], ['bkkout', 'Forget']] },
     kifliOut: { title: 'Sign out of Kifli?', line: 'Frame Home forgets your Kifli sign-in.', note: 'Your Kifli account and orders are not affected.', actions: [['stay', 'Cancel'], ['kifliout', 'Sign out']] },
     alexaOut: { title: 'Sign out of Alexa?', line: 'Frame Home forgets your Alexa sign-in.', note: 'You can also remove “Frame Home” from the devices in your Amazon account.', actions: [['stay', 'Cancel'], ['alexaout', 'Sign out']] }
   };
@@ -457,7 +459,7 @@
   function safeId(id) { return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,160}$/.test(id) && ['constructor', 'prototype', '__proto__'].indexOf(id) < 0; }
   function endpointId(id) { return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:#@-]{0,200}$/.test(id); }
   function prefText(v, n) { return typeof v === 'string' ? v.slice(0, n) : ''; }
-  function prefTarget(t) { return t && typeof t === 'object' && (endpointId(t.id) || /^group:g[a-z0-9]{1,16}$/.test(t.id) || /^spotify:(toggle|next|prev)$/.test(t.id) || (t.id === 'frame:home' || t.id === 'frame:weather') || /^app:[A-Za-z0-9][A-Za-z0-9._-]{0,160}$/.test(t.id)) ? { id: t.id, name: prefText(t.name, 80) } : null; }
+  function prefTarget(t) { return t && typeof t === 'object' && (endpointId(t.id) || /^group:g[a-z0-9]{1,16}$/.test(t.id) || /^spotify:(toggle|next|prev)$/.test(t.id) || (t.id === 'frame:home' || t.id === 'frame:weather' || t.id === 'frame:transit') || /^app:[A-Za-z0-9][A-Za-z0-9._-]{0,160}$/.test(t.id)) ? { id: t.id, name: prefText(t.name, 80) } : null; }
   /* 0.13 kept one sensor and one light; they become the first reading and switch. */
   function cleanReadings(s) {
     var list = Array.isArray(s.alexaReadings) ? s.alexaReadings : endpointId(s.alexaTemp) ? [{ id: s.alexaTemp, key: 'temp', name: s.alexaTempName, label: 'Temperature' }] : [];
@@ -529,7 +531,7 @@
       customAt: typeof s.customAt === 'number' && wall(CUSTOM) ? s.customAt : 0, customTone: s.customTone === 'light' ? 'light' : 'dark',
       relayTopic: safeId(s.relayTopic) ? s.relayTopic : '', relayAt: typeof s.relayAt === 'number' ? s.relayAt : 0, relaySince: safeId(s.relaySince) ? s.relaySince : '',
       alexaReadings: cleanReadings(s), alexaSwitches: cleanSwitches(s), alexaGroups: cleanGroups(s.alexaGroups), alexaKeys: cleanKeys(s.alexaKeys), alexaIcons: cleanIcons(s.alexaIcons), alexaNames: cleanNames(s.alexaNames),
-      spotifyShow: pick(s.spotifyShow, PREF_VALUES.spotifyShow, 'on'), kifliShow: pick(s.kifliShow, PREF_VALUES.kifliShow, 'on'), keyHints: pick(s.keyHints === 'on' || s.keyHints === 'top' ? 'auto' : s.keyHints, PREF_VALUES.keyHints, 'auto'), switchStyle: pick(s.switchStyle, PREF_VALUES.switchStyle, 'both'),
+      spotifyShow: pick(s.spotifyShow, PREF_VALUES.spotifyShow, 'on'), kifliShow: pick(s.kifliShow, PREF_VALUES.kifliShow, 'on'), bkkShow: pick(s.bkkShow, PREF_VALUES.bkkShow, 'on'), keyHints: pick(s.keyHints === 'on' || s.keyHints === 'top' ? 'auto' : s.keyHints, PREF_VALUES.keyHints, 'auto'), switchStyle: pick(s.switchStyle, PREF_VALUES.switchStyle, 'both'),
       clockStyle: pick(s.clockStyle, PREF_VALUES.clockStyle, 'classic'), seconds: pick(s.seconds, PREF_VALUES.seconds, 'off'), dockStyle: s.dockStyle === 'tiles' || s.dockStyle === 'modern' ? s.dockStyle : 'shelf',
       holidays: pick(s.holidays, PREF_VALUES.holidays, 'off'), namedays: pick(s.namedays, PREF_VALUES.namedays, 'off'), calShow: pick(s.calShow, PREF_VALUES.calShow, 'on'), topStyle: pick(s.topStyle, PREF_VALUES.topStyle, 'cards'), settingsLook: pick(s.settingsLook, PREF_VALUES.settingsLook, 'original')
     };
@@ -574,7 +576,7 @@
     c.wifiSsid = S.c.wifiSsid; c.wifiPass = S.c.wifiPass; c.wifiSec = S.c.wifiSec;
     c.lang = S.c.lang; c.clock = S.c.clock; c.clockPos = S.c.clockPos; c.date = S.c.date; c.weather = S.c.weather;
     c.customAt = S.c.customAt; c.customTone = S.c.customTone; c.relayTopic = S.c.relayTopic; c.relayAt = S.c.relayAt; c.relaySince = S.c.relaySince;
-    c.alexaReadings = S.c.alexaReadings; c.alexaSwitches = S.c.alexaSwitches; c.alexaGroups = S.c.alexaGroups; c.alexaKeys = S.c.alexaKeys; c.alexaIcons = S.c.alexaIcons; c.alexaNames = S.c.alexaNames; c.spotifyShow = S.c.spotifyShow; c.kifliShow = S.c.kifliShow; c.keyHints = S.c.keyHints; c.switchStyle = S.c.switchStyle; c.clockStyle = S.c.clockStyle; c.seconds = S.c.seconds; c.dockStyle = S.c.dockStyle; c.holidays = S.c.holidays; c.namedays = S.c.namedays; c.calShow = S.c.calShow; c.topStyle = S.c.topStyle; c.settingsLook = S.c.settingsLook;
+    c.alexaReadings = S.c.alexaReadings; c.alexaSwitches = S.c.alexaSwitches; c.alexaGroups = S.c.alexaGroups; c.alexaKeys = S.c.alexaKeys; c.alexaIcons = S.c.alexaIcons; c.alexaNames = S.c.alexaNames; c.spotifyShow = S.c.spotifyShow; c.kifliShow = S.c.kifliShow; c.bkkShow = S.c.bkkShow; c.keyHints = S.c.keyHints; c.switchStyle = S.c.switchStyle; c.clockStyle = S.c.clockStyle; c.seconds = S.c.seconds; c.dockStyle = S.c.dockStyle; c.holidays = S.c.holidays; c.namedays = S.c.namedays; c.calShow = S.c.calShow; c.topStyle = S.c.topStyle; c.settingsLook = S.c.settingsLook;
     return c;
   }
   function snap() { return { home: S.c.home.slice(), recent: S.c.recent.slice() }; }
@@ -739,7 +741,7 @@
   function openSettings() { push({ id: 'settings', f: { id: S.settingsFocus } }); }
   function openAppearance(group) {
     var axis = { background: 'bg', layout: 'layout', typography: 'font', focus: 'focus', region: 'lang' }[group];
-    var action = S.detailFocus[group] || (axis ? 'choice.' + axis + '.' + S.c[axis] : group === 'rotation' ? 'rotation.' + S.c.mode : group === 'alexa' ? (alexaOn() ? 'alexa.list.readings' : 'alexa.connect') : group === 'spotify' ? (spotifyOn() ? 'choice.spotifyShow.' + S.c.spotifyShow : 'spotify.connect') : group === 'kifli' ? (kifliOn() ? 'choice.kifliShow.' + S.c.kifliShow : 'kifli.connect') : group === 'connections' ? (FA ? 'conn.alexa' : FS ? 'conn.spotify' : FC ? 'conn.calendar' : 'conn.kifli') : group === 'dateinfo' ? 'choice.holidays.' + S.c.holidays : group === 'calendar' ? (FC && FC.connected() ? 'choice.calShow.' + S.c.calShow : 'calendar.connect') : group === 'system' ? (FB && BACKUP_PAGE ? 'backup.create' : 'system.samsung') : 'wifi.edit.ssid');
+    var action = S.detailFocus[group] || (axis ? 'choice.' + axis + '.' + S.c[axis] : group === 'rotation' ? 'rotation.' + S.c.mode : group === 'alexa' ? (alexaOn() ? 'alexa.list.readings' : 'alexa.connect') : group === 'spotify' ? (spotifyOn() ? 'choice.spotifyShow.' + S.c.spotifyShow : 'spotify.connect') : group === 'kifli' ? (kifliOn() ? 'choice.kifliShow.' + S.c.kifliShow : 'kifli.connect') : group === 'bkk' ? (bkkOn() ? 'choice.bkkShow.' + S.c.bkkShow : 'bkk.connect') : group === 'connections' ? (FA ? 'conn.alexa' : FS ? 'conn.spotify' : FC ? 'conn.calendar' : 'conn.kifli') : group === 'dateinfo' ? 'choice.holidays.' + S.c.holidays : group === 'calendar' ? (FC && FC.connected() ? 'choice.calShow.' + S.c.calShow : 'calendar.connect') : group === 'system' ? (FB && BACKUP_PAGE ? 'backup.create' : 'system.samsung') : 'wifi.edit.ssid');
     push({ id: 'appearance', group: group, f: { action: action } });
   }
   function openWifiField(field) {
@@ -817,13 +819,25 @@
         else {
           if (k === 'ok') openWeather();
           else if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
+          else if (k === x.inn && transitVisible()) f.zone = 'transit';
+          else if (k === x.inn || k === 'back') f.zone = 'apps';
+          return;
+        }
+      }
+      if (f.zone === 'transit') {
+        if (!transitVisible()) f.zone = 'apps';
+        else {
+          if (k === 'ok') openTransit();
+          else if (k === x.out && weatherFocusable()) f.zone = 'weather';
+          else if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
           else if (k === x.inn || k === 'back') f.zone = 'apps';
           return;
         }
       }
       f.zone = 'apps';
-      /* Up from the apps: first the weather under the clock, then the top row. */
-      if (k === x.out && weatherFocusable()) f.zone = 'weather';
+      /* Up from the apps: first the departures, then the weather under the clock, then the top row. */
+      if (k === x.out && transitVisible()) f.zone = 'transit';
+      else if (k === x.out && weatherFocusable()) f.zone = 'weather';
       else if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
       else if (k === 'back') openMessage('leave');
       else if (!h.length) { if (k === 'ok') addAppsRoute(); }
@@ -835,6 +849,7 @@
       if (z === 'music') { t.f.zone = 'music'; openNowPlaying(); return; }
       if (z === 'kifli') { t.f.zone = 'kifli'; openKifli(); return; }
       if (z === 'weather') { t.f.zone = 'weather'; openWeather(); return; }
+      if (z === 'transit') { t.f.zone = 'transit'; openTransit(); return; }
       if (z === 'util') { t.f.zone = 'util'; t.f.u = i; S.lastUtil = i; }
       else if (z === 'app') { t.f.zone = 'apps'; setSel(S.c.home[i]); }
       else if (z === 'empty') t.f.zone = 'apps';
@@ -1109,7 +1124,7 @@
       { id: 'region', icon: 'clock', label: T('Date and time'), value: T(PREF_NAMES[S.c.clock]) + (S.c.clockPos === 'corner' ? '' : ', ' + T(PREF_NAMES[S.c.clockPos])) },
       /* Two languages: OK on the tile switches between them, no page needed. */
       { id: 'lang', icon: 'lang', label: T('Language'), value: PREF_NAMES[S.c.lang], toggle: true }
-    ].concat(FA || FS || FC || FK ? [{ id: 'connections', icon: 'alexa', label: T('Connections'), value: connectionsSummary() }] : []).concat([
+    ].concat(FA || FS || FC || FK || FT ? [{ id: 'connections', icon: 'alexa', label: T('Connections'), value: connectionsSummary() }] : []).concat([
       { id: 'system', icon: 'home', label: T('System'), value: FB && BACKUP_PAGE ? T('Backup, Samsung Home') : T('Samsung Home') }]);
   }
   function settingsIds() { return settingsRows().map(function (r) { return r.id; }); }
@@ -1182,8 +1197,8 @@
   /* Short page names for the pivot strip (the page titles can be longer). */
   var PIVOT_NAMES = { editor: 'Apps on Home', wifiqr: 'Wi‑Fi QR', region: 'Date and time' };
   function pivotName(id) { return T(PIVOT_NAMES[id] || DETAIL_NAMES[id]); }
-  var METRO_PIVOTS = [['background', 'layout', 'typography'], ['editor', 'wifiqr', 'region'], ['system', 'connections'], ['alexa', 'spotify', 'calendar', 'kifli']];
-  function pivotAvailable(id) { return id === 'connections' ? !!(FA || FS || FC || FK) : id === 'kifli' ? !!FK : id === 'alexa' ? !!FA : id === 'spotify' ? !!FS : id === 'calendar' ? !!FC : true; }
+  var METRO_PIVOTS = [['background', 'layout', 'typography'], ['editor', 'wifiqr', 'region'], ['system', 'connections'], ['alexa', 'spotify', 'calendar', 'kifli', 'bkk']];
+  function pivotAvailable(id) { return id === 'connections' ? !!(FA || FS || FC || FK || FT) : id === 'kifli' ? !!FK : id === 'bkk' ? !!FT : id === 'alexa' ? !!FA : id === 'spotify' ? !!FS : id === 'calendar' ? !!FC : true; }
   function pivotOf(group) { var g = group === 'focus' ? 'typography' : group, out = [g]; METRO_PIVOTS.forEach(function (p) { if (p.indexOf(g) >= 0) out = p.filter(pivotAvailable); }); return out; }
   function pivotTo(t, dir) {
     var here = t.id === 'editor' ? 'editor' : t.group === 'focus' ? 'typography' : t.group, list = pivotOf(here), to = list[list.indexOf(here) + dir], below;
@@ -1229,8 +1244,8 @@
     }
     pivotHead.className = 'pivot-head is-on' + (t.id === 'editor' ? ' has-label' : '');
   }
-  var DETAIL_NAMES = { editor: 'Apps on Home', calendar: 'Calendar', background: 'Background', layout: 'Layout', typography: 'Style', focus: 'Style', rotation: 'Rotation', region: 'Date and time', wifiqr: 'Wifi QR code settings', alexa: 'Alexa', spotify: 'Spotify', kifli: 'Kifli', connections: 'Connections', dateinfo: 'Date details', system: 'System' };
-  var PARENT = { rotation: 'background', alexa: 'connections', spotify: 'connections', kifli: 'connections', calendar: 'connections', dateinfo: 'region' };
+  var DETAIL_NAMES = { editor: 'Apps on Home', calendar: 'Calendar', background: 'Background', layout: 'Layout', typography: 'Style', focus: 'Style', rotation: 'Rotation', region: 'Date and time', wifiqr: 'Wifi QR code settings', alexa: 'Alexa', spotify: 'Spotify', kifli: 'Kifli', bkk: 'BKK departures', connections: 'Connections', dateinfo: 'Date details', system: 'System' };
+  var PARENT = { rotation: 'background', alexa: 'connections', spotify: 'connections', kifli: 'connections', bkk: 'connections', calendar: 'connections', dateinfo: 'region' };
   function backLabel(t) { return T(PARENT[t.group] ? DETAIL_NAMES[PARENT[t.group]] : 'Settings'); }
   function choice(axis, value, disabled) {
     return { action: axis === 'mode' ? 'rotation.' + value : axis === 'wifiSec' ? 'wifi.sec.' + value : 'choice.' + axis + '.' + value, axis: axis, value: value, disabled: !!disabled,
@@ -1280,6 +1295,7 @@
     if (t.group === 'spotify') return spotifySections();
     if (t.group === 'connections') return connectionsSections();
     if (t.group === 'kifli') return kifliSections();
+    if (t.group === 'bkk') return bkkSections();
     if (t.group === 'dateinfo') return dateinfoSections();
     if (t.group === 'calendar') return calendarSections();
     if (t.group === 'wifiqr') return [
@@ -1343,6 +1359,7 @@
     if (axis === 'holidays' && value === 'on') loadHolidays(new Date().getFullYear(), function () { render(); });
     if (axis === 'spotifyShow') { if (value === 'off') spot.now = null; spotifyPoll(true); }
     if (axis === 'kifliShow') kifliPoll(true);
+    if (axis === 'bkkShow') transitPoll(true);
   }
   function applyLanguage() {
     document.documentElement.lang = S.c.lang === 'hu' ? 'hu' : 'en';
@@ -1372,6 +1389,9 @@
     else if (item.action === 'kifli.connect') openPair('kifli');
     else if (item.action === 'kifli.signout') openMessage('kifliOut');
     else if (item.action === 'conn.kifli') openAppearance('kifli');
+    else if (item.action === 'bkk.connect') openPair('bkk');
+    else if (item.action === 'bkk.signout') openMessage('bkkOut');
+    else if (item.action === 'conn.bkk') openAppearance('bkk');
     else if (item.action === 'conn.alexa') openAppearance('alexa');
     else if (item.action === 'region.dateinfo') openAppearance('dateinfo');
     else if (item.action === 'calendar.connect') openPair('calendar');
@@ -1470,6 +1490,7 @@
         else if (a === 'alexaout') alexaForget();
         else if (a === 'spotifyout') spotifyForget();
         else if (a === 'kifliout') kifliForget();
+        else if (a === 'bkkout') bkkForget();
         else if (a === 'calendarout') calendarForget();
         else if (a === 'groupdel' && S.deleteGroup) { deleteGroup(S.deleteGroup); S.deleteGroup = null; }
       }
@@ -1506,6 +1527,7 @@
     if (SPOTIFY_ACTIONS[t.id]) return T(SPOTIFY_ACTIONS[t.id]);
     if (t.id === 'frame:home') return T('Home screen');
     if (t.id === 'frame:weather') return T('Weather forecast');
+    if (t.id === 'frame:transit') return T('BKK departures');
     if (S.c.alexaNames && S.c.alexaNames[t.id]) return S.c.alexaNames[t.id];
     if (isGroup(t.id)) { var g = groupOf(t.id); return g ? g.name : ''; }
     return t.name || '';
@@ -1619,6 +1641,7 @@
     if (t && isSpotify(t.id)) { if (spotifyOn()) spotifyKey(t.id.slice(8)); return; }
     if (t && t.id === 'frame:home') { goHome(); focusStage(); return; }
     if (t && t.id === 'frame:weather') { if (top().id !== 'weather') openWeather(); return; }
+    if (t && t.id === 'frame:transit') { if (FT && bkkOn() && top().id !== 'transit') openTransit(); return; }
     if (!t || !alexaOn() || (isGroup(t.id) && !groupOf(t.id))) { showToast(T('{0} has nothing assigned. Settings → Connections → Remote buttons.', T(COLOUR_NAMES[colour]))); return; }
     toggleTarget(t);
   }
@@ -2171,10 +2194,11 @@
     return [{ id: 'connections', title: '', items: [].concat(FA ? [{ action: 'conn.alexa', label: 'Alexa', description: !alexaOn() ? T('Not connected') : summary(S.c.alexaReadings.map(function (r) { return r.name; }).concat(liveTargets().map(targetName)).filter(function (n, i, a) { return n && a.indexOf(n) === i; }), 'Connected') }] : [])
       .concat(FS ? [{ action: 'conn.spotify', label: 'Spotify', description: !spotifyOn() ? T('Not connected') : spot.now ? spot.now.title + (spot.now.artist ? ' · ' + spot.now.artist : '') : T('Connected') }] : [])
       .concat(FC ? [{ action: 'conn.calendar', label: T('Calendar'), description: !FC.connected() ? T('Not connected') : summary(FC.list().map(function (c) { return c.name || T('Calendar {0}', c.index + 1); }), 'Connected') }] : [])
+      .concat(FT ? [{ action: 'conn.bkk', label: T('BKK departures'), description: !bkkOn() ? T('Not connected') : summary(FT.picks().map(function (p) { return p.route + ' → ' + p.dir; }), 'Connected') }] : [])
       .concat(FK ? [{ action: 'conn.kifli', label: 'Kifli', description: !kifliOn() ? T('Not connected') : kif.next ? kifliLine(kif.next) : T('No delivery on the way') }] : [])
       .concat([{ action: 'alexa.list.keys', label: T('Remote buttons'), description: summary(SLOTS.filter(function (c) { return S.c.alexaKeys[c]; }).map(function (c) { return slotShort(c) + ': ' + targetName(S.c.alexaKeys[c]); }), 'Colour buttons, CH +, CH −, Guide') }]) }];
   }
-  function connectionsSummary() { var on = []; if (alexaOn()) on.push('Alexa'); if (spotifyOn()) on.push('Spotify'); if (FC && FC.connected()) on.push(T('Calendar')); if (kifliOn()) on.push('Kifli'); return on.length ? on.join(', ') : T('Not connected'); }
+  function connectionsSummary() { var on = []; if (alexaOn()) on.push('Alexa'); if (spotifyOn()) on.push('Spotify'); if (FC && FC.connected()) on.push(T('Calendar')); if (kifliOn()) on.push('Kifli'); if (bkkOn()) on.push('BKK'); return on.length ? on.join(', ') : T('Not connected'); }
   function spotifyForget() {
     var keys = {};
     FS.forget(); clearTimeout(spot.timer); spot.timer = null; spot.now = null; spot.err = '';
@@ -2321,6 +2345,66 @@
     }
   };
 
+  /* ---------- BKK departures ----------
+     Up to three chosen routes at their stops, from BKK FUTÁR (assets/bkk.js), on a panel under the
+     calendar: the route in its own colours, where it goes, and the next departures in minutes. OK on the
+     panel opens every departure at those stops for the next hour and a half. */
+  var tr = { stops: [], err: '', at: 0, timer: null, tick: null, pair: null, phase: 'idle', url: '', detail: '' };
+  function bkkOn() { return !!(FT && FT.connected()); }
+  function transitVisible() { return !!(bkkOn() && S.c.bkkShow !== 'off' && FT.picks().length); }
+  function trErrText(err) { return err === 'key' ? T('BKK did not accept the API key. Choose the departures again in Settings.') : err === 'busy' ? T('BKK asks to wait a little.') : T('BKK didn’t answer ({0}).', err); }
+  function trMins(at) { return Math.floor((at * 1000 - Date.now()) / 60000); }
+  function trWhen(at) { var m = trMins(at); return m <= 0 ? T('now') : T('{0} min', m); }
+  function trBadge(d, cls) { return '<span class="tr-badge' + (cls ? ' ' + cls : '') + '" style="background:#' + d.color + ';color:#' + d.text + '">' + esc(d.route || '?') + '</span>'; }
+  /* The next departures of one chosen route, from the last answer; past ones dropped as time goes on. */
+  function trNext(p, n) {
+    var stop = tr.stops.filter(function (s) { return s.id === p.stopId; })[0], now = Date.now() / 1000 - 30;
+    return stop ? stop.list.filter(function (d) { return d.routeId === p.routeId && d.at > now; }).slice(0, n || 3) : [];
+  }
+  /* Every minute while shown, every 30 seconds with the departures open; nothing while hidden. */
+  function transitPoll(when) {
+    clearTimeout(tr.timer); tr.timer = null;
+    if (!transitVisible() || document.hidden) return;
+    tr.timer = setTimeout(function () {
+      tr.timer = null;
+      FT.departures(function (err, stops) {
+        if (err) tr.err = err; else { tr.err = ''; tr.stops = stops; tr.at = Date.now(); }
+        if (!tr.timer) transitPoll(err === 'key' ? 30 * 60000 : top().id === 'transit' ? 30000 : 60000);
+        render();
+      });
+    }, when === true ? 0 : typeof when === 'number' ? when : 60000);
+  }
+  /* The minutes count down between answers. */
+  setInterval(function () { if (transitVisible() && !document.hidden && tr.at) render(); }, 20000);
+  function transitPanelHtml(focus) {
+    if (!transitVisible()) return '';
+    var rows = FT.picks().map(function (p) {
+      var next = trNext(p, 3), first = next[0];
+      return '<span class="tr-row">' + trBadge(p) + '<span class="tr-to">' + esc(first && first.to || p.dir || p.stop) + '</span>'
+        + (first ? '<span class="tr-times">' + (first.live ? '<i class="tr-live" aria-label="' + esc(T('Live')) + '"></i>' : '') + '<b>' + esc(trWhen(first.at)) + '</b>'
+          + (next.length > 1 ? '<span class="tr-more">' + next.slice(1).map(function (d) { return esc(String(Math.max(0, trMins(d.at)))); }).join(', ') + '</span>' : '') + '</span>'
+          : '<span class="tr-times tr-none">' + esc(tr.at ? T('No departure soon') : '…') + '</span>') + '</span>';
+    }).join('');
+    return '<span class="cap-panel tr-panel' + (focus ? ' is-focus' : '') + '" data-z="transit" data-i="0" data-action="home.transit" role="button"><span class="cap-row cap-when">' + esc(T('Departures')) + '</span>' + rows + '</span>';
+  }
+  function bkkSections() {
+    if (!bkkOn()) return [{ id: 'bkk-connect', title: T('BKK departures'), items: [{ action: 'bkk.connect', label: T('Choose departures'), description: T('On your phone, with your FUTÁR API key') }],
+      reason: T('Shows the next departures of up to three routes under the calendar. FUTÁR needs a free personal API key from opendata.bkk.hu.') }];
+    return [
+      { id: 'bkkShow', title: T('Departures on Home'), horizontal: true, items: [choice('bkkShow', 'on'), choice('bkkShow', 'off')], reason: tr.err ? trErrText(tr.err) : '' },
+      { id: 'bkk-routes', title: T('Routes'), items: FT.picks().map(function (p) { return { action: 'bkk.connect', label: p.route + ' → ' + p.dir, description: p.stop }; })
+        .concat([{ action: 'bkk.connect', label: T('Change routes'), description: T('On your phone') }]) },
+      { id: 'bkk-account', title: T('API key'), items: [{ action: 'bkk.signout', label: T('Forget the BKK departures'), description: T('The API key and the routes') }] }
+    ];
+  }
+  function bkkForget() { FT.forget(); clearTimeout(tr.timer); tr.timer = null; tr.stops = []; tr.err = ''; tr.at = 0; render(); }
+  function openTransit() { push({ id: 'transit', f: {} }); transitPoll(true); }
+  V.transit = {
+    sheet: true,
+    key: function (t, k) { if (k === 'back' || k === 'ok') { pop(); transitPoll(60000); } },
+    point: function (t, z) { if (z === 'act') this.key(t, 'ok'); }
+  };
+
   /* ---------- Weather forecast ----------
      OK on the weather (or a remote button set to it) opens the coming hours and days, from the same
      Open-Meteo answer as the caption. */
@@ -2343,6 +2427,9 @@
       steps: ['Scan the code with your phone.', 'Copy your calendar’s secret iCal address; the page shows where to find it in Google Calendar and Outlook.', 'Paste it on the page and send it.'],
       note: 'Your phone encrypts the address with a key from this QR code before it passes through ntfy.sh, so only this TV can read it. Frame Home only reads the calendar.',
       done: 'Connected. Your next events show under the date.' };
+    if (svc === 'bkk') return { st: tr, page: BKK_PAGE, title: 'BKK departures',
+      steps: ['Scan the code with your phone.', 'Enter your FUTÁR API key (free at opendata.bkk.hu), find your stops and choose up to three routes.', 'Send them to the TV.'],
+      note: 'The API key and the routes are encrypted on your phone with a key from this QR code before they pass through ntfy.sh. Frame Home only reads departures.', done: 'Done. The next departures show on Home under the calendar.' };
     if (svc === 'kifli') return { st: kif, page: KIFLI_PAGE, title: 'Connect Kifli',
       steps: ['Scan the code with your phone.', 'Sign in to Kifli from the page that opens and allow access.', 'Kifli then opens a page that does not load. Copy its address, paste it on the Frame Home page and send it.'],
       note: 'Your password goes only to Kifli. Frame Home only reads your upcoming delivery; it cannot order, change or cancel anything.', done: 'Connected. Your next delivery shows on Home beside the song.' };
@@ -2356,7 +2443,7 @@
   }
   function openPair(svc) {
     var p = pairInfo(svc), st = p.st;
-    if (svc === 'calendar' ? !FC : svc === 'spotify' ? !FS : svc === 'kifli' ? !FK : !FA) return;
+    if (svc === 'calendar' ? !FC : svc === 'spotify' ? !FS : svc === 'kifli' ? !FK : svc === 'bkk' ? !FT : !FA) return;
     if (st.pair) st.pair();
     st.phase = 'waiting'; st.url = ''; st.detail = '';
     if (!(top().id === 'pair' && top().mode === svc)) push({ id: 'pair', mode: svc, f: {} });
@@ -2364,10 +2451,10 @@
     function onCode() { st.phase = 'registering'; render(); }
     function done(err, id) {
       st.pair = null; st.phase = err ? 'failed' : 'done'; st.detail = err || ''; st.err = ''; st.added = err ? null : id || null;
-      if (svc === 'alexa') alexa.list = null; else if (svc === 'calendar') { if (!err) calendarPoll(15 * 60 * 1000); } else if (svc === 'kifli') { if (!err) kifliPoll(true); } else if (!err) spotifyPoll(true);
+      if (svc === 'alexa') alexa.list = null; else if (svc === 'calendar') { if (!err) calendarPoll(15 * 60 * 1000); } else if (svc === 'kifli') { if (!err) kifliPoll(true); } else if (svc === 'bkk') { if (!err) { tr.stops = FT.last().stops; tr.at = FT.last().at; tr.err = ''; transitPoll(60000); } } else if (!err) spotifyPoll(true);
       render();
     }
-    st.pair = svc === 'calendar' ? FC.pair(CAL_PAGE, RELAY, onUrl, onCode, done) : svc === 'spotify' ? FS.pair(RELAY, onUrl, onCode, done) : svc === 'kifli' ? FK.pair(RELAY, onUrl, onCode, done) : FA.pair(ALEXA_PAGE, RELAY, onUrl, onCode, done);
+    st.pair = svc === 'calendar' ? FC.pair(CAL_PAGE, RELAY, onUrl, onCode, done) : svc === 'spotify' ? FS.pair(RELAY, onUrl, onCode, done) : svc === 'kifli' ? FK.pair(RELAY, onUrl, onCode, done) : svc === 'bkk' ? FT.pair(BKK_PAGE, RELAY, onUrl, onCode, done) : FA.pair(ALEXA_PAGE, RELAY, onUrl, onCode, done);
   }
   function closePair(svc) { var st = pairInfo(svc).st; if (st.pair) { st.pair(); st.pair = null; } pop(); }
   V.pair = {
@@ -2492,7 +2579,7 @@
       .concat([{ id: 'test', label: T('Test the remote buttons'), value: '', forward: true }]);
     else if (t.mode === 'keytarget') {
       var cur = S.c.alexaKeys[t.colour], is = function (id) { return !!cur && cur.id === id; };
-      rows = [{ id: '', label: T('Nothing'), ticked: !cur }, { id: 'h-frame', label: 'Frame Home', header: true }, { id: 'frame:home', label: T('Home screen'), ticked: is('frame:home'), spotify: true }, { id: 'frame:weather', label: T('Weather forecast'), ticked: is('frame:weather'), spotify: true }];
+      rows = [{ id: '', label: T('Nothing'), ticked: !cur }, { id: 'h-frame', label: 'Frame Home', header: true }, { id: 'frame:home', label: T('Home screen'), ticked: is('frame:home'), spotify: true }, { id: 'frame:weather', label: T('Weather forecast'), ticked: is('frame:weather'), spotify: true }].concat(FT ? [{ id: 'frame:transit', label: T('BKK departures'), ticked: is('frame:transit'), spotify: true }] : []);
       if (spotifyOn()) rows = rows.concat([{ id: 'h-spotify', label: 'Spotify', header: true }]).concat(Object.keys(SPOTIFY_ACTIONS).map(function (id) { return { id: id, label: T(SPOTIFY_ACTIONS[id]), ticked: is(id), spotify: true }; }));
       if (alexaOn()) rows = rows.concat([{ id: 'h-alexa', label: 'Alexa', header: true }]).concat(switchRows(is));
       rows = rows.concat([{ id: 'h-apps', label: T('Apps on the TV'), header: true }]).concat(appTargets().map(function (a) { return { id: 'app:' + a.appId, label: a.name, ticked: is('app:' + a.appId), app: true }; }));
@@ -3463,7 +3550,7 @@
     // Centred: date and weather share one smaller line under the clock. Corner: the date is a quiet second line.
     if (S.c.clockPos !== 'corner') html = '<span class="caption-head"><span class="clock">' + ch + '</span>' + (date || weatherHtml ? '<span class="caption-sub">' + date + weatherHtml + '</span>' : '') + '</span>';
     else html = '<span class="caption-head"><span class="clock">' + ch + '</span>' + weatherHtml + '</span>' + date;
-    html += dayPanelHtml();
+    html += dayPanelHtml() + transitPanelHtml(hs.zone === 'transit');
     /* With the clock in the centre, the song sits alone in the top-left corner. */
     var musicInCorner = musicOnTop();
     if (musicInCorner) setHTML(musicEl, musicHtml(hs.zone === 'music') + kifliHtml(hs.zone === 'kifli'));
@@ -3797,7 +3884,7 @@
     }
     setHTML(appearanceStatus, status);
     hint = t.drop ? T('Apply · Back closes the list') : selected.select ? T('Show the choices') : '';
-    if (!hint) hint = selected.disabled ? '' : selected.action === 'settings.back' ? T('Return to {0}', backLabel(t)) : T(selected.action === 'settings.retry' ? 'Retry this change' : selected.axis ? 'Apply selected setting' : selected.action === 'background.wallpaper' ? 'Choose a wallpaper' : selected.action === 'background.rotation' ? 'Choose a rotation interval' : selected.action === 'background.custom' || selected.action === 'alexa.connect' || selected.action === 'spotify.connect' || selected.action === 'kifli.connect' ? 'Show the QR code' : /^(alexa\.list|conn)\./.test(selected.action) || selected.action === 'region.dateinfo' || selected.action === 'dateinfo.calendars' ? 'Open' : selected.action === 'calendar.connect' ? 'Show the QR code' : selected.action === 'spotify.signout' ? 'Sign out of Spotify' : selected.action === 'kifli.signout' ? 'Sign out of Kifli' : selected.action === 'alexa.signout' ? 'Sign out of Alexa' : 'Open on the TV');
+    if (!hint) hint = selected.disabled ? '' : selected.action === 'settings.back' ? T('Return to {0}', backLabel(t)) : T(selected.action === 'settings.retry' ? 'Retry this change' : selected.axis ? 'Apply selected setting' : selected.action === 'background.wallpaper' ? 'Choose a wallpaper' : selected.action === 'background.rotation' ? 'Choose a rotation interval' : selected.action === 'background.custom' || selected.action === 'alexa.connect' || selected.action === 'spotify.connect' || selected.action === 'kifli.connect' || selected.action === 'bkk.connect' ? 'Show the QR code' : /^(alexa\.list|conn)\./.test(selected.action) || selected.action === 'region.dateinfo' || selected.action === 'dateinfo.calendars' ? 'Open' : selected.action === 'calendar.connect' ? 'Show the QR code' : selected.action === 'spotify.signout' ? 'Sign out of Spotify' : selected.action === 'kifli.signout' ? 'Sign out of Kifli' : selected.action === 'bkk.signout' ? 'Forget the BKK departures' : selected.action === 'alexa.signout' ? 'Sign out of Alexa' : 'Open on the TV');
     setHTML(appearanceDesc, (hint ? '<span class="remote-key">OK</span><span>' + esc(hint) + '</span>' : '')
       + (metroOn() && !t.drop && pivotOf(t.group).length > 1 ? '<span class="remote-key pivot-key">◀ ▶</span><span>' + esc(T('Other pages')) + '</span>' : ''));
   }
@@ -3815,7 +3902,7 @@
       if (r.id === 'editor') return '<span class="mt-apps">' + S.c.home.slice(0, 7).map(function (id) { return app(id) ? smallMark(app(id)) : ''; }).join('') + '</span>';
       if (r.id === 'connections') {
         n = FC && FC.list ? FC.list().length : 0;
-        return '<span class="mt-list">' + [FA ? [T('Alexa'), alexaOn()] : null, FS ? [T('Spotify'), spotifyOn()] : null, FC ? [n > 1 ? T('Calendars · {0}', n) : T('Calendar'), n > 0] : null, FK ? [kifliOn() && kif.next ? 'Kifli · ' + kfWhen(kif.next) : 'Kifli', kifliOn()] : null]
+        return '<span class="mt-list">' + [FA ? [T('Alexa'), alexaOn()] : null, FS ? [T('Spotify'), spotifyOn()] : null, FC ? [n > 1 ? T('Calendars · {0}', n) : T('Calendar'), n > 0] : null, FK ? [kifliOn() && kif.next ? 'Kifli · ' + kfWhen(kif.next) : 'Kifli', kifliOn()] : null, FT ? [T('BKK departures'), bkkOn()] : null]
           .filter(Boolean).map(function (x) { return '<span class="mt-item' + (x[1] ? ' is-on' : '') + '"><i></i>' + esc(x[0]) + (x[1] ? '' : '<em>' + esc(T('Not connected')) + '</em>') + '</span>'; }).join('') + '</span>';
       }
       return '<span class="mt-icon">' + icon(r.icon) + '</span>';
@@ -3968,6 +4055,10 @@
         + '<div class="kf-foot"><button type="button" tabindex="-1" class="btn kf-close" data-slot="close" data-z="act" data-i="0" data-action="kifli.close"><span>' + T('Close') + '</span></button><div class="kf-prog" data-slot="prog"></div></div></div>'
         + '<div class="kf-items" data-slot="items"><p class="kf-items-head" data-slot="ihead"></p><div class="kf-view" data-slot="view"><div class="kf-list" data-slot="list"></div></div>'
         + '<p class="kf-more" data-slot="more"></p></div></div><div class="kf-hint" data-slot="hint"></div>';
+    },
+    transit: function () {
+      return '<div class="trs"><p class="kf-k">' + esc('BKK · ' + T('Departures')) + '</p><div class="trs-cols" data-slot="cols"></div><p class="wxs-src" data-slot="src"></p></div>'
+        + '<div class="kf-hint"><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span></div>';
     },
     weather: function () {
       return '<div class="wxs"><div class="wxs-now"><p class="kf-k" data-slot="kick"></p><div class="wxs-main"><span class="wxs-icon" data-slot="icon"></span><span class="wxs-temp" data-slot="temp"></span>'
@@ -4144,6 +4235,20 @@
       setHTML(el.more, list.length > (t.f.top + KF_ROWS) * 2 ? esc('▼ ' + T('{0} more', list.length - (t.f.top + KF_ROWS) * 2)) : '');
       setHTML(el.hint, (focus >= 0 && done ? '<span><span class="remote-key">OK</span>' + esc(T('Tick')) + '</span>' : focus < 0 ? '<span><span class="remote-key">OK</span>' + esc(T('Close')) + '</span>' : '')
         + (list.length ? '<span><span class="remote-key">◀ ▶ ▲ ▼</span>' + esc(T('Items')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>');
+    },
+    transit: function (t, el) {
+      var picks = FT ? FT.picks() : [], ids = [], now = Date.now() / 1000 - 30;
+      picks.forEach(function (p) { if (ids.indexOf(p.stopId) < 0) ids.push(p.stopId); });
+      el.cols.className = 'trs-cols n-' + ids.length;
+      setHTML(el.cols, ids.map(function (id) {
+        var stop = tr.stops.filter(function (s) { return s.id === id; })[0], name = stop && stop.name || (picks.filter(function (p) { return p.stopId === id; })[0] || {}).stop || '';
+        var list = stop ? stop.list.filter(function (d) { return d.at > now; }).slice(0, 9) : [];
+        return '<div class="trs-stop"><h3 class="trs-name">' + esc(name) + '</h3>' + (list.length ? list.map(function (d) {
+          return '<div class="trs-dep' + (d.picked ? ' is-picked' : '') + '">' + trBadge(d) + '<span class="trs-to">' + esc(d.to) + '</span><span class="trs-when">' + (d.live ? '<i class="tr-live"></i>' : '')
+            + '<b>' + esc(trWhen(d.at)) + '</b><small>' + esc(fmtHM(d.at * 1000)) + '</small></span></div>';
+        }).join('') : '<p class="trs-empty">' + esc(tr.at ? T('No departure in the next hour and a half') : tr.err ? trErrText(tr.err) : '…') + '</p>') + '</div>';
+      }).join(''));
+      setHTML(el.src, esc(T('Data: BKK FUTÁR') + (tr.at ? ' · ' + T('Checked at {0}', fmtHM(tr.at)) : '') + ' · ' + T('A green dot means live data')));
     },
     weather: function (t, el) {
       var rain = rainSoon(), hours = wxAhead(12), days = weather.days || [];
@@ -4510,10 +4615,10 @@
   document.addEventListener('visibilitychange', function () {
     heldKeys = {};
     if (document.hidden) {
-      pauseRotation(); clearTimeout(clockTimer); stopRelay(); syncVideo(); clearTimeout(alexa.timer); alexa.timer = null; clearTimeout(spot.timer); spot.timer = null; clearTimeout(secondTimer); clearTimeout(cal.timer);
+      pauseRotation(); clearTimeout(clockTimer); stopRelay(); syncVideo(); clearTimeout(alexa.timer); alexa.timer = null; clearTimeout(spot.timer); spot.timer = null; clearTimeout(secondTimer); clearTimeout(cal.timer); clearTimeout(kif.timer); kif.timer = null; clearTimeout(tr.timer); tr.timer = null;
       if (S.hdmiInApp) { S.hdmiInApp = false; if (FrameDevice.hideHdmiView) FrameDevice.hideHdmiView(); }
     }
-    else { goHome(); release(); after(); updateClock(); focusStage(); startRelay(); alexaPoll(true); spotifyPoll(true); kifliPoll(true); showLegend(6000, true); dateDetails(); }
+    else { goHome(); release(); after(); updateClock(); focusStage(); startRelay(); alexaPoll(true); spotifyPoll(true); kifliPoll(true); transitPoll(true); showLegend(6000, true); dateDetails(); }
   });
   /* The remote's Home button (and any return to the app) always lands on the Home screen: every open
      panel is closed the way Back would close it, and focus goes to the apps (the last app stays
@@ -4595,7 +4700,7 @@
     setLook({}, { transient: true, startup: true });
     norm(); render(); fit(); focusStage(); updateClock(); syncRotation();
     refreshWeather(function () { render(); syncRotation(); });
-    alexaPoll(true); spotifyPoll(true); kifliPoll(true); showLegend(6000, true); dateDetails();
+    alexaPoll(true); spotifyPoll(true); kifliPoll(true); transitPoll(true); showLegend(6000, true); dateDetails();
   }
   if (FCW && S.c.customAt) { FCW.persist(); loadCustom(function () { start(); startRelay(); }); } else { start(); startRelay(); }
 })();

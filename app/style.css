@@ -1586,3 +1586,32 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .wxs-src{margin-top:auto;font-size:18px;opacity:.5}
 
 .stage.l-dock.clock-big .cap-date+.weather.is-focus::before{opacity:0}
+/* 0.55 BKK departures: a glass panel under the calendar, one row per chosen route: the route in its own
+   colours, where it goes, the next departure in minutes (a green dot when live) and the two after it. */
+.tr-panel{margin-top:16px;min-width:420px;pointer-events:auto;transition:background-color 140ms linear,box-shadow 160ms linear}
+.tr-panel.is-focus{background:rgba(255,255,255,.16)!important;box-shadow:inset 0 0 0 3px #fff,0 8px 22px rgba(4,8,10,.28)!important}
+.tr-row{display:flex;align-items:center;gap:14px;min-height:44px}
+.tr-badge{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:56px;height:34px;padding:0 10px;border-radius:9px;font-size:22px;font-weight:700;letter-spacing:-.2px;text-shadow:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 2px 8px rgba(0,0,0,.18)}
+.tr-to{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:22px;opacity:.9}
+.tr-times{flex:none;display:flex;align-items:baseline;gap:10px;font-variant-numeric:tabular-nums}
+.tr-times b{font-size:24px;font-weight:600}
+.tr-more{font-size:19px;opacity:.65}
+.tr-none{font-size:19px;opacity:.6}
+.tr-live{display:inline-block;width:9px;height:9px;border-radius:50%;background:#7fd18b;box-shadow:0 0 0 3px rgba(127,209,139,.22);align-self:center}
+/* The departures sheet: a column per stop. */
+.trs{position:absolute;left:120px;right:120px;top:100px;bottom:120px;display:flex;flex-direction:column;color:var(--ink,#f6f1e7)}
+.trs-cols{display:grid;gap:24px;margin-top:22px;flex:1;min-height:0}
+.trs-cols.n-1{grid-template-columns:minmax(0,1fr)}
+.trs-cols.n-2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.trs-cols.n-3{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
+.trs-stop{display:flex;flex-direction:column;gap:10px;padding:28px;border-radius:26px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);overflow:hidden}
+.trs-name{font-size:32px;font-weight:600;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trs-dep{display:flex;align-items:center;gap:16px;min-height:62px;padding:0 14px 0 8px;border-radius:16px;opacity:.55}
+.trs-dep.is-picked{opacity:1;background:rgba(255,255,255,.07)}
+.trs-dep .tr-badge{min-width:64px;height:40px;font-size:24px}
+.trs-to{flex:1;min-width:0;font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trs-when{flex:none;display:flex;align-items:baseline;gap:12px;font-variant-numeric:tabular-nums}
+.trs-when b{font-size:28px;font-weight:600}
+.trs-when small{font-size:19px;opacity:.6}
+.trs-empty{font-size:22px;opacity:.65}
+
