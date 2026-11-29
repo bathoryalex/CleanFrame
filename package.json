@@ -2,7 +2,7 @@
   "name": "cleanframe",
   "version": "0.53.4",
   "private": true,
-  "description": "A personal, uncluttered home interface for Samsung The Frame.",
+  "description": "A highly customizable home screen for Samsung TVs with Alexa smart-home control, Spotify, kifli.hu delivery and calendar widgets.",
   "scripts": {
     "dev": "python3 scripts/preview.py",
     "check": "node --check app/main.js && node --check app/device.js && python3 scripts/check.py",

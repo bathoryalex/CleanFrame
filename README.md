@@ -2,7 +2,7 @@
 
 > Personal fork of [nthnclrk/CleanFrame](https://github.com/nthnclrk/CleanFrame) — [bathoryalex/CleanFrame](https://github.com/bathoryalex/CleanFrame). See [FORK.md](FORK.md) and [docs/alex-tv-setup.md](docs/alex-tv-setup.md) for this installation.
 
-A quieter home screen for Samsung TVs. Your apps, a photograph, the time and the weather, with an interface made for the TV remote.
+A home screen for Samsung TVs, shaped around your own needs and highly customizable. Alongside your apps, a photograph, the time and the weather, it brings smart-home control through Alexa (lights, switches, groups and sensor readings), a Spotify widget with lyrics and song facts, your next [kifli.hu](https://www.kifli.hu) grocery delivery and your calendars to the TV, with an interface made for the remote. Layout, look, icons, widgets and remote buttons are all yours to choose.
 
 ![Frame Home: the top Dock bar with the song, a Kifli card saying the order is on the way and arrives at about 18:34, five Alexa switches and icon-only controls, a thin centred clock with seconds, the date, weather and indoor temperature, one glass panel with today's name days and today's and tomorrow's events from two calendars, each on a name chip in its calendar's colour, and the Modern dock at the bottom with minimal white icons and names side by side](docs/images/frame-home-home.jpg)
 
