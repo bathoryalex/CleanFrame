@@ -602,3 +602,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Updating Frame Home to HomeDeck in place.** Apps2Samsung decides whether a .wgt is the installed app by its name: a package that reuses an installed app's ID under a different name gets a derived ID and is installed as a separate app (that happened with 0.58.0), while any matching declared name counts as the same app. The package now also declares its former name, *Frame Home*, for one unused locale (`xml:lang="eo"`); the default name stays *HomeDeck*, which is what the TV shows in English and Hungarian. Its manual "Back to its own package id" switch only appears for catalogue apps after a remembered rename, so it is not available for a local file.
 
+## 0.58.2
+
+- **The TV's app list keeps the name Frame Home.** 0.58.1, which declared Frame Home as an extra locale name, was still installed as a separate app on the TV, so Apps2Samsung does not count that name (or it remembered the earlier rename for this TV). The package's name (`<name>` in config.xml) is Frame Home again, exactly the installed app's, so it updates in place; everything inside the app still says HomeDeck. Changing the app-list name needs Apps2Samsung's "Back to its own package id", which is not offered for a local file.
+
