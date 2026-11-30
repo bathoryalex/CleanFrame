@@ -1687,3 +1687,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 /* Compact departures: badge and times only, so the card is as narrow as its contents. */
 .tr-panel.is-compact{min-width:0}
 .tr-panel.is-compact .tr-row{gap:16px;justify-content:space-between}
+/* Widths: a panel made wider fills its block; the block keeps at least the chosen width. */
+.stage.home-grid .hg .hg-b.has-width>.cap-panel{align-self:stretch}
+.hg-b.is-sizing{outline-style:dashed}
+.hg-menu{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;flex-direction:column;min-width:380px;padding:8px;border-radius:20px;background:rgba(12,16,18,.82);box-shadow:0 12px 32px rgba(4,8,10,.35);z-index:4;text-shadow:none}
+.hg-opt{padding:12px 20px;border-radius:14px;color:#f6f1e7;font-size:24px;line-height:32px;white-space:nowrap}
+.hg-opt.is-focus{background:#f3efe6;color:#14181a}
+.hg-px{font-variant-numeric:tabular-nums;opacity:.8}
+

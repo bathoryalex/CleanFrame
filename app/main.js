@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.57.2';
+  var APP_VERSION = '0.57.3';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -534,7 +534,7 @@
       spotifyShow: pick(s.spotifyShow, PREF_VALUES.spotifyShow, 'on'), kifliShow: pick(s.kifliShow, PREF_VALUES.kifliShow, 'on'), bkkShow: pick(s.bkkShow, PREF_VALUES.bkkShow, 'on'), keyHints: pick(s.keyHints === 'on' || s.keyHints === 'top' ? 'auto' : s.keyHints, PREF_VALUES.keyHints, 'auto'), switchStyle: pick(s.switchStyle, PREF_VALUES.switchStyle, 'both'),
       clockStyle: pick(s.clockStyle, PREF_VALUES.clockStyle, 'classic'), seconds: pick(s.seconds, PREF_VALUES.seconds, 'off'), dockStyle: s.dockStyle === 'tiles' || s.dockStyle === 'modern' ? s.dockStyle : 'shelf',
       holidays: pick(s.holidays, PREF_VALUES.holidays, 'off'), namedays: pick(s.namedays, PREF_VALUES.namedays, 'off'), calShow: pick(s.calShow, PREF_VALUES.calShow, 'on'), topStyle: pick(s.topStyle, PREF_VALUES.topStyle, 'cards'), settingsLook: pick(s.settingsLook, PREF_VALUES.settingsLook, 'original'),
-      homeLayout: pick(s.homeLayout, PREF_VALUES.homeLayout, 'default'), bkkView: pick(s.bkkView, PREF_VALUES.bkkView, 'full'), homeCells: cleanCells(s.homeCells)
+      homeLayout: pick(s.homeLayout, PREF_VALUES.homeLayout, 'default'), homeWidths: cleanWidths(s.homeWidths), bkkView: pick(s.bkkView, PREF_VALUES.bkkView, 'full'), homeCells: cleanCells(s.homeCells)
     };
   }
   function serialise(c) {
@@ -577,7 +577,7 @@
     c.wifiSsid = S.c.wifiSsid; c.wifiPass = S.c.wifiPass; c.wifiSec = S.c.wifiSec;
     c.lang = S.c.lang; c.clock = S.c.clock; c.clockPos = S.c.clockPos; c.date = S.c.date; c.weather = S.c.weather;
     c.customAt = S.c.customAt; c.customTone = S.c.customTone; c.relayTopic = S.c.relayTopic; c.relayAt = S.c.relayAt; c.relaySince = S.c.relaySince;
-    c.alexaReadings = S.c.alexaReadings; c.alexaSwitches = S.c.alexaSwitches; c.alexaGroups = S.c.alexaGroups; c.alexaKeys = S.c.alexaKeys; c.alexaIcons = S.c.alexaIcons; c.alexaNames = S.c.alexaNames; c.spotifyShow = S.c.spotifyShow; c.kifliShow = S.c.kifliShow; c.bkkShow = S.c.bkkShow; c.keyHints = S.c.keyHints; c.switchStyle = S.c.switchStyle; c.clockStyle = S.c.clockStyle; c.seconds = S.c.seconds; c.dockStyle = S.c.dockStyle; c.holidays = S.c.holidays; c.namedays = S.c.namedays; c.calShow = S.c.calShow; c.topStyle = S.c.topStyle; c.settingsLook = S.c.settingsLook; c.homeLayout = S.c.homeLayout; c.bkkView = S.c.bkkView; c.homeCells = S.c.homeCells;
+    c.alexaReadings = S.c.alexaReadings; c.alexaSwitches = S.c.alexaSwitches; c.alexaGroups = S.c.alexaGroups; c.alexaKeys = S.c.alexaKeys; c.alexaIcons = S.c.alexaIcons; c.alexaNames = S.c.alexaNames; c.spotifyShow = S.c.spotifyShow; c.kifliShow = S.c.kifliShow; c.bkkShow = S.c.bkkShow; c.keyHints = S.c.keyHints; c.switchStyle = S.c.switchStyle; c.clockStyle = S.c.clockStyle; c.seconds = S.c.seconds; c.dockStyle = S.c.dockStyle; c.holidays = S.c.holidays; c.namedays = S.c.namedays; c.calShow = S.c.calShow; c.topStyle = S.c.topStyle; c.settingsLook = S.c.settingsLook; c.homeLayout = S.c.homeLayout; c.homeWidths = S.c.homeWidths; c.bkkView = S.c.bkkView; c.homeCells = S.c.homeCells;
     return c;
   }
   function snap() { return { home: S.c.home.slice(), recent: S.c.recent.slice() }; }
@@ -1268,7 +1268,8 @@
       { id: 'controls', title: T('Wi‑Fi, All apps and Settings'), horizontal: true, items: options('controls', ['text', 'icons', 'both']) }
     ].concat(FA ? [{ id: 'switchStyle', title: T('Alexa switches'), horizontal: true, items: options('switchStyle', ['text', 'icons', 'both']) }] : []).concat([
       { id: 'homeLayout', group: T('Between the bars: clock and widgets'), title: T('Arrangement'), horizontal: true, items: options('homeLayout', PREF_VALUES.homeLayout) }
-    ]).concat(S.c.homeLayout === 'custom' ? [{ id: 'homeArrange', title: '', items: [{ action: 'home.arrange', label: T('Arrange Home'), description: T('Move the clock, the date and weather, the calendar and the departures on a 7 × 5 grid') }] }] : []);
+    ]).concat(S.c.homeLayout === 'custom' ? [{ id: 'homeArrange', title: '', items: [{ action: 'home.arrange', label: T('Arrange Home'), description: T('Move the clock, the date and weather, the calendar and the departures on a 7 × 5 grid') },
+      { action: 'home.widths', label: T('Default widths'), description: widthsSet() ? T('The calendar and the departures back to their own width') : T('The calendar and the departures have their own width'), disabled: !widthsSet() }] }] : []);
     function focusSections() { return [
       { id: 'focus', title: T('Focus style'), horizontal: true, items: options('focus', ['type', 'glass']) },
       { id: 'material', title: T('Material'), horizontal: true, items: options('material', ['soft', 'frost', 'tint'], inactive),
@@ -1410,6 +1411,7 @@
     else if (item.action === 'backup.restore') startBackup('import');
     else if (item.action === 'system.samsung') perform('Samsung Home', FrameDevice.home);
     else if (item.action === 'home.arrange') startGridEdit();
+    else if (item.action === 'home.widths') saveWidths({});
   }
   V.appearance = {
     norm: function (t) {
@@ -3596,7 +3598,8 @@
     GRID_BLOCKS.forEach(function (b) {
       if (!blocks[b]) return;
       if (!groups[cells[b]]) { groups[cells[b]] = ''; order.push(cells[b]); }
-      groups[cells[b]] += '<span class="hg-b hg-b-' + b + (ed && ed.sel === b ? ' is-sel' + (ed.held ? ' is-held' : '') : '') + '" data-block="' + b + '">' + blocks[b]
+      var w = (S.c.homeWidths || {})[b];
+      groups[cells[b]] += '<span class="hg-b hg-b-' + b + (w ? ' has-width' : '') + (ed && ed.sel === b ? ' is-sel' + (ed.held ? ' is-held' : '') + (ed.mode === 'width' ? ' is-sizing' : '') : '') + '" data-block="' + b + '"' + (w ? ' style="min-width:' + w + 'px"' : '') + '>' + blocks[b]
         + (ed ? '<span class="hg-tag">' + esc(T(GRID_NAMES[b])) + '</span>' : '') + '</span>';
     });
     order.forEach(function (id) { html += '<span class="hg-g" data-cell="' + id + '">' + groups[id] + '</span>'; });
@@ -3604,7 +3607,11 @@
     if (ed) {
       html += '<span class="hg-guide" aria-hidden="true">';
       for (r = 0; r < GRID_ROWS; r++) for (c = 0; c < GRID_COLS; c++) html += '<i' + (ed.held && cells[ed.sel] === '' + r + c ? ' class="is-target"' : '') + '></i>';
-      html += '</span><span class="hg-hint">' + (ed.held
+      if (ed.menu) html += '</span><span class="hg-menu">' + gridMenu().map(function (m, n) { return '<span class="hg-opt' + (n === ed.menu.i ? ' is-focus' : '') + '">' + esc(m.label) + '</span>'; }).join('');
+      html += '</span><span class="hg-hint">' + (ed.mode === 'width'
+          ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Narrower · wider')) + '</span><span class="hg-px">' + (ed.px || '') + ' px</span><span><span class="remote-key">OK</span>' + esc(T('Done')) + '</span>'
+          : ed.menu ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Select')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
+          : ed.held
           ? '<span><span class="remote-key">◀ ▶ ▲ ▼</span>' + esc(T('Move {0}', T(GRID_NAMES[ed.sel]))) + '</span><span><span class="remote-key">OK</span>' + esc(T('Put down')) + '</span>'
           : '<span><span class="remote-key">◀ ▶</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Pick up')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Done')) + '</span>') + '</span>';
     }
@@ -3681,9 +3688,19 @@
   function gridKey(k) {
     var ed = S.gridEdit, list = gridBlocks(), i = list.indexOf(ed.sel), cells, cell, r, c;
     if (i < 0) { ed.sel = list[0] || 'clock'; i = 0; }
+    if (ed.mode === 'width') { widthKey(k); return; }
+    if (ed.menu) {
+      var menu = gridMenu();
+      if (k === 'up') ed.menu.i = Math.max(0, ed.menu.i - 1);
+      else if (k === 'down') ed.menu.i = Math.min(menu.length - 1, ed.menu.i + 1);
+      else if (k === 'back') ed.menu = null;
+      else if (k === 'ok') { var m = menu[ed.menu.i]; ed.menu = null; m.run(); }
+      return;
+    }
     if (!ed.held) {
       if (k === 'left' || k === 'up') ed.sel = list[(i - 1 + list.length) % list.length];
       else if (k === 'right' || k === 'down') ed.sel = list[(i + 1) % list.length];
+      else if (k === 'ok' && GRID_WIDE[ed.sel]) ed.menu = { i: 0 };
       else if (k === 'ok') ed.held = true;
       else if (k === 'back') S.gridEdit = null;
       return;
@@ -3695,6 +3712,51 @@
     else return;
     cells[ed.sel] = '' + r + c;
     if (cells[ed.sel] !== cell) saveCells(cells);
+  }
+  /* Widths: the calendar and the departures can be made wider than their own width (never narrower),
+     so two panels stacked in one column can line up. Stored per block in pixels; 0 or missing = own width. */
+  var GRID_WIDE = { calendar: 1, transit: 1 }, WIDTH_STEP = 40, WIDTH_MAX = 1400;
+  function cleanWidths(v) {
+    var out = {};
+    Object.keys(GRID_WIDE).forEach(function (b) { var w = v && Math.round(+v[b]); if (w >= 200 && w <= WIDTH_MAX) out[b] = w; });
+    return out;
+  }
+  function widthsSet() { return Object.keys(cleanWidths(S.c.homeWidths)).length > 0; }
+  function saveWidths(widths) {
+    var c = next(S.c.home.slice(), S.c.recent.slice());
+    c.homeWidths = cleanWidths(widths);
+    if (!write(c, 'Home widths')) S.c.homeWidths = c.homeWidths;
+  }
+  function blockEl(b) { return caption.querySelector('.hg-b-' + b); }
+  /* Width as drawn, and the block's own width (measured with the chosen width taken off for a moment). */
+  function blockWidth(b) { var e = blockEl(b); return e ? e.offsetWidth : 0; }
+  function ownWidth(b) {
+    var e = blockEl(b), keep, w;
+    if (!e) return 0;
+    keep = e.style.minWidth; e.style.minWidth = ''; w = e.offsetWidth; e.style.minWidth = keep;
+    return w;
+  }
+  function otherWide(b) { return Object.keys(GRID_WIDE).filter(function (o) { return o !== b && blockEl(o); })[0]; }
+  function gridMenu() {
+    var ed = S.gridEdit, b = ed.sel, other = otherWide(b), widths = cleanWidths(S.c.homeWidths), items = [];
+    items.push({ label: T('Move'), run: function () { ed.held = true; } });
+    items.push({ label: T('Width'), run: function () { ed.mode = 'width'; ed.px = blockWidth(b); } });
+    if (other) items.push({ label: T('Same width as {0}', T(GRID_NAMES[other])), run: function () {
+      var w = Math.max(blockWidth(b), blockWidth(other)), nw = cleanWidths(S.c.homeWidths);
+      nw[b] = w; nw[other] = w; saveWidths(nw);
+    } });
+    if (widths[b]) items.push({ label: T('Own width'), run: function () { var nw = cleanWidths(S.c.homeWidths); delete nw[b]; saveWidths(nw); } });
+    return items;
+  }
+  function widthKey(k) {
+    var ed = S.gridEdit, b = ed.sel, own = ownWidth(b), now = blockWidth(b), nw = cleanWidths(S.c.homeWidths), w;
+    if (k === 'ok' || k === 'back') { ed.mode = null; return; }
+    if (k === 'right') w = Math.min(WIDTH_MAX, now + WIDTH_STEP);
+    else if (k === 'left') w = now - WIDTH_STEP;
+    else return;
+    if (w <= own) delete nw[b]; else nw[b] = w;
+    saveWidths(nw);
+    ed.px = Math.max(own, w);
   }
   function clockHtml() {
     var parts = clockParts(), text = styledTime(parts.text) || parts.text, metrics = fontMetrics[homeFont()], suffix;

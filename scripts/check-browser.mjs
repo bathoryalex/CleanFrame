@@ -1490,8 +1490,8 @@ try {
     check('Arranging shows the 35 cells on Home, the clock chosen first', (await state()).view === 'home' && await current.evaluate(() => document.querySelector('.hg-b.is-sel').getAttribute('data-block') === 'clock'));
     await nav('right'); await nav('right');
     check('Left and Right choose the block', await current.evaluate(() => document.querySelector('.hg-b.is-sel').getAttribute('data-block') === 'calendar'));
-    await nav('ok'); for (let i = 0; i < 4; i++) await nav('left'); await nav('down');
-    check('OK picks it up, the arrows move it a cell at a time and stop at the edge', await current.evaluate(() => !!document.querySelector('.hg-b.is-held') && document.querySelector('.hg-guide i.is-target') === document.querySelectorAll('.hg-guide i')[2 * 7 + 0]));
+    await nav('ok'); await nav('ok'); for (let i = 0; i < 4; i++) await nav('left'); await nav('down');
+    check('OK, then Move, picks it up; the arrows move it a cell at a time and stop at the edge', await current.evaluate(() => !!document.querySelector('.hg-b.is-held') && document.querySelector('.hg-guide i.is-target') === document.querySelectorAll('.hg-guide i')[2 * 7 + 0]));
     await nav('ok'); await nav('back');
     cal = await box('.hg-b-calendar');
     const saved = await current.evaluate(() => Object.keys(localStorage).map(k => localStorage.getItem(k)).filter(v => /homeCells/.test(v)).map(v => JSON.parse(v).homeCells)[0]);
@@ -1524,6 +1524,39 @@ try {
     check('Down from the lowest widget goes to the apps', await zone() === 'apps');
     await nav('up'); await nav('up'); await nav('left'); await nav('up');
     check('Up from the top widget reaches the top row', await zone() === 'util');
+  });
+  await run('Custom Home arrangement: the calendar and the departures can be widened and matched', async () => {
+    await page({ seed: baseline({ clockPos: 'center', date: 'on', homeLayout: 'custom' }) });
+    await current.evaluate(() => {
+      localStorage.setItem('cleanframe.calendar.v1', JSON.stringify({ cals: [{ id: 'c1', url: 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics', name: 'Family', colour: 'teal' }] }));
+      localStorage.setItem('cleanframe.bkk.v1', JSON.stringify({ key: 'BKKKEY12345', picks: [{ stopId: 'BKK_F01234', stop: 'Sample square', routeId: 'BKK_R7E', route: '7E', color: '0A5FA8', text: 'FFFFFF', type: 'BUS', dir: 'Sample terminus' }] })); });
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.hg .cap-cal') && document.querySelector('.hg .tr-panel .tr-row b'));
+    const widths = () => current.evaluate(() => { const w = s => document.querySelector(s).offsetWidth; return { cal: w('.hg-b-calendar .cap-panel'), tr: w('.hg-b-transit .cap-panel') }; });
+    const before = await widths();
+    await scene('settings'); await current.evaluate(() => ShoreQA.activate('settings.group.layout')); await current.waitForTimeout(300);
+    check('Default widths is listed under Arrange Home, idle while nothing is widened', await current.evaluate(() => { const e = document.querySelector('[data-action="home.widths"]'); return !!e && /is-disabled/.test(e.className); }));
+    await current.evaluate(() => ShoreQA.activate('home.arrange')); await current.waitForFunction(() => document.querySelector('.hg-guide'));
+    await nav('right'); await nav('right'); await nav('ok');
+    check('OK on the calendar opens a menu: Move, Width, Same width as Departures', await current.evaluate(() => [...document.querySelectorAll('.hg-opt')].map(e => e.textContent).join('|')) === 'Move|Width|Same width as Departures');
+    await nav('down'); await nav('ok'); await nav('right'); await nav('right'); await nav('right'); await current.waitForTimeout(200);
+    let w = await widths();
+    check('Width: Right makes the calendar 40 px wider each time, the px shown', w.cal === Math.max(before.cal, before.cal) + 120 && new RegExp(w.cal + ' px').test(await current.textContent('.hg-hint')), { before, w });
+    await nav('left'); await current.waitForTimeout(100); w = await widths();
+    check('Left makes it narrower again', w.cal === before.cal + 80, { before, w });
+    for (let i = 0; i < 10; i++) await nav('left');
+    w = await widths();
+    check('Never narrower than its own width', w.cal === before.cal, { before, w });
+    await nav('ok'); await nav('right'); await nav('ok'); await nav('down'); await nav('down'); await nav('ok'); await current.waitForTimeout(200);
+    w = await widths();
+    check('Same width as Calendar makes the two panels equally wide (the wider one)', w.cal === w.tr && w.tr === Math.max(before.cal, before.tr), { before, w });
+    await nav('back');
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.hg .cap-cal') && document.querySelector('.hg .tr-panel .tr-row b'));
+    w = await widths();
+    check('The widths are kept after a restart', w.cal === w.tr && w.tr === Math.max(before.cal, before.tr), { before, w });
+    await scene('settings'); await current.evaluate(() => ShoreQA.activate('settings.group.layout')); await current.waitForTimeout(300);
+    await current.evaluate(() => ShoreQA.activate('home.widths')); await nav('back'); await nav('back'); await current.waitForTimeout(300);
+    w = await widths();
+    check('Default widths gives both panels their own width again', w.cal === before.cal && w.tr === before.tr, { before, w });
   });
   await run('Kifli: the card shares the top Dock bar with the song', async () => {
     await page({ seed: baseline({ topStyle: 'bar', controls: 'both', clockPos: 'center', alexaSwitches: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Left lamp' }, { id: 'amzn1.alexa.endpoint.lamp-2', name: 'Right lamp' }, { id: 'amzn1.alexa.endpoint.lamp-3', name: 'Piano lamp' }, { id: 'amzn1.alexa.endpoint.plug-1', name: 'Fan' }, { id: 'amzn1.alexa.endpoint.temp-1', name: 'Bedroom' }, { id: 'amzn1.alexa.endpoint.echo-1', name: 'Globe' }] }) });

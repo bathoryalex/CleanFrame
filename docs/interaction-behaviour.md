@@ -549,3 +549,9 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Compact departures card.** Settings → Connections → BKK departures → *Widget view*: *Full* (as before) or *Compact* (`bkkView`, stored with the other preferences and in backups). Compact drops the destination from each row on Home, leaving the route badge and the times (the next departure, live dot, and the two after it), and the card loses its 420 px minimum width, so it is only as wide as that. The departures sheet opened with OK is unchanged.
 
+## 0.57.3
+
+- **Panel widths in the custom arrangement.** The calendar panel and the departures can be made wider than their own width, so two panels stacked in one column can line up (`homeWidths`, pixels per panel; missing means its own width; stored with the preferences and in backups). A widened block gets a `min-width` and its panel stretches to it; a panel is never narrower than its contents need.
+- **While arranging,** OK on the calendar or the departures opens a menu (Up/Down, OK, Back closes): *Move* (picks it up as before), *Width* (Left/Right: 40 px narrower or wider, up to 1400 px, the width shown in the hint; going below its own width returns to its own width; OK or Back finishes), *Same width as …* the other panel when both show (both get the wider of the two), and *Own width* when it has been widened. The clock and the date and weather line are picked up with OK directly.
+- **Settings → Layout → Default widths** (under Arrange Home, with Custom; idle while nothing is widened) gives both panels their own width again.
+
