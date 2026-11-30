@@ -559,3 +559,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Closing back to Home is animated.** A sheet (Settings, All apps, the weather, the departures, the calendar month, Kifli and the other full-screen panels) used to vanish at once when Back (or Home) returned to Home. Now Home is drawn beneath it straight away and the sheet stays up with its last content, fading out (opacity, 260 ms) while its content sinks 16 px (220 ms); then it is hidden and emptied. Keys already go to Home during the fade; opening another sheet meanwhile cancels it. Moving between sheets (for example a Settings page back to Settings) is unchanged, and the Wi‑Fi QR card and Now playing already faded out. Browser checks that open sheets at once also close them at once.
 
+## 0.57.5
+
+- **Closing back to Home, redone after watching it on the TV.** 0.57.4 faded the whole sheet over Home, so for a moment the two were seen through each other, and Home's clock and top bar, which stack above the sheet, drew over it at once. Now it mirrors the opening and the Wi‑Fi QR card: (1) Home stays hidden (`sheet-closing`) while only the sheet's content fades and sinks 16 px on its unchanged backdrop (180 ms); (2) the curtain (the same blurred picture and shade) takes the backdrop's place in one step, the sheet is hidden, Home is shown beneath, and the curtain fades out (300 ms).
+
