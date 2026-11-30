@@ -624,3 +624,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **Browser demo.** `docs/demo/` (GitHub Pages: `/demo/`) is the app built by `scripts/build-demo.py` with only the public fonts, plus `scripts/demo/demo.js` loaded first. On the first visit it saves sample settings (Desert stars, five switches with one group, two calendars, Kifli, three BKK routes), and it answers the app's requests to Spotify, Amazon, Kifli, BKK, the calendars, lyrics and Wikipedia inside the page (XMLHttpRequest), so the switches, playback and departures respond. Weather and holidays use the real public services. ntfy is answered empty, so the QR sign-ins never receive a code. `?reset` starts it again; a note at the bottom explains the keys for nine seconds.
 - README: Home screenshot retaken with the glow-line switches; the demo is linked under it and in *Try the interface*.
 
+## 0.60.1
+
+- **New app icon.** The old cream "F" on dark olive becomes a house outline in the same cream on the same dark ground, with the switches' warm amber glow line under it and a soft amber glow rising from the bottom (`app/icon.png`, 256 × 256). It shows in the TV's app list after the update.
+
