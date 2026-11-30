@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.57.9';
+  var APP_VERSION = '0.57.10';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2420,7 +2420,8 @@
      calendar's colour, today ringed, and the month's coming events listed beside it. Left and Right turn
      the months. */
   var CM_WD = { en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], hu: ['H', 'K', 'Sze', 'Cs', 'P', 'Szo', 'V'] };
-  function openCalMonth() { var d = new Date(); push({ id: 'calmonth', f: { y: d.getFullYear(), m: d.getMonth() } }); }
+  /* Opening the month also fetches the calendars again (0.57.10), so it shows what was just added. */
+  function openCalMonth() { var d = new Date(); push({ id: 'calmonth', f: { y: d.getFullYear(), m: d.getMonth() } }); calendarPoll(true); }
   function cmTitle(y, m) { var name = (MONTHS[S.c.lang] || MONTHS.en)[m]; return S.c.lang === 'hu' ? y + '. ' + name.toLowerCase() : name + ' ' + y; }
   function cmKey(d) { return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
   function cmDayName(d) {
@@ -4110,6 +4111,13 @@
   function placeDetailRows() {
     var box = appearanceRows, el = box.querySelector('.set-scroll'), f, max = box.clientHeight || 740, y = 0, top, bottom, r0;
     if (!el) return;
+    /* The rows are rebuilt when the focus moves. A fresh list must start where the old one was scrolled, with
+       no transition; measuring it first would make it slide in from the top on every key (0.57.10). */
+    if (!el._placed) {
+      el._placed = true; el.style.transition = 'none';
+      el.style.transform = box._scroll ? 'translate3d(0,' + (-Math.round(box._scroll)) + 'px,0)' : '';
+      void el.offsetHeight; el.style.transition = '';
+    }
     f = el.querySelector('.set-select-wrap.is-open') || el.querySelector('.set-row.is-focus');
     if (f) {
       r0 = el.getBoundingClientRect(); var rf = f.getBoundingClientRect(), sc = (stage.getBoundingClientRect().width / 1920) || 1;
@@ -4129,6 +4137,7 @@
     V.appearance.norm(t);
     appearanceEl.className = 'appearance settings-v2 detail-' + t.group + (PREVIEW_GROUPS[t.group] ? '' : ' no-preview') + (metroOn() ? ' is-metro' : '') + (metroOn() && Date.now() < pivotSlide.until ? ' slide-' + pivotSlide.dir + (pivotSlide.n % 2) : '');
     appearanceRows.className = 'appearance-rows';
+    if (appearanceRows._group !== t.group) { appearanceRows._group = t.group; appearanceRows._scroll = 0; }
     /* With the Metro look the pivot header (renderPivotHead) shows the page's name instead. */
     appearanceTitle._html = null; appearanceTitle.textContent = T(DETAIL_NAMES[t.group]);
     var at = detailLocation(t), selected = at.item, error = S.lookError, status = '', hint;

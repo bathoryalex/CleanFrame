@@ -579,3 +579,8 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Same width is a lasting link.** It used to copy the wider panel's width once, so when the calendar later grew (an event appeared) the departures stayed narrower until it was chosen again. Now it stores a link (`homeWidths.same`); on every draw both panels take the widest of their own widths and any width chosen for them, so the departures follow the calendar by themselves. While linked, *Width* changes both, the menu offers *Own width* (which ends the link) instead of *Same width as …*, and *Default widths* clears the link too.
 
+## 0.57.10
+
+- **Settings pages no longer jump while scrolled.** The rows of a Settings page are rebuilt whenever the focus moves. The rebuilt list was measured before it was moved, so it started at the top and slid back to its scroll position (220 ms) on every key, which on a long page (Layout with the arrangement rows) looked like jumping. Now a rebuilt list starts where the old one was, without a transition; only a real change of scroll position animates. Opening another page starts at the top.
+- **The calendar month fetches again when it opens,** so an event added a moment ago shows without waiting for the 15-minute refresh; Home's calendar panel updates with it.
+

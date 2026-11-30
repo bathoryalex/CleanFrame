@@ -1584,6 +1584,20 @@ try {
     w = await widths();
     check('Default widths unlinks them: each panel has its own width again', w.tr === before.tr && w.cal === grown.cal && w.cal !== w.tr, { before, grown, w });
   });
+  await run('Settings lists keep their place when the focus moves; the calendar month fetches again', async () => {
+    await page({ seed: baseline({ homeLayout: 'custom', homeWidths: { same: true } }) }); await group('layout');
+    for (let i = 0; i < 9; i++) { await nav('down'); await current.waitForTimeout(260); }
+    const tr = await current.evaluate(() => new Promise(done => { const out = [], t0 = performance.now(); ShoreQA.nav(['up']);
+      (function tick() { const el = document.querySelector('#appearanceRows .set-scroll'); out.push(new DOMMatrix(getComputedStyle(el).transform).m42); if (performance.now() - t0 < 300) requestAnimationFrame(tick); else done(out); })(); }));
+    check('Scrolled down in Layout, Up does not slide the rebuilt list in from the top', tr[0] < -40 && tr.every(y => Math.abs(y - tr[0]) < 2), tr);
+    await page({ seed: baseline({ clockPos: 'center', date: 'on' }) });
+    await current.evaluate(() => localStorage.setItem('cleanframe.calendar.v1', JSON.stringify({ cals: [{ id: 'c1', url: 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics', name: 'Family', colour: 'teal' }] })));
+    await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-cal'));
+    const before = await current.evaluate(() => window.__icsCount = 0);
+    let fetched = 0; current.on('request', r => { if (/calendar\.google\.com/.test(r.url())) fetched++; });
+    await nav('up'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.cms-day').length === 42); await current.waitForTimeout(600);
+    check('Opening the calendar month fetches the calendar again', fetched >= 1, fetched);
+  });
   await run('Kifli: the card shares the top Dock bar with the song', async () => {
     await page({ seed: baseline({ topStyle: 'bar', controls: 'both', clockPos: 'center', alexaSwitches: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Left lamp' }, { id: 'amzn1.alexa.endpoint.lamp-2', name: 'Right lamp' }, { id: 'amzn1.alexa.endpoint.lamp-3', name: 'Piano lamp' }, { id: 'amzn1.alexa.endpoint.plug-1', name: 'Fan' }, { id: 'amzn1.alexa.endpoint.temp-1', name: 'Bedroom' }, { id: 'amzn1.alexa.endpoint.echo-1', name: 'Globe' }] }) });
     await current.evaluate(() => {
