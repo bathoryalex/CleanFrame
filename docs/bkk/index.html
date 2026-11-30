@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#11171a">
-<title>Frame Home · BKK departures</title>
+<title>HomeDeck · BKK departures</title>
 <style>
-  /* Frame Home BKK departures helper. The TV's channel and a 32-byte key arrive in the URL fragment,
+  /* HomeDeck BKK departures helper. The TV's channel and a 32-byte key arrive in the URL fragment,
      which browsers never send to a server. Your BKK FUTÁR API key and the chosen routes are encrypted
      here (keystream = SHA-256(key | nonce | counter)) before they pass through ntfy.sh; only the TV has
      the key. Stop search and departures come straight from futar.bkk.hu with your API key. */
@@ -63,7 +63,7 @@
 <body>
 <main>
   <header>
-    <h1 data-t="title">BKK departures on Frame Home</h1>
+    <h1 data-t="title">BKK departures on HomeDeck</h1>
     <p class="sub" data-t="subtitle">Choose up to three routes at your stops. Their next departures show on the TV under the calendar.</p>
   </header>
 
@@ -101,7 +101,7 @@
   };
   var TEXT = {
     hu: {
-      title: 'BKK indulások a Frame Home-on', subtitle: 'Válassz legfeljebb három járatot a megállóidban. A következő indulásaik a TV-n a naptár alatt látszanak.',
+      title: 'BKK indulások a HomeDecken', subtitle: 'Válassz legfeljebb három járatot a megállóidban. A következő indulásaik a TV-n a naptár alatt látszanak.',
       s1: 'A BKK FUTÁR API-kulcsod', s1text: 'A FUTÁR-hoz ingyenes, személyes kulcs kell. Regisztrálj az opendata.bkk.hu-n, aztán másold ki a kulcsot a Kulcskezelésből.',
       keynote: 'A kulcs ezen a telefonon és a TV-n marad. A TV felé titkosítva megy.', register: 'Az opendata.bkk.hu megnyitása',
       s2: 'Keresd meg a megállód', find: 'Keresés', s3: 'Kiválasztott járatok', send: 'Küldés a TV-re', missing: 'Ezt az oldalt a TV-n lévő QR-kód beolvasásával nyisd meg.',

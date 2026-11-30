@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#11171a">
-<title>Frame Home · Kifli sign-in</title>
+<title>HomeDeck · Kifli sign-in</title>
 <style>
-  /* Frame Home Kifli sign-in helper. The TV's channel, its PKCE challenge and the client id arrive in
+  /* HomeDeck Kifli sign-in helper. The TV's channel, its PKCE challenge and the client id arrive in
      the URL fragment, which browsers never send to a server. Kifli only lets this kind of sign-in return
      to a local address (http://localhost:53682/callback), which does not load on a phone: you copy that
      address and paste it here. The page forwards only the one-time code in it, which is useless without
@@ -48,13 +48,13 @@
 <body>
 <main>
   <header>
-    <h1 data-t="title">Connect Kifli to Frame Home</h1>
+    <h1 data-t="title">Connect Kifli to HomeDeck</h1>
     <p class="sub" data-t="subtitle">Your password goes only to Kifli. The TV receives a one-time code that works only together with a secret kept on the TV.</p>
   </header>
 
   <section class="card">
     <h2><span class="step">1</span><span data-t="s1">Sign in to Kifli</span></h2>
-    <p data-t="s1text">Kifli asks you to allow Frame Home to use your account. The TV only reads your upcoming delivery: the time slot, Kifli’s estimate, delay notices and what is in the order.</p>
+    <p data-t="s1text">Kifli asks you to allow HomeDeck to use your account (Kifli may still show its earlier name, Frame Home). The TV only reads your upcoming delivery: the time slot, Kifli’s estimate, delay notices and what is in the order.</p>
     <a class="button" id="go" target="_blank" rel="noopener" data-t="go">Sign in with Kifli</a>
     <p class="note" data-t="s1note">After signing in, your phone shows a page that cannot be opened (localhost). That is expected: keep it open for step 2.</p>
   </section>
@@ -79,10 +79,10 @@
   };
   var TEXT = {
     hu: {
-      title: 'Kifli összekapcsolása a Frame Home-mal',
+      title: 'Kifli összekapcsolása a HomeDeckkel',
       subtitle: 'A jelszavad csak a Kiflihez kerül. A TV egy egyszer használatos kódot kap, ami csak a TV-n tárolt titokkal együtt működik.',
       s1: 'Jelentkezz be a Kifliben',
-      s1text: 'A Kifli engedélyt kér a Frame Home számára a fiókodhoz. A TV csak a következő kiszállításodat olvassa: az idősávot, a Kifli becslését, a késésről szóló értesítést és a rendelés tartalmát.',
+      s1text: 'A Kifli engedélyt kér a HomeDeck számára a fiókodhoz (a Kifli még a korábbi, Frame Home nevén mutathatja). A TV csak a következő kiszállításodat olvassa: az idősávot, a Kifli becslését, a késésről szóló értesítést és a rendelés tartalmát.',
       go: 'Belépés Kifli-fiókkal',
       s1note: 'Belépés után a telefon egy meg nem nyíló oldalt mutat (localhost). Ez így van rendjén: hagyd nyitva a 2. lépéshez.',
       s2: 'Másold be annak az oldalnak a címét',

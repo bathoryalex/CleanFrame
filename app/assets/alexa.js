@@ -10,6 +10,8 @@
 (function () {
   'use strict';
   var STORE = 'cleanframe.alexa.v1';
+  /* APP_NAME goes with every token refresh, so it keeps its first value and existing sign-ins keep working;
+     new sign-ins are listed in the Amazon account as "…'s HomeDeck" (device_name). */
   var DEVICE_TYPE = 'A2IVLV5VM2W81', APP_NAME = 'Frame Home', APP_VERSION = '2.2.663733.0';
   var TOKEN_TTL = 50 * 60 * 1000;
   var DEVICES_QUERY = 'query getDevicesBaseData { listEndpoints(listEndpointsInput: { includeHouseholdDevices: true }) { endpoints { endpointId: id ' +
@@ -48,7 +50,7 @@
     var body = {
       requested_extensions: ['device_info', 'customer_info'],
       cookies: { website_cookies: [], domain: '.amazon.' + domain },
-      registration_data: { domain: 'Device', app_version: APP_VERSION, device_type: DEVICE_TYPE, device_name: '%FIRST_NAME%\'s%DUPE_STRATEGY_1ST%' + APP_NAME,
+      registration_data: { domain: 'Device', app_version: APP_VERSION, device_type: DEVICE_TYPE, device_name: '%FIRST_NAME%\'s%DUPE_STRATEGY_1ST%HomeDeck',
         os_version: '18.5', device_serial: serial, device_model: 'iPhone', app_name: APP_NAME, software_version: '35602678' },
       auth_data: { use_global_authentication: 'true', client_id: client, authorization_code: code, code_verifier: verifier, code_algorithm: 'SHA-256', client_domain: 'DeviceLegacy' },
       user_context_map: { frc: b64(randomBytes(313)).replace(/=+$/, '') },

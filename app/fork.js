@@ -2,9 +2,9 @@
    This is the one place to change the Home shortcuts, the installed identity filter and the
    weather location. ES5 only: the TV runtime does not support modern syntax. */
 window.FrameFork = {
-  displayName: 'Frame Home',
-  previewHint: 'Alex Frame Home fork',
-  /* Must match <tizen:application id> in config.xml; Frame Home hides itself from All apps. */
+  displayName: 'HomeDeck',
+  previewHint: 'Alex HomeDeck fork',
+  /* Must match <tizen:application id> in config.xml; HomeDeck hides itself from All apps. */
   selfAppId: 'AlexFrmH01.FrameHome',
 
   /* Default Home row, in order. `hdmi-N` opens TV input N (Settings → Connection →

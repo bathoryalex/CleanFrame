@@ -21,7 +21,7 @@ HDMI tiles switch the port with `tizen.tvwindow`, then open Samsung’s **`org.t
 
 **Settings → Layout → Icon style** switches between **Color** (bundled logos in `app/assets/icons/color/`) and **Minimal** (white SVG marks, with custom PNGs for Nuvio, HBO Max, Internet and SmartThings in `app/assets/icons/minimal/`).
 
-`app/fork.js` is the single place for this installation's settings: the Home row, the app's own ID (`selfAppId`), the weather location and the display name (`Frame Home`). The local preview lists the same Home apps when Tizen APIs are unavailable.
+`app/fork.js` is the single place for this installation's settings: the Home row, the app's own ID (`selfAppId`), the weather location and the display name (`HomeDeck`, formerly Frame Home; the app ID stays `AlexFrmH01.FrameHome`). The local preview lists the same Home apps when Tizen APIs are unavailable.
 
 ## Nuvio Legacy app ID
 

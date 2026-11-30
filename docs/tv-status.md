@@ -27,7 +27,7 @@ Developer Mode, signing material, the TV's network address and recovery files ar
 
 - Package: `AlexFrmH01`
 - Application: `AlexFrmH01.FrameHome`
-- Display name: `Frame Home`
+- Display name: `HomeDeck` (Frame Home until 0.58; the app ID is unchanged, so it updates in place)
 
 The app is signed with my own author and distributor certificates. Keep this identity stable: the native Home assignment and the app's self-filter in `app/fork.js` depend on it.
 

@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#11171a">
-<title>Frame Home · Spotify sign-in</title>
+<title>HomeDeck · Spotify sign-in</title>
 <style>
-  /* Frame Home Spotify sign-in helper. The TV's channel, its PKCE challenge and the client id arrive
+  /* HomeDeck Spotify sign-in helper. The TV's channel, its PKCE challenge and the client id arrive
      in the URL fragment, which browsers never send to a server. Spotify returns here with a one-time
      code (and the channel as `state`); the page forwards only that code, which is useless without the
      code verifier that never leaves the TV. Your password only goes to Spotify. */
@@ -47,13 +47,13 @@
 <body>
 <main>
   <header>
-    <h1 data-t="title">Connect Spotify to Frame Home</h1>
+    <h1 data-t="title">Connect Spotify to HomeDeck</h1>
     <p class="sub" data-t="subtitle">Your password goes only to Spotify. The TV receives a one-time code that works only together with a secret kept on the TV.</p>
   </header>
 
   <section class="card" id="start">
     <h2><span class="step">1</span><span data-t="s1">Sign in to Spotify</span></h2>
-    <p data-t="s1text">Spotify asks you to allow Frame Home to see what is playing and to control playback. After that you come back here automatically.</p>
+    <p data-t="s1text">Spotify asks you to allow HomeDeck to see what is playing and to control playback. After that you come back here automatically.</p>
     <a class="button" id="go" data-t="go">Sign in with Spotify</a>
   </section>
 
@@ -69,19 +69,19 @@
   'use strict';
   var EN = {
     sending: 'Sending…', sent: 'Done. Look at the TV.', failed: 'Could not reach the relay. Reload this page to try again.',
-    denied: 'Spotify sign-in was cancelled. Scan the QR code on the TV to start again.', bad: 'This address is not from Frame Home. Scan the QR code on the TV.'
+    denied: 'Spotify sign-in was cancelled. Scan the QR code on the TV to start again.', bad: 'This address is not from HomeDeck. Scan the QR code on the TV.'
   };
   var TEXT = {
     hu: {
-      title: 'Spotify összekapcsolása a Frame Home-mal',
+      title: 'Spotify összekapcsolása a HomeDeckkel',
       subtitle: 'A jelszavad csak a Spotifyhoz kerül. A TV egy egyszer használatos kódot kap, ami csak a TV-n tárolt titokkal együtt működik.',
       s1: 'Jelentkezz be a Spotifyba',
-      s1text: 'A Spotify engedélyt kér, hogy a Frame Home lássa, mi szól, és vezérelhesse a lejátszást. Utána automatikusan visszajössz ide.',
+      s1text: 'A Spotify engedélyt kér, hogy a HomeDeck lássa, mi szól, és vezérelhesse a lejátszást. Utána automatikusan visszajössz ide.',
       go: 'Belépés Spotifyjal',
       s2: 'Küldés a TV-re',
       missing: 'Ezt az oldalt a TV-n lévő QR-kód beolvasásával nyisd meg.',
       sending: 'Küldés…', sent: 'Kész. Nézd a TV-t.', failed: 'Nem értem el a továbbítót. Töltsd újra az oldalt.',
-      denied: 'A Spotify-belépés megszakadt. Kezdd újra a TV-n lévő QR-kóddal.', bad: 'Ez a cím nem a Frame Home-tól jön. Olvasd be a QR-kódot a TV-n.'
+      denied: 'A Spotify-belépés megszakadt. Kezdd újra a TV-n lévő QR-kóddal.', bad: 'Ez a cím nem a HomeDecktől jön. Olvasd be a QR-kódot a TV-n.'
     }
   };
   var lang = /^hu\b/i.test(navigator.language || '') ? 'hu' : 'en';

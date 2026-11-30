@@ -62,7 +62,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     server = PreviewServer(('127.0.0.1', args.port), Preview)
     server.include_private_fonts = not args.public_fonts
-    fork_name = 'Frame Home'
+    fork_name = 'HomeDeck'
     fork_js = ROOT / 'app' / 'fork.js'
     if fork_js.is_file():
         match = __import__('re').search(r"displayName:\s*'([^']+)'", fork_js.read_text(encoding='utf-8'))

@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#11171a">
-<title>Frame Home · Calendar</title>
+<title>HomeDeck · Calendar</title>
 <style>
-  /* Frame Home calendar helper. The TV's channel and a 32-byte key arrive in the URL fragment, which
+  /* HomeDeck calendar helper. The TV's channel and a 32-byte key arrive in the URL fragment, which
      browsers never send to a server. The secret iCal address is encrypted here (keystream =
      SHA-256(key | nonce | counter)) before it passes through ntfy.sh; only the TV has the key. */
   :root {
@@ -45,8 +45,8 @@
 <body>
 <main>
   <header>
-    <h1 data-t="title">Show your calendar on Frame Home</h1>
-    <p class="sub" data-t="subtitle">Frame Home reads your calendar through its secret iCal address. The address is encrypted on this phone, so only your TV can read it.</p>
+    <h1 data-t="title">Show your calendar on HomeDeck</h1>
+    <p class="sub" data-t="subtitle">HomeDeck reads your calendar through its secret iCal address. The address is encrypted on this phone, so only your TV can read it.</p>
   </header>
 
   <section class="card">
@@ -72,7 +72,7 @@
   var EN = { bad: 'This does not look like a calendar address. It starts with https:// or webcal://.', sending: 'Encrypting and sending…', sent: 'Sent. Look at the TV.', failed: 'Could not reach the relay. Try again.', nocrypto: 'This browser cannot encrypt. Open the page in Chrome or Safari.' };
   var TEXT = {
     hu: {
-      title: 'Naptár a Frame Home-on', subtitle: 'A Frame Home a naptárad titkos iCal-címén keresztül olvassa az eseményeidet. A címet ez a telefon titkosítja, így csak a TV-d tudja elolvasni.',
+      title: 'Naptár a HomeDecken', subtitle: 'A HomeDeck a naptárad titkos iCal-címén keresztül olvassa az eseményeidet. A címet ez a telefon titkosítja, így csak a TV-d tudja elolvasni.',
       s1: 'Másold ki a titkos iCal-címet',
       google: '(böngészőben): Beállítások → a naptárad a „Saját naptáraim beállításai” alatt → Naptár integrálása → Titkos cím iCal formátumban.',
       outlook: '(outlook.com vagy Microsoft 365 a weben): Beállítások → Naptár → Megosztott naptárak → Naptár közzététele → válaszd a naptárat és a „Minden részlet megtekinthető” lehetőséget → Közzététel → másold ki az ICS-hivatkozást.',

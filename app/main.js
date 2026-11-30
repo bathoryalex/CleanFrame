@@ -1,10 +1,10 @@
-/* CleanFrame Home. Static materials, local preferences and public Tizen app controls. */
+/* CleanHomeDeck. Static materials, local preferences and public Tizen app controls. */
 (function () {
   'use strict';
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.57.12';
+  var APP_VERSION = '0.58.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -76,11 +76,11 @@
     leave: { title: 'Leave Home?', line: 'Open Samsung Home?', note: '', actions: [['stay', 'Stay'], ['samsung', 'Samsung Home']] },
     wifiSetup: { title: 'Wi‑Fi QR not set up', line: 'Add your network name in Settings → Wifi QR code settings.', note: '', actions: [['settings', 'Open Settings'], ['stay', 'Close']] },
     groupDelete: { title: 'Delete this group?', line: 'The lights stay in Alexa; only the group is removed.', note: '', actions: [['stay', 'Cancel'], ['groupdel', 'Delete']] },
-    calendarOut: { title: 'Disconnect the calendar?', line: 'Frame Home forgets your calendar address.', note: 'To stop the address working anywhere, reset it in Google Calendar or Outlook.', actions: [['stay', 'Cancel'], ['calendarout', 'Disconnect']] },
-    spotifyOut: { title: 'Sign out of Spotify?', line: 'Frame Home forgets your Spotify sign-in.', note: 'You can also remove its access in your Spotify account settings.', actions: [['stay', 'Cancel'], ['spotifyout', 'Sign out']] },
-    bkkOut: { title: 'Forget the BKK departures?', line: 'Frame Home forgets your FUTÁR API key and the chosen routes.', note: 'The key itself stays valid at opendata.bkk.hu.', actions: [['stay', 'Cancel'], ['bkkout', 'Forget']] },
-    kifliOut: { title: 'Sign out of Kifli?', line: 'Frame Home forgets your Kifli sign-in.', note: 'Your Kifli account and orders are not affected.', actions: [['stay', 'Cancel'], ['kifliout', 'Sign out']] },
-    alexaOut: { title: 'Sign out of Alexa?', line: 'Frame Home forgets your Alexa sign-in.', note: 'You can also remove “Frame Home” from the devices in your Amazon account.', actions: [['stay', 'Cancel'], ['alexaout', 'Sign out']] }
+    calendarOut: { title: 'Disconnect the calendar?', line: 'HomeDeck forgets your calendar address.', note: 'To stop the address working anywhere, reset it in Google Calendar or Outlook.', actions: [['stay', 'Cancel'], ['calendarout', 'Disconnect']] },
+    spotifyOut: { title: 'Sign out of Spotify?', line: 'HomeDeck forgets your Spotify sign-in.', note: 'You can also remove its access in your Spotify account settings.', actions: [['stay', 'Cancel'], ['spotifyout', 'Sign out']] },
+    bkkOut: { title: 'Forget the BKK departures?', line: 'HomeDeck forgets your FUTÁR API key and the chosen routes.', note: 'The key itself stays valid at opendata.bkk.hu.', actions: [['stay', 'Cancel'], ['bkkout', 'Forget']] },
+    kifliOut: { title: 'Sign out of Kifli?', line: 'HomeDeck forgets your Kifli sign-in.', note: 'Your Kifli account and orders are not affected.', actions: [['stay', 'Cancel'], ['kifliout', 'Sign out']] },
+    alexaOut: { title: 'Sign out of Alexa?', line: 'HomeDeck forgets your Alexa sign-in.', note: 'You can also remove it from the devices in your Amazon account (named HomeDeck, or Frame Home if you signed in before the rename).', actions: [['stay', 'Cancel'], ['alexaout', 'Sign out']] }
   };
   var SVG = {
     art: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="9.8" r="1.5"/><path d="m4.5 17.5 4.5-4.5 3 3 2.5-2.5 5 5"/>',
@@ -1292,7 +1292,7 @@
       { id: 'backup', items: FB && BACKUP_PAGE ? [
         { action: 'backup.create', label: T('Create a backup'), description: T('Save all your settings to your phone') },
         { action: 'backup.restore', label: T('Restore from a backup'), description: T('Load settings from a saved file') }] : [] },
-      { id: 'thistv', items: [{ action: 'system.samsung', label: T('Samsung Home'), description: T('Leave Frame Home') }] },
+      { id: 'thistv', items: [{ action: 'system.samsung', label: T('Samsung Home'), description: T('Leave HomeDeck') }] },
       { id: 'version', items: [{ action: 'system.version', label: T('Version'), description: APP_VERSION }] }
     ];
     if (t.group === 'alexa') return alexaSections();
@@ -1505,7 +1505,7 @@
   };
   /* ---------- Alexa: readings, switches, groups and colour buttons ---------- */
   /* Everything on Home is a target: an Alexa device id, or 'group:<id>' for a named group of lights.
-     Values are read every two minutes while the TV shows Frame Home; nothing runs while hidden. */
+     Values are read every two minutes while the TV shows HomeDeck; nothing runs while hidden. */
   var alexa = { list: null, loading: false, listErr: '', err: '', vals: {}, busy: {}, failed: {}, timer: null, pair: null, phase: 'idle', url: '', detail: '', toast: '', toastTimer: null };
   var ALEXA_POLL = 2 * 60 * 1000, ALEXA_SWITCH_POLL = 5000, MAX_READINGS = 3, MAX_SWITCHES = 6, MAX_GROUPS = 12, MAX_MEMBERS = 20;
   var COLOURS = ['red', 'green', 'yellow', 'blue'], SLOTS = COLOURS.concat(['chup', 'chdown', 'guide']);
@@ -1541,7 +1541,7 @@
   }
   /* The name Alexa (or the group) gives, without the name chosen for Home. */
   function originalName(t) { var keep = S.c.alexaNames, n; S.c.alexaNames = null; n = targetName(t); S.c.alexaNames = keep; return n; }
-  /* Alexa devices behind a Home switch or remote button. Spotify, apps and Frame Home's own Home screen
+  /* Alexa devices behind a Home switch or remote button. Spotify, apps and HomeDeck's own Home screen
      are not Alexa devices: asked for as one, Alexa answered the whole read with nothing (0.38.3). */
   function targetMembers(id) { var g; if (/^(spotify|app|frame):/.test(id)) return []; if (!isGroup(id)) return [id]; g = groupOf(id); return g ? g.members.map(function (m) { return m.id; }) : []; }
   /* On when any member is on; null while nothing is known yet. */
@@ -1671,7 +1671,7 @@
   function summary(list, empty) { return list.length ? list.join(', ') : T(empty); }
   function alexaSections() {
     if (!alexaOn()) return [{ id: 'alexa-account', title: T('Account'), items: [{ action: 'alexa.connect', label: T('Connect Alexa'), description: T('Sign in on your phone') }],
-      reason: T('Unofficial: Frame Home talks to Alexa the way the Alexa app does.') }];
+      reason: T('Unofficial: HomeDeck talks to Alexa the way the Alexa app does.') }];
     return [
       { id: 'alexa-home', title: T('On Home'), items: [
         { action: 'alexa.list.readings', label: T('Readings'), description: summary(S.c.alexaReadings.map(function (r) { return r.name + ' (' + T(r.label) + ')'; }), 'Beside the clock') },
@@ -1681,7 +1681,7 @@
         { action: 'alexa.list.groups', label: T('Groups'), description: S.c.alexaGroups.length ? summary(S.c.alexaGroups.map(function (g) { return g.name; }), '') : T('Switch several lights together') }] },
       { id: 'alexa-account', title: T('Account'), items: [
         { action: 'alexa.list.details', label: T('Device details'), description: T('What Alexa reports for each device') },
-        { action: 'alexa.signout', label: T('Sign out of Alexa'), description: T('Frame Home forgets the sign-in') }],
+        { action: 'alexa.signout', label: T('Sign out of Alexa'), description: T('HomeDeck forgets the sign-in') }],
         reason: alexa.err ? alexaErrText(alexa.err) : '' }
     ];
   }
@@ -1926,7 +1926,7 @@
       render();
     });
   }
-  var LIKE_SCOPE_TEXT = 'To save songs, Frame Home needs one more Spotify permission. Sign out of Spotify in Settings and connect again.';
+  var LIKE_SCOPE_TEXT = 'To save songs, HomeDeck needs one more Spotify permission. Sign out of Spotify in Settings and connect again.';
   function toggleLike(n) {
     if (!likeAvailable(n) || likes.busy || likes.id !== n.id) return;
     if (!likes.scope) { showToast(T(LIKE_SCOPE_TEXT)); return; }
@@ -2194,7 +2194,7 @@
     return [
       { id: 'spotifyShow', title: T('Now playing on Home'), horizontal: true, items: [choice('spotifyShow', 'on'), choice('spotifyShow', 'off')],
         reason: T('Play/Pause plays or pauses. Fast-forward and Rewind skip tracks, where the remote has them. More buttons: Connections → Remote buttons.') },
-      { id: 'spotify-account', title: T('Account'), items: [{ action: 'spotify.signout', label: T('Sign out of Spotify'), description: T('Frame Home forgets the sign-in') }],
+      { id: 'spotify-account', title: T('Account'), items: [{ action: 'spotify.signout', label: T('Sign out of Spotify'), description: T('HomeDeck forgets the sign-in') }],
         reason: spot.err && spot.err !== 'no device' ? spotifyErrText(spot.err) : '' }
     ];
   }
@@ -2299,11 +2299,11 @@
   }
   function kifliSections() {
     if (!kifliOn()) return [{ id: 'kifli-account', title: T('Account'), items: [{ action: 'kifli.connect', label: T('Connect Kifli'), description: T('Sign in on your phone') }],
-      reason: T('Shows your next Kifli delivery beside the song: the day, and Kifli’s estimated arrival or the booked time slot. Frame Home only reads your orders.') }];
+      reason: T('Shows your next Kifli delivery beside the song: the day, and Kifli’s estimated arrival or the booked time slot. HomeDeck only reads your orders.') }];
     return [
       { id: 'kifliShow', title: T('Next delivery on Home'), horizontal: true, items: [choice('kifliShow', 'on'), choice('kifliShow', 'off')],
         reason: kif.next ? T('Next: {0}.', kifliLine(kif.next)) : T('No delivery on the way. The card appears when you have one.') },
-      { id: 'kifli-account', title: T('Account'), items: [{ action: 'kifli.signout', label: T('Sign out of Kifli'), description: T('Frame Home forgets the sign-in') }],
+      { id: 'kifli-account', title: T('Account'), items: [{ action: 'kifli.signout', label: T('Sign out of Kifli'), description: T('HomeDeck forgets the sign-in') }],
         reason: kif.err ? kifliErrText(kif.err) : '' }
     ];
   }
@@ -2463,20 +2463,20 @@
   function pairInfo(svc) {
     if (svc === 'calendar') return { st: cal, page: CAL_PAGE, title: 'Connect a calendar',
       steps: ['Scan the code with your phone.', 'Copy your calendar’s secret iCal address; the page shows where to find it in Google Calendar and Outlook.', 'Paste it on the page and send it.'],
-      note: 'Your phone encrypts the address with a key from this QR code before it passes through ntfy.sh, so only this TV can read it. Frame Home only reads the calendar.',
+      note: 'Your phone encrypts the address with a key from this QR code before it passes through ntfy.sh, so only this TV can read it. HomeDeck only reads the calendar.',
       done: 'Connected. Your next events show under the date.' };
     if (svc === 'bkk') return { st: tr, page: BKK_PAGE, title: 'BKK departures',
       steps: ['Scan the code with your phone.', 'Enter your FUTÁR API key (free at opendata.bkk.hu), find your stops and choose up to three routes.', 'Send them to the TV.'],
-      note: 'The API key and the routes are encrypted on your phone with a key from this QR code before they pass through ntfy.sh. Frame Home only reads departures.', done: 'Done. The next departures show on Home under the calendar.' };
+      note: 'The API key and the routes are encrypted on your phone with a key from this QR code before they pass through ntfy.sh. HomeDeck only reads departures.', done: 'Done. The next departures show on Home under the calendar.' };
     if (svc === 'kifli') return { st: kif, page: KIFLI_PAGE, title: 'Connect Kifli',
-      steps: ['Scan the code with your phone.', 'Sign in to Kifli from the page that opens and allow access.', 'Kifli then opens a page that does not load. Copy its address, paste it on the Frame Home page and send it.'],
-      note: 'Your password goes only to Kifli. Frame Home only reads your upcoming delivery; it cannot order, change or cancel anything.', done: 'Connected. Your next delivery shows on Home beside the song.' };
+      steps: ['Scan the code with your phone.', 'Sign in to Kifli from the page that opens and allow access.', 'Kifli then opens a page that does not load. Copy its address, paste it on the HomeDeck page and send it.'],
+      note: 'Your password goes only to Kifli. HomeDeck only reads your upcoming delivery; it cannot order, change or cancel anything.', done: 'Connected. Your next delivery shows on Home beside the song.' };
     return svc === 'spotify' ? { st: spot, page: SPOTIFY_PAGE, title: 'Connect Spotify',
       steps: ['Scan the code with your phone.', 'Sign in to Spotify on the page that opens and allow access.', 'Spotify returns to the page, which sends the sign-in to the TV by itself.'],
-      note: 'Your password goes only to Spotify. You can remove Frame Home’s access in your Spotify account settings.', done: 'Connected. What you play on Spotify now shows on Home.' }
+      note: 'Your password goes only to Spotify. You can remove HomeDeck’s access in your Spotify account settings.', done: 'Connected. What you play on Spotify now shows on Home.' }
       : { st: alexa, page: ALEXA_PAGE, title: 'Connect Alexa',
       steps: ['Scan the code with your phone.', 'Sign in to Amazon on the page that opens.', 'Paste the address of the empty page Amazon shows, then send it.'],
-      note: 'Your password goes only to Amazon. Frame Home appears among the devices in your Amazon account and can be removed there. Unofficial: it uses the same connection as the Alexa app.',
+      note: 'Your password goes only to Amazon. HomeDeck appears among the devices in your Amazon account (as Frame Home if you signed in before the rename) and can be removed there. Unofficial: it uses the same connection as the Alexa app.',
       done: 'Connected. Choose readings and switches in Alexa settings.' };
   }
   function openPair(svc) {
@@ -2617,7 +2617,7 @@
       .concat([{ id: 'test', label: T('Test the remote buttons'), value: '', forward: true }]);
     else if (t.mode === 'keytarget') {
       var cur = S.c.alexaKeys[t.colour], is = function (id) { return !!cur && cur.id === id; };
-      rows = [{ id: '', label: T('Nothing'), ticked: !cur }, { id: 'h-frame', label: 'Frame Home', header: true }, { id: 'frame:home', label: T('Home screen'), ticked: is('frame:home'), spotify: true }, { id: 'frame:weather', label: T('Weather forecast'), ticked: is('frame:weather'), spotify: true }].concat(FC ? [{ id: 'frame:calendar', label: T('Calendar month'), ticked: is('frame:calendar'), spotify: true }] : []).concat(FT ? [{ id: 'frame:transit', label: T('BKK departures'), ticked: is('frame:transit'), spotify: true }] : []);
+      rows = [{ id: '', label: T('Nothing'), ticked: !cur }, { id: 'h-frame', label: 'HomeDeck', header: true }, { id: 'frame:home', label: T('Home screen'), ticked: is('frame:home'), spotify: true }, { id: 'frame:weather', label: T('Weather forecast'), ticked: is('frame:weather'), spotify: true }].concat(FC ? [{ id: 'frame:calendar', label: T('Calendar month'), ticked: is('frame:calendar'), spotify: true }] : []).concat(FT ? [{ id: 'frame:transit', label: T('BKK departures'), ticked: is('frame:transit'), spotify: true }] : []);
       if (spotifyOn()) rows = rows.concat([{ id: 'h-spotify', label: 'Spotify', header: true }]).concat(Object.keys(SPOTIFY_ACTIONS).map(function (id) { return { id: id, label: T(SPOTIFY_ACTIONS[id]), ticked: is(id), spotify: true }; }));
       if (alexaOn()) rows = rows.concat([{ id: 'h-alexa', label: 'Alexa', header: true }]).concat(switchRows(is));
       rows = rows.concat([{ id: 'h-apps', label: T('Apps on the TV'), header: true }]).concat(appTargets().map(function (a) { return { id: 'app:' + a.appId, label: a.name, ticked: is('app:' + a.appId), app: true }; }));
@@ -2850,7 +2850,7 @@
   window.addEventListener('pagehide', function () { rtLog('pagehide'); });
   window.addEventListener('pageshow', function () { rtLog('pageshow'); });
   window.addEventListener('tizenhwkey', function (ev) { rtLog('tizenhwkey ' + (ev.keyName || '')); });
-  /* What a relaunch (the Home button while Frame Home is already open) brings, if anything. */
+  /* What a relaunch (the Home button while HomeDeck is already open) brings, if anything. */
   function requestedOperation() {
     try { var rc = tizen.application.getCurrentApplication().getRequestedAppControl(); return rc && rc.appControl ? rc.appControl.operation : ''; } catch (e) { return ''; }
   }
@@ -4161,7 +4161,7 @@
     }
     setHTML(appearanceStatus, status);
     hint = t.drop ? T('Apply · Back closes the list') : selected.select ? T('Show the choices') : '';
-    if (!hint) hint = selected.disabled ? '' : selected.action === 'settings.back' ? T('Return to {0}', backLabel(t)) : T(selected.action === 'settings.retry' ? 'Retry this change' : selected.axis ? 'Apply selected setting' : selected.action === 'background.wallpaper' ? 'Choose a wallpaper' : selected.action === 'background.rotation' ? 'Choose a rotation interval' : selected.action === 'background.custom' || selected.action === 'alexa.connect' || selected.action === 'spotify.connect' || selected.action === 'kifli.connect' || selected.action === 'bkk.connect' ? 'Show the QR code' : /^(alexa\.list|conn)\./.test(selected.action) || selected.action === 'region.dateinfo' || selected.action === 'dateinfo.calendars' ? 'Open' : selected.action === 'calendar.connect' ? 'Show the QR code' : selected.action === 'spotify.signout' ? 'Sign out of Spotify' : selected.action === 'kifli.signout' ? 'Sign out of Kifli' : selected.action === 'bkk.signout' ? 'Forget the BKK departures' : selected.action === 'alexa.signout' ? 'Sign out of Alexa' : 'Open on the TV');
+    if (!hint) hint = selected.disabled ? '' : selected.action === 'settings.back' ? T('Return to {0}', backLabel(t)) : T(selected.action === 'settings.retry' ? 'Retry this change' : selected.axis ? 'Apply selected setting' : selected.action === 'background.wallpaper' ? 'Choose a wallpaper' : selected.action === 'background.rotation' ? 'Choose a rotation interval' : selected.action === 'background.custom' || selected.action === 'alexa.connect' || selected.action === 'spotify.connect' || selected.action === 'kifli.connect' || selected.action === 'bkk.connect' ? 'Show the QR code' : /^(alexa\.list|conn)\./.test(selected.action) || selected.action === 'region.dateinfo' || selected.action === 'dateinfo.calendars' ? 'Open' : selected.action === 'calendar.connect' ? 'Show the QR code' : selected.action === 'spotify.signout' ? 'Sign out of Spotify' : selected.action === 'kifli.signout' ? 'Sign out of Kifli' : selected.action === 'bkk.signout' ? 'Forget the BKK departures' : selected.action === 'alexa.signout' ? 'Sign out of Alexa' : 'Open');
     setHTML(appearanceDesc, (hint ? '<span class="remote-key">OK</span><span>' + esc(hint) + '</span>' : '')
       + (metroOn() && !t.drop && pivotOf(t.group).length > 1 ? '<span class="remote-key pivot-key">◀ ▶</span><span>' + esc(T('Other pages')) + '</span>' : ''));
   }
@@ -4316,7 +4316,7 @@
         + '<div class="phone-acts" data-slot="acts"></div></div></div></div>';
     },
     remotetest: function () {
-      return '<div class="rt"><h2 class="s-title">' + T('Remote test') + '</h2><p class="s-sub">' + T('Press the colour button and the other buttons. Everything the TV tells Frame Home appears here. Press Back twice to leave.') + '</p>'
+      return '<div class="rt"><h2 class="s-title">' + T('Remote test') + '</h2><p class="s-sub">' + T('Press the colour button and the other buttons. Everything the TV tells HomeDeck appears here. Press Back twice to leave.') + '</p>'
         + '<p class="rt-meta" data-slot="meta"></p><ol class="rt-log" data-slot="log"></ol></div>';
     },
     nowplaying: function () {
@@ -4600,8 +4600,8 @@
         empty: T('There is nothing to back up yet.'),
         waiting: T('Waiting for your backup file from the phone…'),
         got: T('File received. Enter your pass-phrase on the TV.'),
-        badpass: T(bk.detail === 'bad-version' ? 'This backup is from a newer version of Frame Home.' : bk.detail === 'bad-file' ? 'That file is not a Frame Home backup.' : 'Wrong pass-phrase, or the file is damaged. OK tries again.'),
-        done: T('Restored. Frame Home is reloading…'), reloaded: T('Restored.')
+        badpass: T(bk.detail === 'bad-version' ? 'This backup is from a newer version of HomeDeck.' : bk.detail === 'bad-file' ? 'That file is not a HomeDeck backup.' : 'Wrong pass-phrase, or the file is damaged. OK tries again.'),
+        done: T('Restored. HomeDeck is reloading…'), reloaded: T('Restored.')
       }[bk.phase] || (exp ? T('Saving to your phone…') : T('Waiting for your backup file from the phone…'));
       var dot = { sending: 'waiting', waiting: 'waiting', got: 'processing', badpass: 'offline', empty: 'offline', done: 'done', reloaded: 'done' }[bk.phase] || 'connecting';
       if (bk.url && el.qr._payload !== bk.url && window.qrcode) { drawQr(el.qr, bk.url); el.qr._payload = bk.url; }

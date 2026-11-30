@@ -53,7 +53,7 @@ for f in range(N):
     if f % 60 == 0: print('frame', f, '/', N, flush=True)
 p.stdin.close(); p.wait()
 # Samsung TVs cannot copy a video frame to canvas, so the first frame travels inside the file as
-# MP4 cover art; Frame Home builds the photo and glass from it.
+# MP4 cover art; HomeDeck builds the photo and glass from it.
 poster = out + '.poster.jpg'
 Image.fromarray((base * 255).astype(np.uint8)).resize((1280, 720), Image.LANCZOS).save(poster, quality=82)
 subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', out + '.video.mp4', '-i', poster, '-map', '0:v', '-map', '1', '-c', 'copy',

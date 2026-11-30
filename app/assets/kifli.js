@@ -91,7 +91,7 @@
   }
   function initialize(access, done) {
     var id = ++seq;
-    post({ jsonrpc: '2.0', id: id, method: 'initialize', params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'Frame Home', version: '1' } } }, access, function (r) {
+    post({ jsonrpc: '2.0', id: id, method: 'initialize', params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'HomeDeck', version: '1' } } }, access, function (r) {
       var a = rpcAnswer(r, id);
       if (r.status === 401) { done('401'); return; }
       if (!a || !a.result) { done('mcp ' + P.why(r)); return; }

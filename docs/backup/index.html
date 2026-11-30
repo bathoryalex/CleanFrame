@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#11171a">
-<title>Frame Home · Backup</title>
+<title>HomeDeck · Backup</title>
 <style>
-  /* Frame Home backup helper. The TV encrypts everything with your pass-phrase; this page only moves
+  /* HomeDeck backup helper. The TV encrypts everything with your pass-phrase; this page only moves
      the already-encrypted file. The file arrives (or is sent) in small numbered parts through a
      private ntfy.sh channel named in the URL fragment, which browsers never send to a server. */
   :root {
@@ -45,7 +45,7 @@
 <body>
 <main>
   <header>
-    <h1 data-t="title">Frame Home backup</h1>
+    <h1 data-t="title">HomeDeck backup</h1>
     <p class="sub export-only" data-t="subExport">Save the encrypted backup of your TV settings to your phone. Only the TV knows your pass-phrase; this page never sees it.</p>
     <p class="sub restore-only" data-t="subRestore">Send a saved backup file back to your TV. The TV will ask for your pass-phrase and write your settings back.</p>
   </header>
@@ -74,12 +74,12 @@
 (function () {
   'use strict';
   var EN = {
-    title: 'Frame Home backup',
+    title: 'HomeDeck backup',
     eReceiving: 'Receiving the backup from the TV…', eReady: 'Backup received. Save it now.', eSaved: 'Saved. Keep it safe.',
-    rSending: 'Sending to the TV…', rSent: 'Sent. Look at the TV and enter your pass-phrase.', rFailed: 'Could not reach the relay. Try again.', rBad: 'That file is not a Frame Home backup.'
+    rSending: 'Sending to the TV…', rSent: 'Sent. Look at the TV and enter your pass-phrase.', rFailed: 'Could not reach the relay. Try again.', rBad: 'That file is not a HomeDeck backup.'
   };
   var TEXT = { hu: {
-    title: 'Frame Home mentés',
+    title: 'HomeDeck-mentés',
     subExport: 'Mentsd el a TV-beállításaid titkosított mentését a telefonodra. A jelszót csak a TV ismeri; ez az oldal sosem látja.',
     subRestore: 'Küldj vissza egy mentett fájlt a TV-nek. A TV kéri a jelszót, és visszaírja a beállításaidat.',
     eHead: 'Mentsd el a fájlt', eWaiting: 'Várakozás a mentésre a TV-ről…', save: 'Fájl mentése', share: 'Mentés vagy megosztás…',
@@ -88,7 +88,7 @@
     rNote: 'Válaszd ki a korábban mentett fájlt. Titkosítva marad; a TV a jelszavaddal fejti vissza.',
     missing: 'Ezt az oldalt a TV-n lévő QR-kód beolvasásával nyisd meg.',
     eReceiving: 'Mentés fogadása a TV-ről…', eReady: 'Mentés megérkezett. Mentsd el most.', eSaved: 'Elmentve. Tartsd biztonságban.',
-    rSending: 'Küldés a TV-nek…', rSent: 'Elküldve. Nézd a TV-t, és add meg a jelszót.', rFailed: 'Nem értem el a továbbítót. Próbáld újra.', rBad: 'Ez a fájl nem Frame Home mentés.'
+    rSending: 'Küldés a TV-nek…', rSent: 'Elküldve. Nézd a TV-t, és add meg a jelszót.', rFailed: 'Nem értem el a továbbítót. Próbáld újra.', rBad: 'Ez a fájl nem HomeDeck-mentés.'
   } };
   var lang = /^hu\b/i.test(navigator.language || '') ? 'hu' : 'en';
   function t(key) { return (TEXT[lang] && TEXT[lang][key]) || EN[key] || key; }

@@ -1676,7 +1676,7 @@ try {
       await phone.waitForFunction(() => /Done|Kész/.test(document.getElementById('status').textContent));
       check('Back from Spotify the page posts only the code to the channel', posts.length === 1 && posts[0].url === 'https://ntfy.sh/' + topic && posts[0].body === '{"code":"AQcode-123_x"}', posts);
       await phone.goto(pageUrl + '?code=AQcode&state=someone-else');
-      check('A code for another channel is not sent', posts.length === 1 && /not from Frame Home|nem a Frame Home/.test(await phone.textContent('#status')));
+      check('A code for another channel is not sent', posts.length === 1 && /not from HomeDeck|nem a HomeDecktől/.test(await phone.textContent('#status')));
     } finally { await phone.close(); }
   });
   await run('Clock styles, seconds and the Tiles layout', async () => {
