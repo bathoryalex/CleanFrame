@@ -1170,13 +1170,13 @@ try {
         const sh = document.getElementById('sheet'), c = document.querySelector('.caption .clock'), r = c.getBoundingClientRect();
         // The closing sheet ignores the pointer; let the hit test see it for a moment to learn what stacks on top.
         sh.style.pointerEvents = 'auto'; const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); sh.style.pointerEvents = '';
-        out.push({ t: Math.round(performance.now() - t0), hidden: sh.hidden, sheet: +getComputedStyle(sh).opacity, home: getComputedStyle(c).visibility, onTop: !!top && sh.contains(top) });
+        out.push({ t: Math.round(performance.now() - t0), hidden: sh.hidden, sheet: +getComputedStyle(sh).opacity, view: +getComputedStyle(document.getElementById('sheetView')).opacity, veil: +getComputedStyle(sh.querySelector('.sheet-veil')).opacity, scale: getComputedStyle(document.getElementById('sheetView')).transform, home: getComputedStyle(c).visibility, onTop: !!top && sh.contains(top) });
         if (performance.now() - t0 < 800) requestAnimationFrame(tick); else done(out);
       })();
     }));
     const shownBack = back.filter(f => !f.hidden);
     check('Back to Home: Home is drawn beneath at once, and the sheet stays on top of it until it is gone', back.every(f => f.home === 'visible') && shownBack.every(f => f.onTop), back.filter((f, i) => i % 3 === 0));
-    check('It holds still for a moment, then fades out as one layer, and is hidden at the end', shownBack.length && shownBack[0].sheet === 1 && shownBack.some(f => f.sheet > 0.1 && f.sheet < 0.9) && back[back.length - 1].hidden, back.filter((f, i) => i % 3 === 0));
+    check('It holds still for a moment, then, like Now playing, the content fades while it sinks and shrinks and the backdrop fades on its own layer; hidden at the end', shownBack.length && shownBack[0].view === 1 && shownBack.every(f => f.sheet === 1) && shownBack.some(f => f.view > 0.1 && f.view < 0.9 && /matrix\(0\.9/.test(f.scale)) && shownBack.some(f => f.veil > 0.1 && f.veil < 0.9) && back[back.length - 1].hidden, back.filter((f, i) => i % 3 === 0));
     check('Then it is hidden and Home has the keys again', (await state()).view === 'home' && await current.evaluate(() => document.getElementById('sheet').hidden && !document.getElementById('sheet').classList.contains('is-closing')));
   });
   await run('Kifli: phone sign-in, the next delivery beside the song, details, delay and delivered', async () => {

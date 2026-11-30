@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.57.7';
+  var APP_VERSION = '0.57.8';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3986,12 +3986,10 @@
     syncCurtain(false);
     stage.classList.remove('sheet-opening'); sheetEl.classList.remove('is-waiting'); sheetEl.classList.remove('is-revealing');
   }
-  /* Closing back to Home, like the Wi‑Fi QR card. Drawing Home in the middle of a fade made the TV drop
-     frames (0.57.5), so the work comes first: on Back the sheet holds still, raised above Home, while Home
-     is built and painted beneath it (two frames). Then one light fade on composited layers: the sheet's
-     content sinks 16 px and fades (220 ms) while the whole sheet, backdrop included, fades out (340 ms)
-     over the finished Home. Home never draws above it. Opening another sheet meanwhile cancels it.
-     Browser checks close at once (instantSheets). */
+  /* Closing back to Home, like Now playing and the Wi‑Fi QR card. Home stays drawn beneath sheets (0.57.7).
+     On Back the sheet holds still for two frames, raised above Home, while its backdrop and content get
+     their own layers; then they fade separately (style.css, 0.57.8) and the sheet is hidden. Home never
+     draws above it. Opening another sheet meanwhile cancels it. Browser checks close at once (instantSheets). */
   var sheetClosing = false, sheetCloseTimer = null;
   function nextFrame(fn) { if (window.requestAnimationFrame) requestAnimationFrame(fn); else setTimeout(fn, 16); }
   function stopSheetClose() {
@@ -4013,7 +4011,7 @@
       nextFrame(function () { nextFrame(function () {
         if (!sheetClosing) return;
         sheetEl.classList.add('is-closing');
-        sheetCloseTimer = setTimeout(finishSheetClose, 360);
+        sheetCloseTimer = setTimeout(finishSheetClose, 440);
       }); });
       return;
     }

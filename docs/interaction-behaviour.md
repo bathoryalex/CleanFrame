@@ -571,3 +571,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Home stays drawn beneath sheets.** On the TV 0.57.6 showed no close animation at all: painting Home again (it was hidden, `visibility: hidden`, under every sheet) took longer than the two-frame hold and the whole fade, so the first frame shown was already the end. Now Home is never hidden under a sheet, exactly as under the Wi‑Fi QR card and Now playing; the opaque sheet stacks above Home's clock, song and controls (`.sheet` z-index 4; Settings pages keep their own order). Closing therefore has nothing to paint: the sheet holds for two frames and fades out over a Home that is already there. Opening is unchanged (the curtain still covers Home first). A video wallpaper is still paused while a sheet is open.
 
+## 0.57.8
+
+- **Closing like Now playing.** On the TV the 0.57.7 close was faint and cheap-looking: the whole sheet faded as one picture, which the TV first has to flatten into one big layer. Now it closes the way Now playing and the Wi‑Fi QR card do, with the sheet's own layers. During the two-frame hold the container turns transparent and its backdrop (the blurred picture and veil, or on Dark the solid `::before`) and its content each get a layer of their own. Then the content fades (opacity) while it sinks 36 px and shrinks to 96 % (420 ms, the Now playing curve), and the backdrop fades out (320 ms, from 60 ms), uncovering Home. The sheet is hidden after 440 ms.
+
