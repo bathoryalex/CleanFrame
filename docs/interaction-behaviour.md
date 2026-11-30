@@ -614,3 +614,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Alexa switches: tiles with a glow line.** The toggle track is gone from the switch tiles in the top bar. A thin line along each tile's bottom edge (3 px, 26 px in from the sides) shows the state: dim white when off, warm amber with a soft glow when on, when a warm radial glow also rises from the bottom of the tile and the icon glows a little. Focus keeps its white ring. It works the same with icons only (the line is the only state mark there).
 
+## 0.59.1
+
+- **Moving between switches without stutter.** On the TV the focus stuttered across the new switch tiles: every move repainted a radial-gradient background, a `filter: drop-shadow` on the lit icon and transitioning shadows. The warm glow is now a fixed layer behind the tile's content (`::before`, only its opacity differs between off and on), the icon has no filter, and a focus move changes only the ring and the plain background colour, with no transition.
+

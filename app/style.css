@@ -1713,13 +1713,17 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 @media(prefers-reduced-motion:reduce){.sheet.is-closing::before,.sheet.is-closing .sheet-bg,.sheet.is-closing .sheet-veil,.sheet.is-closing .view{animation-duration:120ms;animation-delay:0s}}
 
 /* 0.59: Alexa switches as tiles with a glow line (no toggle track). A thin line along the bottom edge lights up
-   warm when the device is on, a soft warm glow rises from below and the icon glows a little. */
-.stage.top-bar .quiet-utils .u.u-lamp{overflow:hidden}
+   warm when the device is on and a soft warm glow rises from below. 0.59.1, smoother on the TV: the glow is a fixed
+   layer behind the content that only appears (no gradient or filter repainted while moving), and moving the focus
+   changes only the ring and the plain background, with no transition. */
+.stage.top-bar .quiet-utils .u.u-lamp{z-index:0;transition:none}
 .stage.top-bar .quiet-utils .u-lamp .sw-track{display:none}
-.stage.top-bar .quiet-utils .u.u-lamp::after{content:"";position:absolute;left:26px;right:26px;bottom:8px;height:3px;border-radius:2px;background:rgba(255,255,255,.20);transition:background-color 180ms linear,box-shadow 180ms linear}
+.stage.top-bar .quiet-utils .u.u-lamp::before{content:"";position:absolute;left:0;top:0;right:0;bottom:0;z-index:-1;border-radius:inherit;background:radial-gradient(120% 90% at 50% 118%,rgba(255,170,60,.44),rgba(255,170,60,0) 72%);opacity:0;pointer-events:none}
+.stage.top-bar .quiet-utils .u.u-lamp::after{content:"";position:absolute;left:26px;right:26px;bottom:8px;height:3px;border-radius:2px;background:rgba(255,255,255,.20)}
 .stage.top-bar .quiet-utils .u.u-lamp.sw-icons::after{left:22px;right:22px}
-.stage.top-bar .quiet-utils .u.u-lamp.is-lit{background:radial-gradient(120% 90% at 50% 118%,rgba(255,170,60,.44),rgba(255,170,60,0) 72%),rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,214,150,.20);color:#fff3dc}
-.stage.top-bar .quiet-utils .u.u-lamp.is-lit .ico{color:#ffd58a;filter:drop-shadow(0 0 6px rgba(255,190,90,.65))}
-.stage.top-bar .quiet-utils .u.u-lamp.is-lit::after{background:#ffb648;box-shadow:0 0 12px 3px rgba(255,182,72,.7)}
-.stage.top-bar .quiet-utils .u.u-lamp.is-focus{box-shadow:inset 0 0 0 3px #fff,0 8px 22px rgba(4,8,10,.28)}
-.stage.top-bar .quiet-utils .u.u-lamp.is-lit.is-focus{background:radial-gradient(120% 90% at 50% 118%,rgba(255,170,60,.50),rgba(255,170,60,0) 72%),rgba(255,255,255,.16)}
+.stage.top-bar .quiet-utils .u.u-lamp.is-lit{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,214,150,.20);color:#fff3dc}
+.stage.top-bar .quiet-utils .u.u-lamp.is-lit::before{opacity:1}
+.stage.top-bar .quiet-utils .u.u-lamp.is-lit .ico{color:#ffd58a}
+.stage.top-bar .quiet-utils .u.u-lamp.is-lit::after{background:#ffb648;box-shadow:0 0 10px 2px rgba(255,182,72,.65)}
+.stage.top-bar .quiet-utils .u.u-lamp.is-focus{background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 3px #fff}
+.stage.top-bar .quiet-utils .u.u-lamp.is-lit.is-focus{background:rgba(255,255,255,.18)}
