@@ -1160,6 +1160,9 @@ try {
     check('Home\'s clock never shows over the opening sheet', trace.filter(f => f.sheetShown).every(f => !f.clockOnTop), trace.filter(f => f.sheetShown && f.clockOnTop));
     await current.waitForTimeout(300);
     check('Afterwards the curtain is gone and the sheet is plain', await current.evaluate(() => !document.querySelector('.sheet-curtain').classList.contains('is-on') && !/is-waiting|is-revealing/.test(document.getElementById('sheet').className)));
+    check('While a sheet is open, Home stays drawn beneath it (covered by the sheet), so closing has nothing to paint', await current.evaluate(() => {
+      const c = document.querySelector('.caption .clock'), r = c.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return getComputedStyle(c).visibility === 'visible' && getComputedStyle(document.getElementById('home')).visibility === 'visible' && document.getElementById('sheet').contains(top); }));
     const back = await current.evaluate(() => new Promise(done => {
       const out = [], t0 = performance.now(), clock = document.querySelector('.caption .clock').getBoundingClientRect();
       ShoreQA.nav(['back']);

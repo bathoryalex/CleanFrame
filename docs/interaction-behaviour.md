@@ -567,3 +567,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Closing without dropped frames.** On the TV the 0.57.5 close stuttered: Home was rebuilt and painted (dock, caption, widgets, after being hidden behind the sheet) in the middle of the fade. Now the work comes first: on Back the sheet holds still for two frames, raised above Home (`is-closing-hold`, z-index 20, its layers promoted), while Home is built and painted beneath it. Only then does it fade, on composited layers only, like the Wi‑Fi QR card: the content sinks 16 px and fades (220 ms) and the whole sheet, backdrop included, fades out (340 ms) over the finished Home. Home stays beneath the sheet throughout. The curtain is no longer used for closing.
 
+## 0.57.7
+
+- **Home stays drawn beneath sheets.** On the TV 0.57.6 showed no close animation at all: painting Home again (it was hidden, `visibility: hidden`, under every sheet) took longer than the two-frame hold and the whole fade, so the first frame shown was already the end. Now Home is never hidden under a sheet, exactly as under the Wi‑Fi QR card and Now playing; the opaque sheet stacks above Home's clock, song and controls (`.sheet` z-index 4; Settings pages keep their own order). Closing therefore has nothing to paint: the sheet holds for two frames and fades out over a Home that is already there. Opening is unchanged (the curtain still covers Home first). A video wallpaper is still paused while a sheet is open.
+

@@ -34,7 +34,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .tone-light .ut-dim{background:radial-gradient(ellipse 640px 240px at 1620px 104px,rgba(10,8,6,.30),rgba(10,8,6,0))}
 .bg-photo .ut-dim{display:block}
 .bg-dark .bg{display:none}
-.is-sheet .home,.is-sheet .bg{visibility:hidden}
+/* Home stays drawn beneath a sheet (0.57.7), like under the Wi‑Fi QR card, so closing never has to paint
+   it again; the sheet stacks above Home's clock, song and controls (z-index 3). */
+.sheet{z-index:4}
 .is-hdmi-input .home,.is-hdmi-input .bg,.is-hdmi-input .caption{visibility:hidden}
 
 /* Caption: the clock, or the name of the mode Home is in */
