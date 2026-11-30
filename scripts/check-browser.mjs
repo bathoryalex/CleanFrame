@@ -1367,6 +1367,11 @@ try {
     await nav('up');
     check('Hidden, Up goes to the weather', (await call('where')).zone === 'weather');
     await group('connections'); await act('conn.bkk'); await act('choice.bkkShow.on');
+    check('Full view shows where each route goes', await current.evaluate(() => document.querySelectorAll('.tr-panel .tr-to').length === 3));
+    await act('choice.bkkView.compact'); await scene('home');
+    check('Compact view shows only the route number and when it leaves, in a narrower card', await current.evaluate(() => { const p = document.querySelector('.tr-panel');
+      return p.classList.contains('is-compact') && !p.querySelector('.tr-to') && p.querySelectorAll('.tr-row .tr-badge').length === 3 && p.querySelectorAll('.tr-row .tr-times').length === 3 && p.getBoundingClientRect().width < 400 * p.getBoundingClientRect().width / p.offsetWidth; }));
+    await group('connections'); await act('conn.bkk'); await act('choice.bkkView.full');
     B.key = 'OTHER'; current.__expectedFailures.push('futar.bkk.hu/api');
     await current.reload(); await ready(); await current.waitForTimeout(1500);
     await group('connections'); await act('conn.bkk');

@@ -1684,3 +1684,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .hg-hint{position:absolute;left:50%;bottom:-6px;transform:translate(-50%,100%);display:flex;gap:28px;padding:10px 22px;border-radius:18px;background:rgba(12,16,18,.62);color:#f6f1e7;font-size:22px;line-height:30px;white-space:nowrap;z-index:3;text-shadow:none}
 .hg-hint .remote-key{margin-right:10px}
 .is-grid-edit .dock,.is-grid-edit .utils,.is-grid-edit .music{opacity:.35}
+/* Compact departures: badge and times only, so the card is as narrow as its contents. */
+.tr-panel.is-compact{min-width:0}
+.tr-panel.is-compact .tr-row{gap:16px;justify-content:space-between}

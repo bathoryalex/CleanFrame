@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.57.1';
+  var APP_VERSION = '0.57.2';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -30,8 +30,8 @@
   }
   window.FrameText = T;
   /* Saved preferences outside the appearance bundle: they apply at once and load nothing. */
-  var PREF_VALUES = { lang: ['en', 'hu'], clock: ['24', '12'], date: ['off', 'on'], clockPos: ['corner', 'center', 'large'], weather: ['off', 'now', 'day'], spotifyShow: ['on', 'off'], kifliShow: ['on', 'off'], bkkShow: ['on', 'off'], keyHints: ['auto', 'pressed', 'always', 'off'], switchStyle: ['both', 'icons', 'text'], clockStyle: ['classic', 'thin', 'led', 'flip'], seconds: ['off', 'on'], layoutView: ['dock', 'tiles', 'modern'], holidays: ['off', 'on'], namedays: ['off', 'on'], calShow: ['on', 'off'], topStyle: ['cards', 'bar'], settingsLook: ['original', 'metro'], homeLayout: ['default', 'custom'] };
-  var PREF_NAMES = { default: 'Default', custom: 'Custom', en: 'English', hu: 'Magyar', '24': '24-hour', '12': '12-hour', corner: 'Corner', center: 'Centre', large: 'Large', off: 'Off', on: 'On', now: 'Basic', day: 'Full', both: 'Both', icons: 'Icons', text: 'Text', classic: 'Classic', thin: 'Thin', led: 'LED', flip: 'Flip', list: 'List', dock: 'Dock', tiles: 'Tiles', modern: 'Modern dock', cards: 'Separate widgets', bar: 'Dock', original: 'Original', metro: 'Metro' };
+  var PREF_VALUES = { lang: ['en', 'hu'], clock: ['24', '12'], date: ['off', 'on'], clockPos: ['corner', 'center', 'large'], weather: ['off', 'now', 'day'], spotifyShow: ['on', 'off'], kifliShow: ['on', 'off'], bkkShow: ['on', 'off'], keyHints: ['auto', 'pressed', 'always', 'off'], switchStyle: ['both', 'icons', 'text'], clockStyle: ['classic', 'thin', 'led', 'flip'], seconds: ['off', 'on'], layoutView: ['dock', 'tiles', 'modern'], holidays: ['off', 'on'], namedays: ['off', 'on'], calShow: ['on', 'off'], topStyle: ['cards', 'bar'], settingsLook: ['original', 'metro'], homeLayout: ['default', 'custom'], bkkView: ['full', 'compact'] };
+  var PREF_NAMES = { default: 'Default', custom: 'Custom', full: 'Full', compact: 'Compact', en: 'English', hu: 'Magyar', '24': '24-hour', '12': '12-hour', corner: 'Corner', center: 'Centre', large: 'Large', off: 'Off', on: 'On', now: 'Basic', day: 'Full', both: 'Both', icons: 'Icons', text: 'Text', classic: 'Classic', thin: 'Thin', led: 'LED', flip: 'Flip', list: 'List', dock: 'Dock', tiles: 'Tiles', modern: 'Modern dock', cards: 'Separate widgets', bar: 'Dock', original: 'Original', metro: 'Metro' };
   WALLS.forEach(function (w) { w.ut = w.ut || { tr: 'light', br: 'light' }; w.frostVeil = w.frostVeil || .12; });
   var MODES = [
     { id: 'fixed', name: 'Fixed', min: 0 }, { id: 'open', name: 'Each time Home opens', min: 0 },
@@ -534,7 +534,7 @@
       spotifyShow: pick(s.spotifyShow, PREF_VALUES.spotifyShow, 'on'), kifliShow: pick(s.kifliShow, PREF_VALUES.kifliShow, 'on'), bkkShow: pick(s.bkkShow, PREF_VALUES.bkkShow, 'on'), keyHints: pick(s.keyHints === 'on' || s.keyHints === 'top' ? 'auto' : s.keyHints, PREF_VALUES.keyHints, 'auto'), switchStyle: pick(s.switchStyle, PREF_VALUES.switchStyle, 'both'),
       clockStyle: pick(s.clockStyle, PREF_VALUES.clockStyle, 'classic'), seconds: pick(s.seconds, PREF_VALUES.seconds, 'off'), dockStyle: s.dockStyle === 'tiles' || s.dockStyle === 'modern' ? s.dockStyle : 'shelf',
       holidays: pick(s.holidays, PREF_VALUES.holidays, 'off'), namedays: pick(s.namedays, PREF_VALUES.namedays, 'off'), calShow: pick(s.calShow, PREF_VALUES.calShow, 'on'), topStyle: pick(s.topStyle, PREF_VALUES.topStyle, 'cards'), settingsLook: pick(s.settingsLook, PREF_VALUES.settingsLook, 'original'),
-      homeLayout: pick(s.homeLayout, PREF_VALUES.homeLayout, 'default'), homeCells: cleanCells(s.homeCells)
+      homeLayout: pick(s.homeLayout, PREF_VALUES.homeLayout, 'default'), bkkView: pick(s.bkkView, PREF_VALUES.bkkView, 'full'), homeCells: cleanCells(s.homeCells)
     };
   }
   function serialise(c) {
@@ -577,7 +577,7 @@
     c.wifiSsid = S.c.wifiSsid; c.wifiPass = S.c.wifiPass; c.wifiSec = S.c.wifiSec;
     c.lang = S.c.lang; c.clock = S.c.clock; c.clockPos = S.c.clockPos; c.date = S.c.date; c.weather = S.c.weather;
     c.customAt = S.c.customAt; c.customTone = S.c.customTone; c.relayTopic = S.c.relayTopic; c.relayAt = S.c.relayAt; c.relaySince = S.c.relaySince;
-    c.alexaReadings = S.c.alexaReadings; c.alexaSwitches = S.c.alexaSwitches; c.alexaGroups = S.c.alexaGroups; c.alexaKeys = S.c.alexaKeys; c.alexaIcons = S.c.alexaIcons; c.alexaNames = S.c.alexaNames; c.spotifyShow = S.c.spotifyShow; c.kifliShow = S.c.kifliShow; c.bkkShow = S.c.bkkShow; c.keyHints = S.c.keyHints; c.switchStyle = S.c.switchStyle; c.clockStyle = S.c.clockStyle; c.seconds = S.c.seconds; c.dockStyle = S.c.dockStyle; c.holidays = S.c.holidays; c.namedays = S.c.namedays; c.calShow = S.c.calShow; c.topStyle = S.c.topStyle; c.settingsLook = S.c.settingsLook; c.homeLayout = S.c.homeLayout; c.homeCells = S.c.homeCells;
+    c.alexaReadings = S.c.alexaReadings; c.alexaSwitches = S.c.alexaSwitches; c.alexaGroups = S.c.alexaGroups; c.alexaKeys = S.c.alexaKeys; c.alexaIcons = S.c.alexaIcons; c.alexaNames = S.c.alexaNames; c.spotifyShow = S.c.spotifyShow; c.kifliShow = S.c.kifliShow; c.bkkShow = S.c.bkkShow; c.keyHints = S.c.keyHints; c.switchStyle = S.c.switchStyle; c.clockStyle = S.c.clockStyle; c.seconds = S.c.seconds; c.dockStyle = S.c.dockStyle; c.holidays = S.c.holidays; c.namedays = S.c.namedays; c.calShow = S.c.calShow; c.topStyle = S.c.topStyle; c.settingsLook = S.c.settingsLook; c.homeLayout = S.c.homeLayout; c.bkkView = S.c.bkkView; c.homeCells = S.c.homeCells;
     return c;
   }
   function snap() { return { home: S.c.home.slice(), recent: S.c.recent.slice() }; }
@@ -2383,20 +2383,23 @@
   setInterval(function () { if (transitVisible() && !document.hidden && tr.at) render(); }, 20000);
   function transitPanelHtml(focus) {
     if (!transitVisible()) return '';
+    /* Compact: the route number and when it leaves, without where it goes. */
+    var compact = S.c.bkkView === 'compact';
     var rows = FT.picks().map(function (p) {
       var next = trNext(p, 3), first = next[0];
-      return '<span class="tr-row">' + trBadge(p) + '<span class="tr-to">' + esc(first && first.to || p.dir || p.stop) + '</span>'
+      return '<span class="tr-row">' + trBadge(p) + (compact ? '' : '<span class="tr-to">' + esc(first && first.to || p.dir || p.stop) + '</span>')
         + (first ? '<span class="tr-times">' + (first.live ? '<i class="tr-live" aria-label="' + esc(T('Live')) + '"></i>' : '') + '<b>' + esc(trWhen(first.at)) + '</b>'
           + (next.length > 1 ? '<span class="tr-more">' + next.slice(1).map(function (d) { return esc(String(Math.max(0, trMins(d.at)))); }).join(', ') + '</span>' : '') + '</span>'
           : '<span class="tr-times tr-none">' + esc(tr.at ? T('No departure soon') : '…') + '</span>') + '</span>';
     }).join('');
-    return '<span class="cap-panel tr-panel' + (focus ? ' is-focus' : '') + '" data-z="transit" data-i="0" data-action="home.transit" role="button"><span class="cap-row cap-when">' + esc(T('Departures')) + '</span>' + rows + '</span>';
+    return '<span class="cap-panel tr-panel' + (compact ? ' is-compact' : '') + (focus ? ' is-focus' : '') + '" data-z="transit" data-i="0" data-action="home.transit" role="button"><span class="cap-row cap-when">' + esc(T('Departures')) + '</span>' + rows + '</span>';
   }
   function bkkSections() {
     if (!bkkOn()) return [{ id: 'bkk-connect', title: T('BKK departures'), items: [{ action: 'bkk.connect', label: T('Choose departures'), description: T('On your phone, with your FUTÁR API key') }],
       reason: T('Shows the next departures of up to three routes under the calendar. FUTÁR needs a free personal API key from opendata.bkk.hu.') }];
     return [
       { id: 'bkkShow', title: T('Departures on Home'), horizontal: true, items: [choice('bkkShow', 'on'), choice('bkkShow', 'off')], reason: tr.err ? trErrText(tr.err) : '' },
+      { id: 'bkkView', title: T('Widget view'), horizontal: true, items: [choice('bkkView', 'full'), choice('bkkView', 'compact')], reason: T('Compact shows only the route number and when it leaves.') },
       { id: 'bkk-routes', title: T('Routes'), items: FT.picks().map(function (p) { return { action: 'bkk.connect', label: p.dir ? p.route + ' → ' + p.dir : p.route, description: p.stop }; })
         .concat([{ action: 'bkk.connect', label: T('Change routes'), description: T('On your phone') }]) },
       { id: 'bkk-account', title: T('API key'), items: [{ action: 'bkk.signout', label: T('Forget the BKK departures'), description: T('The API key and the routes') }] }

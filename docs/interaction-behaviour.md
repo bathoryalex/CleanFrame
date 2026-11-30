@@ -545,3 +545,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **With Custom, the arrows follow where the widgets stand.** The caption's focusable widgets (departures, calendar panel, weather) were walked in the Default order whatever their place. Now, with Custom, Up from the apps goes to the widget scored lowest by its gap above the dock plus half its horizontal distance from the chosen app; from a widget, each arrow goes to the widget whose centre lies that way, scored by the distance along the arrow plus twice the distance across it. With nothing further, Up reaches the top row (the last control), Down the apps, and Left or Right stay. Default keeps its order (Up from the apps: departures, calendar, weather, top row).
 
+## 0.57.2
+
+- **Compact departures card.** Settings → Connections → BKK departures → *Widget view*: *Full* (as before) or *Compact* (`bkkView`, stored with the other preferences and in backups). Compact drops the destination from each row on Home, leaving the route badge and the times (the next departure, live dot, and the two after it), and the card loses its 420 px minimum width, so it is only as wide as that. The departures sheet opened with OK is unchanged.
+
