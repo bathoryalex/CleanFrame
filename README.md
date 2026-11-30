@@ -180,7 +180,7 @@ The signing and TV scripts are specific to my setup. Your agent will need to ada
 | Area | Evidence and limits |
 | --- | --- |
 | My TV | Samsung UE75U8072, Tizen 9 |
-| App installation | HomeDeck (`AlexFrmH01.FrameHome`: the app identity is kept from its Frame Home days, so updates install over it; the TV's app list still shows the name Frame Home, because Apps2Samsung installs a package with a new name as a separate app) is signed with my own certificates and installed on that TV. |
+| App installation | HomeDeck. The package keeps the ID `AlexFrmH01.FrameHome` from its Frame Home days, but Apps2Samsung installed the renamed package under an ID it derives for this TV and keeps using that one for updates; the app reads the ID it runs with, and Vetro's Home button points to it is signed with my own certificates and installed on that TV. |
 | HDMI and apps | Xbox and Switch tiles switch the HDMI input and open Samsung's TV viewer; streaming tiles launch their installed apps. |
 | Still open | Remote Home routing and power-on behaviour depend on the optional native Home step; see [docs/alex-native-home.md](docs/alex-native-home.md). |
 | Other TVs | No compatibility claim. This is Tizen source; Android TV, Google TV, LG webOS and Roku need their own implementations. |

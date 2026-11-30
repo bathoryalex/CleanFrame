@@ -4,7 +4,7 @@
 window.FrameFork = {
   displayName: 'HomeDeck',
   previewHint: 'Alex HomeDeck fork',
-  /* Must match <tizen:application id> in config.xml; HomeDeck hides itself from All apps. */
+  /* The ID in config.xml; HomeDeck hides itself from All apps under it and under the ID it actually runs with. */
   selfAppId: 'AlexFrmH01.FrameHome',
 
   /* Default Home row, in order. `hdmi-N` opens TV input N (Settings → Connection →

@@ -606,3 +606,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **The TV's app list keeps the name Frame Home.** 0.58.1, which declared Frame Home as an extra locale name, was still installed as a separate app on the TV, so Apps2Samsung does not count that name (or it remembered the earlier rename for this TV). The package's name (`<name>` in config.xml) is Frame Home again, exactly the installed app's, so it updates in place; everything inside the app still says HomeDeck. Changing the app-list name needs Apps2Samsung's "Back to its own package id", which is not offered for a local file.
 
+## 0.58.3
+
+- **Living with the installer's derived ID.** Apps2Samsung remembered, per TV, the rename it applied to 0.58.0 and installs every later package under a derived ID (which also depends on the package name), so the Frame Home with the original ID could no longer be updated. HomeDeck moves to that copy instead: the package name is fixed as HomeDeck so updates keep landing in the same copy, and the app no longer relies on its ID from config.xml to hide itself from All apps; it also asks Tizen for the ID it runs with (`getCurrentApplication().appInfo.id`). Settings and sign-ins move with Settings → System → Create a backup / Restore from a backup; the Home button is set in Vetro.
+

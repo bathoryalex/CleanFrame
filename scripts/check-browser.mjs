@@ -70,6 +70,7 @@ function installHarness({ seed, legacy, mock, catalog, minuteMs, catalogFailure,
     ApplicationControlData: function (key, value) { this.key = key; this.value = value; },
     ApplicationControl: function (operation, uri, mime, category, data) { Object.assign(this, { operation, uri, mime, category, data }); },
     application: {
+      getCurrentApplication() { return { appInfo: { id: localStorage.getItem('qa.selfId') || 'AlexFrmH01.FrameHome' }, getRequestedAppControl() { return null; } }; },
       getAppsInfo(ok, fail) {
         const tv = window.__tv;
         tv.catalogCalls++;
@@ -1606,6 +1607,16 @@ try {
     check('BKK departures: Down walks every route and Up comes back to the top', ['bkk.route.0', 'bkk.route.1', 'bkk.route.2', 'bkk.connect', 'bkk.signout'].every(a => seen.includes(a)) && seen.slice(9).includes('select.bkkShow') && seen[seen.length - 1] === 'settings.back', seen);
     await group('system'); await current.waitForTimeout(150);
     check('System shows the installed version', await current.evaluate(() => { const r = document.querySelector('[data-action="system.version"]'); return !!r && r.textContent.indexOf((ShoreQA.state().appVersion || '').trim()) >= 0 && /Version|Verzió/.test(r.textContent); }));
+  });
+  await run('Under a derived ID from the installer, the app still hides itself from All apps', async () => {
+    await page();
+    await current.evaluate(() => localStorage.setItem('qa.selfId', 'AlexFrmH0x.HomeDeck'));
+    await current.reload(); await ready();
+    await current.evaluate(() => { window.__tv.catalog.push({ id: 'AlexFrmH0x.HomeDeck', name: 'HomeDeck', show: true, iconPath: '' }); });
+    await act('util.apps'); await current.waitForFunction(() => !ShoreQA.state().catalog.loading);
+    const ids = (await state()).catalog.ids;
+    check('The running copy is not listed among the apps', !ids.includes('AlexFrmH0x.HomeDeck') && ids.length > 3, ids);
+    await current.evaluate(() => localStorage.removeItem('qa.selfId'));
   });
   await run('A saved separate-widgets top bar comes back as the Dock bar', async () => {
     await page({ seed: baseline({ topStyle: 'cards', controls: 'icons' }) });

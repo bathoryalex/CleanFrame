@@ -10,6 +10,11 @@
   var INTERNAL = ['adplatform.ADPlayer', 'WykOS4t4F0.cmsWebApp', '25emanual3.emanual',
     'ZODRT12q2l.WebAccountExtension', 'ByJlgt0XeD.CastSettingsApp', 'tv6pbVMQFF.PrivacyChoices'];
   var SELF = FORK.selfAppId || '';
+  /* The app also hides itself under the ID it really runs with: an installer may give it a derived ID (0.58.3). */
+  function isSelf(id) {
+    if (id === SELF) return true;
+    try { return id === api().getCurrentApplication().appInfo.id; } catch (e) { return false; }
+  }
   /* Installed app ID → configured Home app: `primary` for its launch target, `alt` for other installs. */
   var KNOWN = {};
   CONFIGURED.forEach(function (a, rank) {
@@ -151,7 +156,7 @@
         list.forEach(function (a) {
           var known = KNOWN[a.id], primary = !!(known && known.primary), stream = STREAMING.indexOf(a.id) >= 0;
           var consumer = /^[A-Za-z0-9]{10}\.[A-Za-z0-9_-]+$/.test(a.id) || CONSUMER_SYSTEM.indexOf(a.id) >= 0;
-          if (a.id === SELF || INTERNAL.indexOf(a.id) >= 0 || seen[a.id] || !a.name || (!known && !stream && (!a.show || !consumer))) return;
+          if (isSelf(a.id) || INTERNAL.indexOf(a.id) >= 0 || seen[a.id] || !a.name || (!known && !stream && (!a.show || !consumer))) return;
           if (!known && /(?:service|worker|preview|promotion|plugin|launcher|test|sdk|^ep[ -]|factory|daemon)/i.test(a.name + ' ' + a.id)) return;
           if (/-dummy$/.test(a.id) || a.id === 'com.samsung.tv.cobalt-yt') return;
           seen[a.id] = true;
