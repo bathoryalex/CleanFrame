@@ -1584,6 +1584,10 @@ try {
     w = await widths();
     check('Default widths unlinks them: each panel has its own width again', w.tr === before.tr && w.cal === grown.cal && w.cal !== w.tr, { before, grown, w });
   });
+  await run('A saved separate-widgets top bar comes back as the Dock bar', async () => {
+    await page({ seed: baseline({ topStyle: 'cards', controls: 'icons' }) });
+    check('The stage uses the top Dock bar', await current.evaluate(() => /top-bar/.test(document.getElementById('stage').className)));
+  });
   await run('Settings lists keep their place when the focus moves; the calendar month fetches again', async () => {
     await page({ seed: baseline({ homeLayout: 'custom', homeWidths: { same: true } }) }); await group('layout');
     for (let i = 0; i < 9; i++) { await nav('down'); await current.waitForTimeout(260); }
@@ -1857,7 +1861,7 @@ try {
     await current.evaluate(() => { for (let i = 0; i < 2; i++) { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 27, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 27, bubbles: true })); } });
     check('Back twice leaves the test', (await state()).view === 'alexalist');
   });
-  await run('Top bar: separate widgets or one Dock bar', async () => {
+  await run('Top bar: always one Dock bar', async () => {
     await page({ seed: baseline({ clockPos: 'center', controls: 'icons', alexaTemp: 'amzn1.alexa.endpoint.temp-1', alexaTempName: 'Living room', alexaLamp: 'amzn1.alexa.endpoint.lamp-1', alexaLampName: 'Floor lamp' }) });
     await current.evaluate(() => { localStorage.setItem('cleanframe.alexa.v1', JSON.stringify({ serial: 'X', domain: 'com', site: 'com', refresh: 'Atzr|test', access: 'Atza|test', at: Date.now() }));
       localStorage.setItem('cleanframe.spotify.v1', JSON.stringify({ refresh: 'AQtest', access: 'BQtest', until: Date.now() + 3600000 })); });
@@ -1865,12 +1869,12 @@ try {
     await group('layout');
     const heads = await current.evaluate(() => [...document.querySelectorAll('.set-card-head')].map(e => e.textContent));
     check('Layout has a bottom bar card, a top bar card and the arrangement card', heads.length === 3 && /Bottom bar/i.test(heads[0]) && /Top bar/i.test(heads[1]) && /Between the bars/i.test(heads[2]), heads);
-    check('The top bar style offers separate widgets and Dock', same(await current.evaluate(() => [...document.querySelectorAll('[data-action^="choice.topStyle."]')].map(e => e.getAttribute('data-action'))), ['choice.topStyle.cards', 'choice.topStyle.bar']));
+    check('There is no top bar style to choose any more (separate widgets were dropped)', await current.evaluate(() => !document.querySelector('[data-action^="choice.topStyle."]')));
     for (let i = 0; i < 12; i++) await nav('down');
     await current.waitForTimeout(400);
     const fit = await current.evaluate(() => { const rows = document.querySelector('#appearanceRows .set-card:last-child').getBoundingClientRect(), hint = document.getElementById('appearanceDesc').getBoundingClientRect(), f = document.querySelector('#appearanceRows .is-focus'); return { rows: Math.round(rows.bottom), hint: Math.round(hint.top), focus: f && f.getAttribute('data-action') }; });
     check('Layout scrolls: its last row, the arrangement, comes into view above the OK hint', /homeLayout/.test(fit.focus || '') && fit.rows <= fit.hint, fit);
-    await act('choice.topStyle.bar'); await scene('home'); await current.waitForTimeout(300);
+    await scene('home'); await current.waitForTimeout(300);
     const g = await current.evaluate(() => { const s = document.getElementById('stage').getBoundingClientRect(), r = e => { const b = e.getBoundingClientRect(); return { top: b.top - s.top, bottom: b.bottom - s.top, left: b.left - s.left, right: b.right - s.left, height: b.height }; };
       return { stage: document.getElementById('stage').className.indexOf('top-bar') >= 0, bar: r(document.getElementById('topBar')), music: r(document.querySelector('.cap-music')), tiles: [...document.querySelectorAll('.utils .u')].map(e => r(e)) }; });
     check('Dock: one bar across the top edge, with the song and every control inside at the same height', g.stage && g.bar.top === 0 && g.bar.left === 0 && g.bar.right === 1920 && g.music.top >= 0 && g.music.bottom <= g.bar.bottom
@@ -1906,7 +1910,7 @@ try {
     check('Alexa tiles share one width, names fit or end with an ellipsis', m.widths[0] === m.widths[1] && m.labels.every(Boolean), m);
     check('The divider has the same space on both sides', Math.abs(m.left - m.right) <= 1, m);
   });
-  await run('Six switches with the top Dock bar, four with separate widgets', async () => {
+  await run('Six switches with the top Dock bar', async () => {
     const gs = ['ga', 'gb', 'gc', 'gd', 'ge', 'gf'].map((id, i) => ({ id, name: 'Room ' + (i + 1), members: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Lamp' }] }));
     await page({ seed: baseline({ topStyle: 'bar', controls: 'icons', alexaGroups: gs, alexaSwitches: gs.map(g => ({ id: 'group:' + g.id, name: '' })) }) });
     await current.evaluate(() => localStorage.setItem('cleanframe.alexa.v1', JSON.stringify({ serial: 'X', domain: 'com', site: 'com', refresh: 'Atzr|test', access: 'Atza|test', at: Date.now() })));
@@ -1916,8 +1920,6 @@ try {
     await group('connections'); await act('conn.alexa'); await act('alexa.list.switches');
     await current.waitForFunction(() => !/Loading|betölt/i.test(document.querySelector('.alexa-pick .s-sub').textContent));
     check('The Switches text says devices, up to 6', /up to 6 devices or groups|Legfeljebb 6 eszközt/.test(await current.evaluate(() => document.querySelector('.alexa-pick').textContent)));
-    await group('layout'); await act('choice.topStyle.cards'); await scene('home');
-    check('Separate widgets show the first four', await current.evaluate(() => document.querySelectorAll('.u-lamp').length) === 4);
   });
   await run('Switches: chosen ones first, and they can be reordered', async () => {
     await page({ seed: baseline({ alexaSwitches: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Left lamp' }, { id: 'amzn1.alexa.endpoint.lamp-3', name: 'Piano lamp' }] }) });

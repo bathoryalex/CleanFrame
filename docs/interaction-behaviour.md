@@ -584,3 +584,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **Settings pages no longer jump while scrolled.** The rows of a Settings page are rebuilt whenever the focus moves. The rebuilt list was measured before it was moved, so it started at the top and slid back to its scroll position (220 ms) on every key, which on a long page (Layout with the arrangement rows) looked like jumping. Now a rebuilt list starts where the old one was, without a transition; only a real change of scroll position animates. Opening another page starts at the top.
 - **The calendar month fetches again when it opens,** so an event added a moment ago shows without waiting for the 15-minute refresh; Home's calendar panel updates with it.
 
+## 0.57.11
+
+- **The top bar is always the Dock bar.** The *Separate widgets* style (glass cards for the song, each switch and the controls) was never finished and is gone: Settings → Layout → *Top bar: widgets and controls* no longer has a *Style* row, and a saved `topStyle: cards` (also from a backup) comes back as the Dock bar. Up to six Alexa switches show in it, as before with the Dock bar.
+

@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.57.10';
+  var APP_VERSION = '0.57.11';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -30,7 +30,7 @@
   }
   window.FrameText = T;
   /* Saved preferences outside the appearance bundle: they apply at once and load nothing. */
-  var PREF_VALUES = { lang: ['en', 'hu'], clock: ['24', '12'], date: ['off', 'on'], clockPos: ['corner', 'center', 'large'], weather: ['off', 'now', 'day'], spotifyShow: ['on', 'off'], kifliShow: ['on', 'off'], bkkShow: ['on', 'off'], keyHints: ['auto', 'pressed', 'always', 'off'], switchStyle: ['both', 'icons', 'text'], clockStyle: ['classic', 'thin', 'led', 'flip'], seconds: ['off', 'on'], layoutView: ['dock', 'tiles', 'modern'], holidays: ['off', 'on'], namedays: ['off', 'on'], calShow: ['on', 'off'], topStyle: ['cards', 'bar'], settingsLook: ['original', 'metro'], homeLayout: ['default', 'custom'], bkkView: ['full', 'compact'] };
+  var PREF_VALUES = { lang: ['en', 'hu'], clock: ['24', '12'], date: ['off', 'on'], clockPos: ['corner', 'center', 'large'], weather: ['off', 'now', 'day'], spotifyShow: ['on', 'off'], kifliShow: ['on', 'off'], bkkShow: ['on', 'off'], keyHints: ['auto', 'pressed', 'always', 'off'], switchStyle: ['both', 'icons', 'text'], clockStyle: ['classic', 'thin', 'led', 'flip'], seconds: ['off', 'on'], layoutView: ['dock', 'tiles', 'modern'], holidays: ['off', 'on'], namedays: ['off', 'on'], calShow: ['on', 'off'], topStyle: ['bar'], settingsLook: ['original', 'metro'], homeLayout: ['default', 'custom'], bkkView: ['full', 'compact'] };
   var PREF_NAMES = { default: 'Default', custom: 'Custom', full: 'Full', compact: 'Compact', en: 'English', hu: 'Magyar', '24': '24-hour', '12': '12-hour', corner: 'Corner', center: 'Centre', large: 'Large', off: 'Off', on: 'On', now: 'Basic', day: 'Full', both: 'Both', icons: 'Icons', text: 'Text', classic: 'Classic', thin: 'Thin', led: 'LED', flip: 'Flip', list: 'List', dock: 'Dock', tiles: 'Tiles', modern: 'Modern dock', cards: 'Separate widgets', bar: 'Dock', original: 'Original', metro: 'Metro' };
   WALLS.forEach(function (w) { w.ut = w.ut || { tr: 'light', br: 'light' }; w.frostVeil = w.frostVeil || .12; });
   var MODES = [
@@ -533,7 +533,7 @@
       alexaReadings: cleanReadings(s), alexaSwitches: cleanSwitches(s), alexaGroups: cleanGroups(s.alexaGroups), alexaKeys: cleanKeys(s.alexaKeys), alexaIcons: cleanIcons(s.alexaIcons), alexaNames: cleanNames(s.alexaNames),
       spotifyShow: pick(s.spotifyShow, PREF_VALUES.spotifyShow, 'on'), kifliShow: pick(s.kifliShow, PREF_VALUES.kifliShow, 'on'), bkkShow: pick(s.bkkShow, PREF_VALUES.bkkShow, 'on'), keyHints: pick(s.keyHints === 'on' || s.keyHints === 'top' ? 'auto' : s.keyHints, PREF_VALUES.keyHints, 'auto'), switchStyle: pick(s.switchStyle, PREF_VALUES.switchStyle, 'both'),
       clockStyle: pick(s.clockStyle, PREF_VALUES.clockStyle, 'classic'), seconds: pick(s.seconds, PREF_VALUES.seconds, 'off'), dockStyle: s.dockStyle === 'tiles' || s.dockStyle === 'modern' ? s.dockStyle : 'shelf',
-      holidays: pick(s.holidays, PREF_VALUES.holidays, 'off'), namedays: pick(s.namedays, PREF_VALUES.namedays, 'off'), calShow: pick(s.calShow, PREF_VALUES.calShow, 'on'), topStyle: pick(s.topStyle, PREF_VALUES.topStyle, 'cards'), settingsLook: pick(s.settingsLook, PREF_VALUES.settingsLook, 'original'),
+      holidays: pick(s.holidays, PREF_VALUES.holidays, 'off'), namedays: pick(s.namedays, PREF_VALUES.namedays, 'off'), calShow: pick(s.calShow, PREF_VALUES.calShow, 'on'), topStyle: 'bar', settingsLook: pick(s.settingsLook, PREF_VALUES.settingsLook, 'original'),
       homeLayout: pick(s.homeLayout, PREF_VALUES.homeLayout, 'default'), homeWidths: cleanWidths(s.homeWidths), bkkView: pick(s.bkkView, PREF_VALUES.bkkView, 'full'), homeCells: cleanCells(s.homeCells)
     };
   }
@@ -1264,8 +1264,8 @@
       { id: 'layout', group: T('Bottom bar: apps'), title: T('Layout'), horizontal: true, items: options('layoutView', PREF_VALUES.layoutView) },
       { id: 'apps', title: T('App display'), horizontal: true, items: options('apps', ['text', 'icons', 'both']) },
       { id: 'iconStyle', title: T('Icon style'), horizontal: true, items: options('iconStyle', ['color', 'minimal']) },
-      { id: 'topStyle', group: T('Top bar: widgets and controls'), title: T('Style'), horizontal: true, items: options('topStyle', PREF_VALUES.topStyle) },
-      { id: 'controls', title: T('Wi‑Fi, All apps and Settings'), horizontal: true, items: options('controls', ['text', 'icons', 'both']) }
+      /* The top bar is always the Dock bar (0.57.11): the separate glass widgets were dropped. */
+      { id: 'controls', group: T('Top bar: widgets and controls'), title: T('Wi‑Fi, All apps and Settings'), horizontal: true, items: options('controls', ['text', 'icons', 'both']) }
     ].concat(FA ? [{ id: 'switchStyle', title: T('Alexa switches'), horizontal: true, items: options('switchStyle', ['text', 'icons', 'both']) }] : []).concat([
       { id: 'homeLayout', group: T('Between the bars: clock and widgets'), title: T('Arrangement'), horizontal: true, items: options('homeLayout', PREF_VALUES.homeLayout) }
     ]).concat(S.c.homeLayout === 'custom' ? [{ id: 'homeArrange', title: '', items: [{ action: 'home.arrange', label: T('Arrange Home'), description: T('Move the clock, the date and weather, the calendar and the departures on a 7 × 5 grid') },
