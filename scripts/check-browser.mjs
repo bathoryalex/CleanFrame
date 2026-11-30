@@ -1160,6 +1160,17 @@ try {
     check('Home\'s clock never shows over the opening sheet', trace.filter(f => f.sheetShown).every(f => !f.clockOnTop), trace.filter(f => f.sheetShown && f.clockOnTop));
     await current.waitForTimeout(300);
     check('Afterwards the curtain is gone and the sheet is plain', await current.evaluate(() => !document.querySelector('.sheet-curtain').classList.contains('is-on') && !/is-waiting|is-revealing/.test(document.getElementById('sheet').className)));
+    const back = await current.evaluate(() => new Promise(done => {
+      const out = [], t0 = performance.now();
+      ShoreQA.nav(['back']);
+      (function tick() {
+        const sh = document.getElementById('sheet');
+        out.push({ t: Math.round(performance.now() - t0), hidden: sh.hidden, op: +getComputedStyle(sh).opacity, home: getComputedStyle(document.getElementById('home')).visibility });
+        if (performance.now() - t0 < 600) requestAnimationFrame(tick); else done(out);
+      })();
+    }));
+    check('Back to Home: the sheet fades out over Home, which shows at once beneath it', back.some(f => !f.hidden && f.op > 0.1 && f.op < 0.9 && f.home === 'visible') && back[back.length - 1].hidden && back.every(f => f.home === 'visible'), back.filter((f, i) => i % 3 === 0));
+    check('Then it is hidden and Home has the keys again', (await state()).view === 'home' && await current.evaluate(() => document.getElementById('sheet').hidden && !document.getElementById('sheet').classList.contains('is-closing')));
   });
   await run('Kifli: phone sign-in, the next delivery beside the song, details, delay and delivered', async () => {
     await page(); await group('connections'); await act('conn.kifli');

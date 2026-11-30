@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.57.3';
+  var APP_VERSION = '0.57.4';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3986,9 +3986,26 @@
     syncCurtain(false);
     stage.classList.remove('sheet-opening'); sheetEl.classList.remove('is-waiting'); sheetEl.classList.remove('is-revealing');
   }
+  /* Closing back to Home: the sheet stays up with its last content and fades out (opacity 260 ms, its
+     content sinking 16 px) over the Home that is already drawn beneath it, then it is hidden and emptied.
+     Opening another sheet meanwhile cancels the fade. Browser checks close at once (instantSheets). */
+  var sheetCloseTimer = null;
+  function finishSheetClose() {
+    clearTimeout(sheetCloseTimer); sheetCloseTimer = null;
+    sheetEl.classList.remove('is-closing'); sheetEl.hidden = true;
+    sheetView.hidden = true; sheetView.removeAttribute('aria-modal'); sheetView.innerHTML = ''; sheetKey = '';
+  }
   function renderSheet(t, sheet) {
-    var v = V[t.id], key, wasHidden = sheetEl.hidden;
-    sheetEl.hidden = !(sheet || isSettingsDetail(t));
+    var v = V[t.id], key, wasHidden = sheetEl.hidden, hide = !(sheet || isSettingsDetail(t));
+    if (hide && sheetCloseTimer) { sceneEl.setAttribute('aria-hidden', 'false'); return; }
+    if (!hide && sheetCloseTimer) { clearTimeout(sheetCloseTimer); sheetCloseTimer = null; sheetEl.classList.remove('is-closing'); }
+    if (hide && !wasHidden && !QA.instantSheets) {
+      endSheetOpening();
+      sheetEl.classList.add('is-closing'); sheetView.removeAttribute('aria-modal'); sceneEl.setAttribute('aria-hidden', 'false');
+      sheetCloseTimer = setTimeout(finishSheetClose, 300);
+      return;
+    }
+    sheetEl.hidden = hide;
     syncCurtain();
     if (sheetEl.hidden && sheetOpenUntil) endSheetOpening();
     if (wasHidden && !sheetEl.hidden && !QA.instantSheets) {

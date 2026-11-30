@@ -555,3 +555,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **While arranging,** OK on the calendar or the departures opens a menu (Up/Down, OK, Back closes): *Move* (picks it up as before), *Width* (Left/Right: 40 px narrower or wider, up to 1400 px, the width shown in the hint; going below its own width returns to its own width; OK or Back finishes), *Same width as …* the other panel when both show (both get the wider of the two), and *Own width* when it has been widened. The clock and the date and weather line are picked up with OK directly.
 - **Settings → Layout → Default widths** (under Arrange Home, with Custom; idle while nothing is widened) gives both panels their own width again.
 
+## 0.57.4
+
+- **Closing back to Home is animated.** A sheet (Settings, All apps, the weather, the departures, the calendar month, Kifli and the other full-screen panels) used to vanish at once when Back (or Home) returned to Home. Now Home is drawn beneath it straight away and the sheet stays up with its last content, fading out (opacity, 260 ms) while its content sinks 16 px (220 ms); then it is hidden and emptied. Keys already go to Home during the fade; opening another sheet meanwhile cancels it. Moving between sheets (for example a Settings page back to Settings) is unchanged, and the Wi‑Fi QR card and Now playing already faded out. Browser checks that open sheets at once also close them at once.
+
