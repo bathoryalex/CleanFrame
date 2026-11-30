@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.57.8';
+  var APP_VERSION = '0.57.9';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3598,8 +3598,8 @@
     GRID_BLOCKS.forEach(function (b) {
       if (!blocks[b]) return;
       if (!groups[cells[b]]) { groups[cells[b]] = ''; order.push(cells[b]); }
-      var w = (S.c.homeWidths || {})[b];
-      groups[cells[b]] += '<span class="hg-b hg-b-' + b + (w ? ' has-width' : '') + (ed && ed.sel === b ? ' is-sel' + (ed.held ? ' is-held' : '') + (ed.mode === 'width' ? ' is-sizing' : '') : '') + '" data-block="' + b + '"' + (w ? ' style="min-width:' + w + 'px"' : '') + '>' + blocks[b]
+      var w = (S.c.homeWidths || {})[b], linked = (S.c.homeWidths || {}).same && GRID_WIDE[b];
+      groups[cells[b]] += '<span class="hg-b hg-b-' + b + (w || linked ? ' has-width' : '') + (ed && ed.sel === b ? ' is-sel' + (ed.held ? ' is-held' : '') + (ed.mode === 'width' ? ' is-sizing' : '') : '') + '" data-block="' + b + '"' + (w ? ' style="min-width:' + w + 'px"' : '') + '>' + blocks[b]
         + (ed ? '<span class="hg-tag">' + esc(T(GRID_NAMES[b])) + '</span>' : '') + '</span>';
     });
     order.forEach(function (id) { html += '<span class="hg-g" data-cell="' + id + '">' + groups[id] + '</span>'; });
@@ -3719,7 +3719,16 @@
   function cleanWidths(v) {
     var out = {};
     Object.keys(GRID_WIDE).forEach(function (b) { var w = v && Math.round(+v[b]); if (w >= 200 && w <= WIDTH_MAX) out[b] = w; });
+    if (v && v.same === true) out.same = true;
     return out;
+  }
+  /* "Same width" is a lasting link (0.57.9), not a one-off copy: on every draw both panels take the wider of
+     their own widths (and of any width chosen for them), so when the calendar grows the departures follow. */
+  function matchWidths() {
+    var a = blockEl('calendar'), b = blockEl('transit'), nw = cleanWidths(S.c.homeWidths), w;
+    if (!nw.same || !a || !b) return;
+    w = Math.max(ownWidth('calendar'), ownWidth('transit'), nw.calendar || 0, nw.transit || 0);
+    [a, b].forEach(function (e) { e.style.minWidth = w + 'px'; e.classList.add('has-width'); });
   }
   function widthsSet() { return Object.keys(cleanWidths(S.c.homeWidths)).length > 0; }
   function saveWidths(widths) {
@@ -3741,20 +3750,22 @@
     var ed = S.gridEdit, b = ed.sel, other = otherWide(b), widths = cleanWidths(S.c.homeWidths), items = [];
     items.push({ label: T('Move'), run: function () { ed.held = true; } });
     items.push({ label: T('Width'), run: function () { ed.mode = 'width'; ed.px = blockWidth(b); } });
-    if (other) items.push({ label: T('Same width as {0}', T(GRID_NAMES[other])), run: function () {
-      var w = Math.max(blockWidth(b), blockWidth(other)), nw = cleanWidths(S.c.homeWidths);
-      nw[b] = w; nw[other] = w; saveWidths(nw);
+    if (other && !widths.same) items.push({ label: T('Same width as {0}', T(GRID_NAMES[other])), run: function () {
+      var nw = cleanWidths(S.c.homeWidths), w = Math.max(nw[b] || 0, nw[other] || 0);
+      delete nw[b]; delete nw[other]; if (w) { nw[b] = w; nw[other] = w; }
+      nw.same = true; saveWidths(nw);
     } });
-    if (widths[b]) items.push({ label: T('Own width'), run: function () { var nw = cleanWidths(S.c.homeWidths); delete nw[b]; saveWidths(nw); } });
+    if (widths[b] || widths.same) items.push({ label: T('Own width'), run: function () { var nw = cleanWidths(S.c.homeWidths); delete nw[b]; if (nw.same) { delete nw.same; delete nw[otherWide(b) || '']; } saveWidths(nw); } });
     return items;
   }
   function widthKey(k) {
-    var ed = S.gridEdit, b = ed.sel, own = ownWidth(b), now = blockWidth(b), nw = cleanWidths(S.c.homeWidths), w;
+    var ed = S.gridEdit, b = ed.sel, nw = cleanWidths(S.c.homeWidths), other = nw.same ? otherWide(b) : null, own = Math.max(ownWidth(b), other ? ownWidth(other) : 0), now = blockWidth(b), w;
     if (k === 'ok' || k === 'back') { ed.mode = null; return; }
     if (k === 'right') w = Math.min(WIDTH_MAX, now + WIDTH_STEP);
     else if (k === 'left') w = now - WIDTH_STEP;
     else return;
-    if (w <= own) delete nw[b]; else nw[b] = w;
+    /* Linked panels change together. */
+    [b].concat(other ? [other] : []).forEach(function (x) { if (w <= own) delete nw[x]; else nw[x] = w; });
     saveWidths(nw);
     ed.px = Math.max(own, w);
   }
@@ -3788,7 +3799,7 @@
     if (S.c.apps !== 'icons' && clockPosNow() === 'corner' && hs.items[hs.i] && hs.zone === 'apps' && reducedDockLabel(hs.items[hs.i].id)) html += '<span class="cap-line full-name">' + esc(app(hs.items[hs.i].id).name) + '</span>';
     setHTML(caption, html);
     patchClock();
-    if (gridOn()) layoutGrid();
+    if (gridOn()) { matchWidths(); layoutGrid(); }
     fitMusic(musicInCorner);
   }
 

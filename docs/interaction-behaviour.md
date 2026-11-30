@@ -575,3 +575,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Closing like Now playing.** On the TV the 0.57.7 close was faint and cheap-looking: the whole sheet faded as one picture, which the TV first has to flatten into one big layer. Now it closes the way Now playing and the Wi‑Fi QR card do, with the sheet's own layers. During the two-frame hold the container turns transparent and its backdrop (the blurred picture and veil, or on Dark the solid `::before`) and its content each get a layer of their own. Then the content fades (opacity) while it sinks 36 px and shrinks to 96 % (420 ms, the Now playing curve), and the backdrop fades out (320 ms, from 60 ms), uncovering Home. The sheet is hidden after 440 ms.
 
+## 0.57.9
+
+- **Same width is a lasting link.** It used to copy the wider panel's width once, so when the calendar later grew (an event appeared) the departures stayed narrower until it was chosen again. Now it stores a link (`homeWidths.same`); on every draw both panels take the widest of their own widths and any width chosen for them, so the departures follow the calendar by themselves. While linked, *Width* changes both, the menu offers *Own width* (which ends the link) instead of *Same width as …*, and *Default widths* clears the link too.
+

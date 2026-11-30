@@ -1571,10 +1571,18 @@ try {
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.hg .cap-cal') && document.querySelector('.hg .tr-panel .tr-row b'));
     w = await widths();
     check('The widths are kept after a restart', w.cal === w.tr && w.tr === Math.max(before.cal, before.tr), { before, w });
+    // A long event makes the calendar wider on its own: the linked departures follow without being asked again.
+    const d = new Date(Date.now() + 50 * 60000), z = n => String(n).padStart(2, '0');
+    current.__icsExtra = ['BEGIN:VEVENT', 'UID:long', 'SUMMARY:A much longer event title that makes the calendar panel wider', 'DTSTART:' + d.getUTCFullYear() + z(d.getUTCMonth() + 1) + z(d.getUTCDate()) + 'T' + z(d.getUTCHours()) + z(d.getUTCMinutes()) + '00Z', 'DURATION:PT1H', 'END:VEVENT'];
+    await current.evaluate(() => Object.keys(localStorage).filter(k => /calendar/.test(k) && !/v1$/.test(k)).forEach(k => localStorage.removeItem(k)));
+    await current.reload(); await ready(); await current.waitForFunction(() => /much longer/.test((document.querySelector('.hg-b-calendar') || {}).textContent || '') && document.querySelector('.hg .tr-panel .tr-row b'));
+    const grown = await widths();
+    check('When the calendar grows, the linked departures follow on their own', grown.cal > w.cal && grown.cal === grown.tr, { w, grown });
+    current.__icsExtra = null;
     await scene('settings'); await current.evaluate(() => ShoreQA.activate('settings.group.layout')); await current.waitForTimeout(300);
     await current.evaluate(() => ShoreQA.activate('home.widths')); await nav('back'); await nav('back'); await current.waitForTimeout(300);
     w = await widths();
-    check('Default widths gives both panels their own width again', w.cal === before.cal && w.tr === before.tr, { before, w });
+    check('Default widths unlinks them: each panel has its own width again', w.tr === before.tr && w.cal === grown.cal && w.cal !== w.tr, { before, grown, w });
   });
   await run('Kifli: the card shares the top Dock bar with the song', async () => {
     await page({ seed: baseline({ topStyle: 'bar', controls: 'both', clockPos: 'center', alexaSwitches: [{ id: 'amzn1.alexa.endpoint.lamp-1', name: 'Left lamp' }, { id: 'amzn1.alexa.endpoint.lamp-2', name: 'Right lamp' }, { id: 'amzn1.alexa.endpoint.lamp-3', name: 'Piano lamp' }, { id: 'amzn1.alexa.endpoint.plug-1', name: 'Fan' }, { id: 'amzn1.alexa.endpoint.temp-1', name: 'Bedroom' }, { id: 'amzn1.alexa.endpoint.echo-1', name: 'Globe' }] }) });
