@@ -610,3 +610,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Living with the installer's derived ID.** Apps2Samsung remembered, per TV, the rename it applied to 0.58.0 and installs every later package under a derived ID (which also depends on the package name), so the Frame Home with the original ID could no longer be updated. HomeDeck moves to that copy instead: the package name is fixed as HomeDeck so updates keep landing in the same copy, and the app no longer relies on its ID from config.xml to hide itself from All apps; it also asks Tizen for the ID it runs with (`getCurrentApplication().appInfo.id`). Settings and sign-ins move with Settings → System → Create a backup / Restore from a backup; the Home button is set in Vetro.
 
+## 0.59
+
+- **Alexa switches: tiles with a glow line.** The toggle track is gone from the switch tiles in the top bar. A thin line along each tile's bottom edge (3 px, 26 px in from the sides) shows the state: dim white when off, warm amber with a soft glow when on, when a warm radial glow also rises from the bottom of the tile and the icon glows a little. Focus keeps its white ring. It works the same with icons only (the line is the only state mark there).
+
