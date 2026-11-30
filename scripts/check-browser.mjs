@@ -1161,18 +1161,19 @@ try {
     await current.waitForTimeout(300);
     check('Afterwards the curtain is gone and the sheet is plain', await current.evaluate(() => !document.querySelector('.sheet-curtain').classList.contains('is-on') && !/is-waiting|is-revealing/.test(document.getElementById('sheet').className)));
     const back = await current.evaluate(() => new Promise(done => {
-      const out = [], t0 = performance.now();
+      const out = [], t0 = performance.now(), clock = document.querySelector('.caption .clock').getBoundingClientRect();
       ShoreQA.nav(['back']);
       (function tick() {
-        const sh = document.getElementById('sheet'), v = document.getElementById('sheetView'), cur = document.querySelector('.sheet-curtain'), shade = document.querySelector('.sheet-curtain-shade');
-        out.push({ t: Math.round(performance.now() - t0), hidden: sh.hidden, home: getComputedStyle(document.querySelector('.caption .clock')).visibility, sheet: +getComputedStyle(sh).opacity, view: +getComputedStyle(v).opacity, curtain: getComputedStyle(cur).visibility === 'visible' ? +getComputedStyle(shade).opacity : 0 });
+        const sh = document.getElementById('sheet'), c = document.querySelector('.caption .clock'), r = c.getBoundingClientRect();
+        // The closing sheet ignores the pointer; let the hit test see it for a moment to learn what stacks on top.
+        sh.style.pointerEvents = 'auto'; const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); sh.style.pointerEvents = '';
+        out.push({ t: Math.round(performance.now() - t0), hidden: sh.hidden, sheet: +getComputedStyle(sh).opacity, home: getComputedStyle(c).visibility, onTop: !!top && sh.contains(top) });
         if (performance.now() - t0 < 800) requestAnimationFrame(tick); else done(out);
       })();
     }));
-    const shownBack = back.filter(f => !f.hidden), goneBack = back.filter(f => f.hidden);
-    check('Back to Home, first: only the content fades, on a backdrop that stays whole (Home never shows through the sheet)', shownBack.some(f => f.view > 0.1 && f.view < 0.9) && shownBack.every(f => f.sheet === 1), back.filter((f, i) => i % 3 === 0));
-    check('Home\'s clock stays hidden while the content fades, so it never draws over the sheet', shownBack.every(f => f.home === 'hidden') && goneBack.every(f => f.home === 'visible'), back.filter((f, i) => i % 3 === 0));
-    check('Then the curtain fades out over Home, and is gone at the end', goneBack.length && goneBack[0].curtain > 0.8 && goneBack.some(f => f.curtain > 0.1 && f.curtain < 0.9) && back[back.length - 1].curtain === 0, back.filter((f, i) => i % 3 === 0));
+    const shownBack = back.filter(f => !f.hidden);
+    check('Back to Home: Home is drawn beneath at once, and the sheet stays on top of it until it is gone', back.every(f => f.home === 'visible') && shownBack.every(f => f.onTop), back.filter((f, i) => i % 3 === 0));
+    check('It holds still for a moment, then fades out as one layer, and is hidden at the end', shownBack.length && shownBack[0].sheet === 1 && shownBack.some(f => f.sheet > 0.1 && f.sheet < 0.9) && back[back.length - 1].hidden, back.filter((f, i) => i % 3 === 0));
     check('Then it is hidden and Home has the keys again', (await state()).view === 'home' && await current.evaluate(() => document.getElementById('sheet').hidden && !document.getElementById('sheet').classList.contains('is-closing')));
   });
   await run('Kifli: phone sign-in, the next delivery beside the song, details, delay and delivered', async () => {

@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.57.5';
+  var APP_VERSION = '0.57.6';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3116,7 +3116,7 @@
     var t = top(), sheet = !!V[t.id].sheet, shown = wall(S.shown ? S.shown.wall : S.c.wall), palette = ADAPTIVE_INK[shown.id];
     var adaptive = applyAdaptiveInk(palette), tr = adaptive && palette.tr ? palette.tr.pol : shown.ut.tr, br = adaptive && palette.br ? palette.br.pol : shown.ut.br;
     S.c.layoutView = S.c.dockStyle === 'shelf' ? 'dock' : S.c.dockStyle;
-    stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + clockPosNow() + (clockPosNow() !== 'corner' ? ' clock-big' : '') + (gridOn() ? ' home-grid' + (S.gridEdit ? ' is-grid-edit' : '') : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + (sheetCloseTimer ? ' sheet-closing' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '');
+    stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + clockPosNow() + (clockPosNow() !== 'corner' ? ' clock-big' : '') + (gridOn() ? ' home-grid' + (S.gridEdit ? ' is-grid-edit' : '') : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '');
     if (!adaptive && shown.clockInk) stage.style.setProperty('--clock-ink', shown.clockInk);
     else stage.style.removeProperty('--clock-ink');
     if (!adaptive && shown.dockClockInk) stage.style.setProperty('--dock-clock-ink', shown.dockClockInk);
@@ -3986,29 +3986,35 @@
     syncCurtain(false);
     stage.classList.remove('sheet-opening'); sheetEl.classList.remove('is-waiting'); sheetEl.classList.remove('is-revealing');
   }
-  /* Closing back to Home mirrors the opening, like the Wi‑Fi QR card: first only the sheet's content fades
-     out and sinks 16 px (180 ms) on its unchanged backdrop; then the curtain (the same blurred picture and
-     shade) takes the backdrop's place in one step, the sheet is hidden and emptied, and the curtain fades
-     out (300 ms) over the Home already drawn beneath it. Home and the sheet are never seen through each
-     other. Opening another sheet meanwhile cancels it. Browser checks close at once (instantSheets). */
-  var sheetCloseTimer = null;
+  /* Closing back to Home, like the Wi‑Fi QR card. Drawing Home in the middle of a fade made the TV drop
+     frames (0.57.5), so the work comes first: on Back the sheet holds still, raised above Home, while Home
+     is built and painted beneath it (two frames). Then one light fade on composited layers: the sheet's
+     content sinks 16 px and fades (220 ms) while the whole sheet, backdrop included, fades out (340 ms)
+     over the finished Home. Home never draws above it. Opening another sheet meanwhile cancels it.
+     Browser checks close at once (instantSheets). */
+  var sheetClosing = false, sheetCloseTimer = null;
+  function nextFrame(fn) { if (window.requestAnimationFrame) requestAnimationFrame(fn); else setTimeout(fn, 16); }
+  function stopSheetClose() {
+    clearTimeout(sheetCloseTimer); sheetCloseTimer = null; sheetClosing = false;
+    sheetEl.classList.remove('is-closing-hold'); sheetEl.classList.remove('is-closing');
+  }
   function finishSheetClose() {
-    clearTimeout(sheetCloseTimer); sheetCloseTimer = null;
-    sheetEl.classList.remove('is-closing'); sheetEl.hidden = true;
+    stopSheetClose(); sheetEl.hidden = true;
     sheetView.hidden = true; sheetView.removeAttribute('aria-modal'); sheetView.innerHTML = ''; sheetKey = '';
   }
   function renderSheet(t, sheet) {
     var v = V[t.id], key, wasHidden = sheetEl.hidden, hide = !(sheet || isSettingsDetail(t));
-    if (hide && sheetCloseTimer) { sceneEl.setAttribute('aria-hidden', 'false'); return; }
-    if (!hide && sheetCloseTimer) { clearTimeout(sheetCloseTimer); sheetCloseTimer = null; sheetEl.classList.remove('is-closing'); stage.classList.remove('sheet-closing'); }
+    if (hide && sheetClosing) { sceneEl.setAttribute('aria-hidden', 'false'); return; }
+    if (!hide && sheetClosing) stopSheetClose();
     if (hide && !wasHidden && !QA.instantSheets) {
       endSheetOpening();
-      sheetEl.classList.add('is-closing'); stage.classList.add('sheet-closing'); sheetView.removeAttribute('aria-modal'); sceneEl.setAttribute('aria-hidden', 'false');
-      sheetCloseTimer = setTimeout(function () {
-        syncCurtain(); curtain.className = 'sheet-curtain is-on is-instant'; void curtain.offsetWidth;
-        finishSheetClose(); stage.classList.remove('sheet-closing');
-        curtain.className = 'sheet-curtain is-leaving';
-      }, 180);
+      sheetClosing = true;
+      sheetEl.classList.add('is-closing-hold'); sheetView.removeAttribute('aria-modal'); sceneEl.setAttribute('aria-hidden', 'false');
+      nextFrame(function () { nextFrame(function () {
+        if (!sheetClosing) return;
+        sheetEl.classList.add('is-closing');
+        sheetCloseTimer = setTimeout(finishSheetClose, 360);
+      }); });
       return;
     }
     sheetEl.hidden = hide;
