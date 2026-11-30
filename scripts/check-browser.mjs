@@ -1618,6 +1618,14 @@ try {
     check('The running copy is not listed among the apps', !ids.includes('AlexFrmH0x.HomeDeck') && ids.length > 3, ids);
     await current.evaluate(() => localStorage.removeItem('qa.selfId'));
   });
+  await run('A first start with nothing saved opens with the README layout and Metro Settings', async () => {
+    await page({ seed: undefined });
+    const st = await state();
+    check('Fresh install: Modern dock, minimal icons with names, icon controls, centred thin clock with seconds and date, Metro Settings', st.dockStyle === 'modern' && st.iconStyle === 'minimal' && st.apps === 'both' && st.controls === 'icons' && st.clockPos === 'center' && st.clockStyle === 'thin' && st.seconds === 'on' && st.date === 'on' && st.settingsLook === 'metro' && st.topStyle === 'bar', st);
+    await page();
+    const old = await state();
+    check('Saved preferences keep their own values (an update changes nothing)', old.dockStyle === 'shelf' && old.clockPos === 'corner' && old.settingsLook === 'original', old);
+  });
   await run('A saved separate-widgets top bar comes back as the Dock bar', async () => {
     await page({ seed: baseline({ topStyle: 'cards', controls: 'icons' }) });
     check('The stage uses the top Dock bar', await current.evaluate(() => /top-bar/.test(document.getElementById('stage').className)));

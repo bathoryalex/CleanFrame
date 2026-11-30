@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.59.1';
+  var APP_VERSION = '0.60.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -503,6 +503,10 @@
     }
     return null;
   }
+  /* A first start with nothing saved (0.60) opens with the Home and Settings shown in the README: the top Dock
+     bar, the Modern dock with minimal icons and names, the centred thin clock with seconds and the date, and the
+     Metro look for Settings. Saved preferences (every update) are not touched. */
+  var FRESH_INSTALL = { dockStyle: 'modern', apps: 'both', iconStyle: 'minimal', controls: 'icons', switchStyle: 'both', clockPos: 'center', clockStyle: 'thin', seconds: 'on', date: 'on', weather: 'day', settingsLook: 'metro' };
   function clean(saved) {
     var s = saved && typeof saved === 'object' ? saved : {}, modern = s.look && typeof s.look === 'object' ? s.look : s;
     var h = [], recent = [], records = Array.isArray(s.appRecords) ? s.appRecords : [];
@@ -550,7 +554,7 @@
     return out;
   }
   function initialise() {
-    var saved = load(), initial; S.c = clean(saved); initial = next(S.c.home.slice(), S.c.recent.slice());
+    var saved = load(), initial; S.c = clean(saved || FRESH_INSTALL); initial = next(S.c.home.slice(), S.c.recent.slice());
     S.stack = [{ id: 'home', f: { zone: 'apps', u: 0 } }];
     S.sel = S.c.lastApp; S.selIdx = S.c.home.indexOf(S.sel);
     if (saved && initial.mode === 'open') initial.wall = WALLS[(wallIndex(initial.wall) + 1) % WALLS.length].id;

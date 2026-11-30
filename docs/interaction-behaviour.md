@@ -618,3 +618,9 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Moving between switches without stutter.** On the TV the focus stuttered across the new switch tiles: every move repainted a radial-gradient background, a `filter: drop-shadow` on the lit icon and transitioning shadows. The warm glow is now a fixed layer behind the tile's content (`::before`, only its opacity differs between off and on), the icon has no filter, and a focus move changes only the ring and the plain background colour, with no transition.
 
+## 0.60
+
+- **A first start opens like the README.** With nothing saved (a new install), HomeDeck starts with the top Dock bar, the Modern dock with minimal icons and names, icon-only controls, Alexa switches with icons and names, the centred thin clock with seconds and the date, the full weather, and the Metro look for Settings (`FRESH_INSTALL` in `app/main.js`). Saved preferences, so every update, keep their own values.
+- **Browser demo.** `docs/demo/` (GitHub Pages: `/demo/`) is the app built by `scripts/build-demo.py` with only the public fonts, plus `scripts/demo/demo.js` loaded first. On the first visit it saves sample settings (Desert stars, five switches with one group, two calendars, Kifli, three BKK routes), and it answers the app's requests to Spotify, Amazon, Kifli, BKK, the calendars, lyrics and Wikipedia inside the page (XMLHttpRequest), so the switches, playback and departures respond. Weather and holidays use the real public services. ntfy is answered empty, so the QR sign-ins never receive a code. `?reset` starts it again; a note at the bottom explains the keys for nine seconds.
+- README: Home screenshot retaken with the glow-line switches; the demo is linked under it and in *Try the interface*.
+

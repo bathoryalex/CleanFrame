@@ -4,9 +4,11 @@
 
 A home screen for Samsung TVs, shaped around your own needs and highly customizable. Alongside your apps, a photograph, the time and the weather, it brings smart-home control through Alexa (lights, switches, groups and sensor readings), a Spotify widget with lyrics and song facts, your next [kifli.hu](https://www.kifli.hu) grocery delivery and your calendars to the TV, with an interface made for the remote. Layout, look, icons, widgets and remote buttons are all yours to choose.
 
-![HomeDeck: the top Dock bar with the song, a Kifli card saying the order is on the way and arrives at about 18:34, five Alexa switches and icon-only controls, a thin centred clock with seconds, the date, weather with a rain alert and indoor temperature, one glass panel with today's name days and today's and tomorrow's events from two calendars, each on a name chip in its calendar's colour, under it a separate card with the next BKK departures of three routes, and the Modern dock at the bottom with minimal white icons and names side by side](docs/images/frame-home-home.jpg)
+![HomeDeck: the top Dock bar with the song, a Kifli card saying the order is on the way and arrives at about 18:34, five Alexa switch tiles (the lit one with a warm glow line) and icon-only controls, a thin centred clock with seconds, the date, weather with a rain alert and indoor temperature, one glass panel with today's name days and today's and tomorrow's events from two calendars, each on a name chip in its calendar's colour, under it a separate card with the next BKK departures of three routes, and the Modern dock at the bottom with minimal white icons and names side by side](docs/images/frame-home-home.jpg)
 
 *Top Dock bar with the song and the next Kifli delivery, thin 24-hour clock with seconds, the weather with a rain alert, one panel with name days and events from two calendars (each marked with its name and colour), the next BKK departures, and the Modern dock with icons and names. Rendered in the browser preview on the Desert stars wallpaper with sample Spotify, Alexa and calendar data. The screenshots below are from the browser preview too; the song, its lyrics and the cover (one of the bundled wallpapers) are samples.*
+
+**Try it in your browser:** the [HomeDeck demo](https://bathoryalex.github.io/CleanFrame/demo/) runs the real app with sample data (songs, switches, calendars, a delivery, departures; the weather is live). Use the arrow keys, Enter to open and Esc to go back.
 
 This repo uses [Nathan Clark's CleanFrame](https://github.com/nthnclrk/CleanFrame) as a base and changes it to suit my Samsung TV (**HomeDeck**, formerly Frame Home, with its own app identity). It is still evolving; upstream remains the better reference for a general-purpose project.
 
@@ -151,7 +153,9 @@ npm ci
 npm run dev:public
 ```
 
-Open [localhost:4795/home/](http://localhost:4795/home/). Use the arrow keys, Enter and Escape, or click the controls. App launches and Samsung screens require a TV; the preview reports that limitation when you select them.
+Open [localhost:4795/home/](http://localhost:4795/home/). Use the arrow keys, Enter and Escape, or click the controls.
+
+Without installing anything, the [online demo](https://bathoryalex.github.io/CleanFrame/demo/) is the same app on GitHub Pages with sample data answered inside the page (`scripts/demo/demo.js`); nothing is sent to Spotify, Amazon, Kifli or BKK, and the QR sign-ins never receive a code. Rebuild it after changing the app with `python3 scripts/build-demo.py`, which writes `docs/demo/`. App launches and Samsung screens require a TV; the preview reports that limitation when you select them.
 
 The public preview uses the included Manrope, Geist and Newsreader fonts.
 

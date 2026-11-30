@@ -36,6 +36,9 @@ public_fonts = {'app/assets/manrope.woff2': 'e310b55a7fd9677f5e3555e6c6c4d064fa1
 for record in json.loads((ROOT / 'app/assets/fonts/SOURCES.json').read_text()):
     if Path(record['file']).suffix.lower() in font_suffixes:
         public_fonts['app/assets/fonts/' + record['file']] = record['sha256']
+# The browser demo (scripts/build-demo.py) carries byte-identical copies of the same public fonts.
+for name, digest in list(public_fonts.items()):
+    public_fonts['docs/demo/' + name[len('app/'):]] = digest
 
 for name in sorted(candidates):
     if forbidden(name):
