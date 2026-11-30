@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.57.11';
+  var APP_VERSION = '0.57.12';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -1292,7 +1292,8 @@
       { id: 'backup', items: FB && BACKUP_PAGE ? [
         { action: 'backup.create', label: T('Create a backup'), description: T('Save all your settings to your phone') },
         { action: 'backup.restore', label: T('Restore from a backup'), description: T('Load settings from a saved file') }] : [] },
-      { id: 'thistv', items: [{ action: 'system.samsung', label: T('Samsung Home'), description: T('Leave Frame Home') }] }
+      { id: 'thistv', items: [{ action: 'system.samsung', label: T('Samsung Home'), description: T('Leave Frame Home') }] },
+      { id: 'version', items: [{ action: 'system.version', label: T('Version'), description: APP_VERSION }] }
     ];
     if (t.group === 'alexa') return alexaSections();
     if (t.group === 'spotify') return spotifySections();
@@ -1392,7 +1393,7 @@
     else if (item.action === 'kifli.connect') openPair('kifli');
     else if (item.action === 'kifli.signout') openMessage('kifliOut');
     else if (item.action === 'conn.kifli') openAppearance('kifli');
-    else if (item.action === 'bkk.connect') openPair('bkk');
+    else if (item.action === 'bkk.connect' || /^bkk\.route\./.test(item.action)) openPair('bkk');
     else if (item.action === 'bkk.signout') openMessage('bkkOut');
     else if (item.action === 'conn.bkk') openAppearance('bkk');
     else if (item.action === 'conn.alexa') openAppearance('alexa');
@@ -2402,7 +2403,8 @@
     return [
       { id: 'bkkShow', title: T('Departures on Home'), horizontal: true, items: [choice('bkkShow', 'on'), choice('bkkShow', 'off')], reason: tr.err ? trErrText(tr.err) : '' },
       { id: 'bkkView', title: T('Widget view'), horizontal: true, items: [choice('bkkView', 'full'), choice('bkkView', 'compact')], reason: T('Compact shows only the route number and when it leaves.') },
-      { id: 'bkk-routes', title: T('Routes'), items: FT.picks().map(function (p) { return { action: 'bkk.connect', label: p.dir ? p.route + ' → ' + p.dir : p.route, description: p.stop }; })
+      /* Each row has its own action: the focus is kept by action, so rows sharing one could not be walked (0.57.12). */
+      { id: 'bkk-routes', title: T('Routes'), items: FT.picks().map(function (p, i) { return { action: 'bkk.route.' + i, label: p.dir ? p.route + ' → ' + p.dir : p.route, description: p.stop }; })
         .concat([{ action: 'bkk.connect', label: T('Change routes'), description: T('On your phone') }]) },
       { id: 'bkk-account', title: T('API key'), items: [{ action: 'bkk.signout', label: T('Forget the BKK departures'), description: T('The API key and the routes') }] }
     ];
@@ -4063,7 +4065,7 @@
     region: { clock: 'Clock', clockPos: 'Clock', seconds: 'Clock', date: 'Date and weather', weather: 'Date and weather', dateinfo: 'Date and weather' },
     rotation: { mode: 'Rotation' },
     wifiqr: { ssid: 'Network', pass: 'Network', sec: 'Network' },
-    system: { backup: 'Backup', thistv: 'This TV' }
+    system: { backup: 'Backup', thistv: 'This TV', version: 'About' }
   };
   /* Pages whose changes show on Home keep the live preview on the right; the others use the width. */
   var PREVIEW_GROUPS = { background: 1, layout: 1, typography: 1, focus: 1, region: 1, dateinfo: 1 };

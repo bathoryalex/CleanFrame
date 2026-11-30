@@ -588,3 +588,8 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **The top bar is always the Dock bar.** The *Separate widgets* style (glass cards for the song, each switch and the controls) was never finished and is gone: Settings → Layout → *Top bar: widgets and controls* no longer has a *Style* row, and a saved `topStyle: cards` (also from a backup) comes back as the Dock bar. Up to six Alexa switches show in it, as before with the Dock bar.
 
+## 0.57.12
+
+- **BKK departures settings: every row can be reached again.** All route rows and *Change routes* shared one action (`bkk.connect`), and a Settings page keeps its focus by action, so Down skipped from the first route to *Forget* and Up stopped at the first route. Each route row now has its own action (`bkk.route.N`, which opens the phone page like *Change routes*). A browser check now looks for repeated actions on every Settings page.
+- **Version under System.** Settings → System has an *About* card with *Version* and the installed version number.
+

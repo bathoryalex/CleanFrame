@@ -1584,6 +1584,29 @@ try {
     w = await widths();
     check('Default widths unlinks them: each panel has its own width again', w.tr === before.tr && w.cal === grown.cal && w.cal !== w.tr, { before, grown, w });
   });
+  await run('Settings pages: every row can be reached; BKK routes; the version under System', async () => {
+    await page({ seed: baseline({}) });
+    await current.evaluate(() => {
+      localStorage.setItem('cleanframe.bkk.v1', JSON.stringify({ key: 'BKKKEY12345', picks: [{ stopId: 'BKK_F01234', stop: 'Sample square', routeId: 'BKK_R7E', route: '7E', color: '0A5FA8', text: 'FFFFFF', type: 'BUS', dir: 'Sample terminus' }, { stopId: 'BKK_F01234', stop: 'Sample square', routeId: 'BKK_R4', route: '4', color: 'FFD800', text: '000000', type: 'TRAM', dir: 'Sample bridge' }, { stopId: 'BKK_F05678', stop: 'Sample station', routeId: 'BKK_RM2', route: 'M2', color: 'E41F18', text: 'FFFFFF', type: 'SUBWAY', dir: 'Sample end' }] }));
+      localStorage.setItem('cleanframe.calendar.v1', JSON.stringify({ cals: [{ id: 'c1', url: 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics', name: 'Family', colour: 'teal' }] })); });
+    await current.reload(); await ready();
+    const dupes = {};
+    for (const g of ['background', 'layout', 'typography', 'region', 'system', 'connections']) {
+      await group(g); await current.waitForTimeout(150);
+      const d = await current.evaluate(() => { const a = [...document.querySelectorAll('#appearanceRows [data-action]')].map(e => e.getAttribute('data-action')); return a.filter((x, i) => a.indexOf(x) !== i); });
+      if (d.length) dupes[g] = d;
+    }
+    await group('connections'); await act('conn.bkk'); await current.waitForTimeout(200);
+    const bd = await current.evaluate(() => { const a = [...document.querySelectorAll('#appearanceRows [data-action]')].map(e => e.getAttribute('data-action')); return a.filter((x, i) => a.indexOf(x) !== i); });
+    if (bd.length) dupes.bkk = bd;
+    check('No Settings page has two rows with the same action (focus is kept by action)', !Object.keys(dupes).length, dupes);
+    const seen = [];
+    for (let i = 0; i < 9; i++) { seen.push((await call('where')).focusAction); await nav('down'); }
+    for (let i = 0; i < 9; i++) { await nav('up'); seen.push((await call('where')).focusAction); }
+    check('BKK departures: Down walks every route and Up comes back to the top', ['bkk.route.0', 'bkk.route.1', 'bkk.route.2', 'bkk.connect', 'bkk.signout'].every(a => seen.includes(a)) && seen.slice(9).includes('select.bkkShow') && seen[seen.length - 1] === 'settings.back', seen);
+    await group('system'); await current.waitForTimeout(150);
+    check('System shows the installed version', await current.evaluate(() => { const r = document.querySelector('[data-action="system.version"]'); return !!r && r.textContent.indexOf((ShoreQA.state().appVersion || '').trim()) >= 0 && /Version|Verzió/.test(r.textContent); }));
+  });
   await run('A saved separate-widgets top bar comes back as the Dock bar', async () => {
     await page({ seed: baseline({ topStyle: 'cards', controls: 'icons' }) });
     check('The stage uses the top Dock bar', await current.evaluate(() => /top-bar/.test(document.getElementById('stage').className)));

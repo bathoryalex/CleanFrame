@@ -51,6 +51,8 @@ window.CleanFrameI18n = {
     'Backup, Samsung Home': 'Mentés, Samsung Kezdőlap',
     'Open system settings': 'Rendszerbeállítások megnyitása',
     'This TV': 'Ez a TV',
+    'About': 'Névjegy',
+    'Version': 'Verzió',
     'Backup': 'Biztonsági mentés',
     'Create a backup': 'Mentés készítése',
     'Save all your settings to your phone': 'Minden beállítás mentése a telefonodra',
