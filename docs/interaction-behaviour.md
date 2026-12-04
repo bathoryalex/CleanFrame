@@ -637,3 +637,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Kifli: page turns without stutter.** On the TV the page turn of 0.61 stuttered (the whole list slid 756 px at once), and opening the details was less smooth than before. The list now holds only the page in view (up to eighteen products, not the whole order), with no `will-change` layer; turning a page swaps the rows and the new page fades in with a 48 px move from the direction of travel (opacity and transform, 240 ms). Opening the details shows the page without that animation.
 
+
+## 0.61.2
+
+- **Kifli: moving between products without stutter.** Each arrow press rebuilt the page's rows, photos included, to move the focus. The rows are now built without the focus and rebuilt only when the page, the order or a tick changes; a move takes the focus class and the ticker off one row and puts them on the other (`kfFocusRow`).

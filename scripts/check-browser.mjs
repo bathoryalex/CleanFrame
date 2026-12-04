@@ -1273,7 +1273,9 @@ try {
     check('Nine rows, eighteen items, fit on a page; the page number and what follows show under the list', /^0,1,2,.*,17$/.test(p1.t) && p1.t.split(',').length === 18 && p1.shown === 18 && /(Page 1 of 2|1\/2\. oldal)/.test(p1.more) && /7/.test(p1.more), p1);
     for (let i = 0; i < 7; i++) await nav('down');
     const p2 = await kfPage();
-    check('Down within the page moves the focus, the list stays', p2.t === p1.t, p2);
+    await current.evaluate(() => { document.querySelector('.kf-row img').__kept = 1; });
+    await nav('up'); await nav('down');
+    check('Moving between items keeps the rows and photos; only the focus moves', p2.t === p1.t && await current.evaluate(() => document.querySelector('.kf-row img').__kept === 1 && document.querySelectorAll('.kf-row.is-focus').length === 1 && document.querySelectorAll('.kf-row .mq').length === 1), p2);
     await nav('down');
     const p3 = await kfPage();
     check('Down past the last row turns a whole page: the next page alone, fading in', p3.t === '18,19,20,21,22,23,24' && /(Page 2 of 2|2\/2\. oldal)/.test(p3.more) && await current.evaluate(() => document.querySelector('.kf-row[data-i="18"]').classList.contains('is-focus') && /^kf-turn-next/.test(document.querySelector('.kf-list').style.animationName)), p3);

@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.61.1';
+  var APP_VERSION = '0.61.2';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2357,6 +2357,12 @@
      column reaches Close; stepping past the last row of a page turns to the next page, so the list moves
      a whole page at a time, not row by row. After delivery OK ticks the focused item. */
   var KF_ROWS = 9;
+  function kfFocusRow(box, i, list, on) {
+    var row = i >= 0 ? box.querySelector('.kf-row[data-i="' + i + '"]') : null, name = row && row.querySelector('.kf-name');
+    if (!row || !list[i]) return;
+    if (on) row.classList.add('is-focus'); else row.classList.remove('is-focus');
+    name.innerHTML = on ? mq(list[i].name) : esc(list[i].name);
+  }
   V.kifli = {
     sheet: true,
     key: function (t, k) {
@@ -4514,7 +4520,7 @@
     },
     kifli: function (t, el) {
       var n = kif.next, d = !n && kifliDoneOn() ? kif.done.order : null, o = n || d, done = !n && !!d, list = o && o.list || [], step, mins, ticks = kifliTicks(), nTicked = 0;
-      var rows = Math.ceil(list.length / 2), pages, rest, first, focus = list.length && t.f.zone === 'list' ? clamp(t.f.i || 0, 0, list.length - 1) : -1;
+      var rows = Math.ceil(list.length / 2), pages, rest, first, html, focus = list.length && t.f.zone === 'list' ? clamp(t.f.i || 0, 0, list.length - 1) : -1;
       if (focus >= 0) t.f.i = focus;
       /* The steps Kifli tells about: placed; packing ("Készül…"); on the way ("…úton van"); delivered. */
       step = done ? 3 : n && n.onWay ? 2 : n && n.title ? 1 : 0;
@@ -4547,12 +4553,20 @@
         el.list.style.animationName = (t.f.page > t.f.shown ? 'kf-turn-next' : 'kf-turn-prev') + (el.list._turn % 2 ? '-a' : '-b');
       }
       t.f.shown = t.f.page;
-      setHTML(el.list, list.slice(first, first + KF_ROWS * 2).map(function (it, j) {
+      /* The rows are built without the focus, so moving between items only moves the focus class and the
+         ticker between two rows; rebuilding the page (and its photos) on every press made the steps stutter. */
+      html = list.slice(first, first + KF_ROWS * 2).map(function (it, j) {
         var i = first + j;
-        return '<div class="kf-row' + (done && ticks[i] ? ' is-ticked' : '') + (i === focus ? ' is-focus' : '') + '" data-z="kfitem" data-i="' + i + '">' + (done ? '<span class="kf-ck">' + icon('check') + '</span>' : '')
+        return '<div class="kf-row' + (done && ticks[i] ? ' is-ticked' : '') + '" data-z="kfitem" data-i="' + i + '">' + (done ? '<span class="kf-ck">' + icon('check') + '</span>' : '')
           + (it.img ? '<img class="kf-img" src="' + esc(it.img) + '" alt="">' : '<span class="kf-img is-empty"></span>')
-          + '<span class="kf-name">' + (i === focus ? mq(it.name) : esc(it.name)) + '</span><span class="kf-qty">' + esc((it.n > 1 ? it.n + ' × ' : '') + it.size) + '</span></div>';
-      }).join(''));
+          + '<span class="kf-name">' + esc(it.name) + '</span><span class="kf-qty">' + esc((it.n > 1 ? it.n + ' × ' : '') + it.size) + '</span></div>';
+      }).join('');
+      if (el.list._html !== html) { setHTML(el.list, html); el.list._focus = -1; }
+      if (el.list._focus !== focus) {
+        kfFocusRow(el.list, el.list._focus, list, false);
+        kfFocusRow(el.list, focus, list, true);
+        el.list._focus = focus;
+      }
       marquee(el.list);
       rest = list.length - first - KF_ROWS * 2;
       setHTML(el.more, pages > 1 ? esc(T('Page {0} of {1}', t.f.page + 1, pages) + (rest > 0 ? ' · ▼ ' + T('{0} more', rest) : '')) : '');
