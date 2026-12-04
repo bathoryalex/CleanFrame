@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.61.2';
+  var APP_VERSION = '0.61.3';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2244,7 +2244,25 @@
      Read only, through Kifli's official MCP server (assets/kifli.js). The card sits beside the song:
      the day, and Kifli's own estimate ("about 17:22") or else the booked slot. Kifli says nothing
      about where the courier is, so neither does the card. */
-  var kif = { next: null, err: '', timer: null, pair: null, phase: 'idle', url: '', detail: '', at: 0, done: null, doneTimer: null };
+  var kif = { next: null, err: '', timer: null, pair: null, phase: 'idle', url: '', detail: '', at: 0, done: null, doneTimer: null, seen: null };
+  /* What an order has shown so far is kept while it stays the same order: Kifli withdraws its delivery
+     message when the courier arrives, a few minutes before the order counts as delivered, and the sheet
+     fell back to "Placed" with the booked slot. Once it was on the way, an order without a message is
+     arriving: the progress, the last estimate and the bags stay, and the items can be ticked already. */
+  function kfCarry(n) {
+    var s = kif.seen;
+    if (!n) return n;
+    if (!s || s.id !== n.id) s = kif.seen = { id: n.id };
+    if (!n.title && !n.message && s.onWay) n.arrived = true;
+    if (n.onWay) s.onWay = true;
+    if (n.title) s.title = n.title;
+    if (n.eta) s.eta = n.eta;
+    if (n.extra) s.extra = n.extra;
+    if (s.onWay) n.onWay = true;
+    n.title = n.title || s.title || ''; n.eta = n.eta || s.eta || ''; n.extra = n.extra || s.extra || '';
+    return n;
+  }
+  function kfChecking() { return !!(kif.next ? kif.next.arrived : kifliDoneOn()); }
   function kifliOn() { return !!(FK && FK.connected()); }
   function kifliErrText(err) { return err === 'revoked' ? T('The Kifli sign-in no longer works. Connect again in Settings.') : T('Kifli didn’t answer ({0}).', err); }
   function kfTime(hm) { var p = String(hm || '').split(':'), h = +p[0]; if (S.c.clock === '12') h = h % 12 || 12; return p.length > 1 ? h + ':' + p[1] : ''; }
@@ -2267,7 +2285,7 @@
     var today = kfDay(n.addUntil.day) === T('Today');
     return T('Add items until {0}', (today ? '' : kfDay(n.addUntil.day).toLowerCase() + ' ') + kfTime(n.addUntil.time));
   }
-  function kifliLine(n) { return kfDay(n.slot.day) + ' · ' + kfWhen(n) + (n.delayed ? ' · ' + T('Delayed') : n.onWay ? ' · ' + T('On the way') : kfAddable(n) ? ' · ' + kfAddText(n) : ''); }
+  function kifliLine(n) { return kfDay(n.slot.day) + ' · ' + kfWhen(n) + (n.arrived ? ' · ' + T('Arriving') : n.delayed ? ' · ' + T('Delayed') : n.onWay ? ' · ' + T('On the way') : kfAddable(n) ? ' · ' + kfAddText(n) : ''); }
   /* After delivery the card stays for an hour, with the products, so the bags can be checked. */
   var KIFLI_DONE_MS = 3600000;
   function kifliDoneOn() { return !!(kif.done && Date.now() - kif.done.at < KIFLI_DONE_MS); }
@@ -2278,6 +2296,7 @@
     var n = kif.next, now = Date.now(), start;
     if (kif.err) return kif.err === 'revoked' ? 30 * 60000 : 5 * 60000;
     if (!n) return 15 * 60000;
+    if (n.arrived) return 30000;
     start = kfAt(n.slot, n.slot.from);
     if (now > start - 2 * 3600000 && now < kfAt(n.slot, n.slot.to) + 2 * 3600000) return 2 * 60000;
     return kfDay(n.slot.day) === T('Today') ? 5 * 60000 : 30 * 60000;
@@ -2289,7 +2308,7 @@
       kif.timer = null;
       FK.next(function (err, n) {
         var gone = !err && kif.next && (!n || n.id !== kif.next.id) ? kif.next : null;
-        if (err) kif.err = err; else { kif.err = ''; kif.next = n; kif.at = Date.now(); }
+        if (err) kif.err = err; else { kif.err = ''; kif.next = kfCarry(n); kif.at = Date.now(); }
         clearTimeout(kif.addTimer);
         if (n && kfAddable(n)) kif.addTimer = setTimeout(render, Math.min(2147483000, kfAt(n.addUntil, n.addUntil.time) - Date.now() + 1000));
         /* The order left the upcoming list: say "Delivered" for an hour, but only if Kifli says so. The
@@ -2342,17 +2361,17 @@
     var n = kif.next, small, big;
     if (!kifliVisible()) return '';
     if (n && kfAddable(n) && !n.delayed) { small = kfAddText(n); big = n.eta ? kfWhen(n) : kfDay(n.slot.day) + ' ' + kfSlot(n); }
-    else if (n) { small = n.delayed ? T('Delayed') : n.onWay ? T('On the way') : kfDay(n.slot.day); big = kfWhen(n); }
+    else if (n) { small = n.arrived ? T('Arriving') : n.delayed ? T('Delayed') : n.onWay ? T('On the way') : kfDay(n.slot.day); big = kfWhen(n); }
     else if (kif.done.noTime) { small = kfDay(kif.done.order.slot.day); big = T('Delivered'); }
     else { small = T('Delivered'); big = fmtHM(kif.done.at); }
     return '<span class="cap-kifli' + (n && n.delayed ? ' is-late' : '') + (n ? '' : ' is-done') + (focus ? ' is-focus' : '') + '" data-z="kifli" data-i="0" data-action="home.kifli" role="button" aria-label="' + esc('Kifli: ' + small + ', ' + big) + '">'
       + '<span class="kifli-mark">' + icon(n ? 'van' : 'check') + '</span><span class="kifli-text"><span class="kifli-k">Kifli · ' + esc(small) + '</span><span class="kifli-t">' + esc(big) + '</span></span></span>';
   }
   /* Before delivery the sheet opens on Close; after it, on the first item to tick. */
-  function openKifli() { push({ id: 'kifli', f: { b: 0, page: 0, i: 0, zone: kif.next ? 'close' : 'list' } }); kifliPoll(true); }
-  /* Ticks for checking a delivered order, per order and item, kept in memory only. */
+  function openKifli() { push({ id: 'kifli', f: { b: 0, page: 0, i: 0, zone: kif.next && !kif.next.arrived ? 'close' : 'list' } }); kifliPoll(true); }
+  /* Ticks for checking a delivered (or arriving) order, per order and item, kept in memory only. */
   var kifTicks = { id: 0, on: {} };
-  function kifliTicks() { var id = kif.done && kif.done.id || 0; if (kifTicks.id !== id) kifTicks = { id: id, on: {} }; return kifTicks.on; }
+  function kifliTicks() { var id = kif.next ? (kif.next.arrived ? kif.next.id : 0) : kif.done && kif.done.id || 0; if (kifTicks.id !== id) kifTicks = { id: id, on: {} }; return kifTicks.on; }
   /* Two columns of items, nine rows to a page. The arrows move between the items and Left from the left
      column reaches Close; stepping past the last row of a page turns to the next page, so the list moves
      a whole page at a time, not row by row. After delivery OK ticks the focused item. */
@@ -2378,11 +2397,11 @@
       else if (k === 'right' && i % 2 === 0 && i + 1 < list.length) t.f.i = i + 1;
       else if (k === 'up' && i >= 2) t.f.i = i - 2;
       else if (k === 'down') t.f.i = Math.min(list.length - 1, i + 2);
-      else if (k === 'ok' && d) { ticks = kifliTicks(); if (ticks[i]) delete ticks[i]; else ticks[i] = true; }
+      else if (k === 'ok' && kfChecking()) { ticks = kifliTicks(); if (ticks[i]) delete ticks[i]; else ticks[i] = true; }
     },
     point: function (t, z, i) {
       if (z === 'act') { pop(); return; }
-      if (z === 'kfitem') { t.f.zone = 'list'; t.f.i = i; if (kifliDoneOn() && !kif.next) this.key(t, 'ok'); }
+      if (z === 'kfitem') { t.f.zone = 'list'; t.f.i = i; if (kfChecking()) this.key(t, 'ok'); }
     }
   };
 
@@ -4519,27 +4538,27 @@
       setHTML(el.acts, '<button type="button" tabindex="-1" class="btn is-focus" data-z="act" data-i="0" data-action="pair.ok"><span>' + T(st.phase === 'done' ? 'Done' : st.phase === 'failed' ? 'Try again' : 'Close') + '</span></button>');
     },
     kifli: function (t, el) {
-      var n = kif.next, d = !n && kifliDoneOn() ? kif.done.order : null, o = n || d, done = !n && !!d, list = o && o.list || [], step, mins, ticks = kifliTicks(), nTicked = 0;
+      var n = kif.next, d = !n && kifliDoneOn() ? kif.done.order : null, o = n || d, done = !n && !!d, check = done || !!(n && n.arrived), list = o && o.list || [], step, mins, ticks = kifliTicks(), nTicked = 0;
       var rows = Math.ceil(list.length / 2), pages, rest, first, html, focus = list.length && t.f.zone === 'list' ? clamp(t.f.i || 0, 0, list.length - 1) : -1;
       if (focus >= 0) t.f.i = focus;
       /* The steps Kifli tells about: placed; packing ("Készül…"); on the way ("…úton van"); delivered. */
       step = done ? 3 : n && n.onWay ? 2 : n && n.title ? 1 : 0;
-      el.kick.textContent = 'Kifli · ' + (done ? T('Delivered') : n ? (n.delayed ? T('Delayed') : n.onWay ? T('On the way') : kfDay(n.slot.day)) : T('Next delivery'));
-      el.big.className = 'kf-big' + (n && n.delayed ? ' is-late' : '') + (done ? ' is-done' : '');
+      el.kick.textContent = 'Kifli · ' + (done ? T('Delivered') : n ? (n.arrived ? T('Arriving') : n.delayed ? T('Delayed') : n.onWay ? T('On the way') : kfDay(n.slot.day)) : T('Next delivery'));
+      el.big.className = 'kf-big' + (n && n.delayed ? ' is-late' : '') + (done ? ' is-done' : '') + (n && !n.eta ? ' is-slot' : '');
       /* The estimate in large type, its "about" small in front, so it fits on one line in every language. */
       setHTML(el.big, n && n.eta ? '<span class="kf-about">' + esc(T('about {0}', '').trim()) + '</span> ' + esc(kfTime(n.eta)) : esc(n ? kfSlot(n) : done ? (kif.done.noTime ? T('Delivered') : fmtHM(kif.done.at)) : T('No delivery on the way')));
-      mins = n && n.onWay && n.eta ? Math.round((kfAt(n.slot, n.eta) - Date.now()) / 60000) : 0;
+      mins = n && n.onWay && !n.arrived && n.eta ? Math.round((kfAt(n.slot, n.eta) - Date.now()) / 60000) : 0;
       setHTML(el.slot, esc(o && o.slot ? kfDay(o.slot.day) + ' · ' + T('Slot {0}', kfSlot(o)) + (mins > 0 ? ' · ' + T('{0} min to go', mins) : '') : ''));
       setHTML(el.tl, o ? [[T('Placed'), (o.placed ? kfTime(o.placed) : '') + (n && kfAddable(n) ? (o.placed ? ' · ' : '') + kfAddText(n) : '')], [T('Packed'), step === 1 ? n.title : ''], [T('On the way'), step >= 2 && o.extra ? o.extra : ''], [T('Delivered'), done && !kif.done.noTime ? fmtHM(kif.done.at) : '']].map(function (s, i) {
         return '<li class="kf-st' + (i <= step ? ' is-on' : '') + (i === step ? ' is-now' : '') + '"><b>' + esc(s[0]) + '</b>' + (s[1] ? '<i>' + esc(s[1]) + '</i>' : '') + '</li>';
       }).join('') : '');
-      setHTML(el.msg, esc(done ? T('Check that everything arrived: OK ticks an item.') : n ? (n.message ? '„' + n.message + '”' : T('Kifli has not sent an estimate yet. The booked slot is shown.')) : kif.err ? kifliErrText(kif.err) : ''));
+      setHTML(el.msg, esc(done ? T('Check that everything arrived: OK ticks an item.') : n && n.arrived ? T('The courier is arriving. Check that everything arrived: OK ticks an item.') : n ? (n.message ? '„' + n.message + '”' : T('Kifli has not sent an estimate yet. The booked slot is shown.')) : kif.err ? kifliErrText(kif.err) : ''));
       list.forEach(function (it, i) { if (ticks[i]) nTicked++; });
-      setHTML(el.prog, done && list.length ? '<p>' + esc(T('{0} / {1} ticked', nTicked, list.length)) + '</p><span class="kf-bar"><i style="width:' + (nTicked / list.length * 100).toFixed(1) + '%"></i></span>' : '');
+      setHTML(el.prog, check && list.length ? '<p>' + esc(T('{0} / {1} ticked', nTicked, list.length)) + '</p><span class="kf-bar"><i style="width:' + (nTicked / list.length * 100).toFixed(1) + '%"></i></span>' : '');
       el.close.className = 'btn kf-close' + (focus < 0 ? ' is-focus' : '');
       el.items.hidden = !list.length;
       setHTML(el.ihead, esc(T('In the order')) + '<span>' + esc(T('{0} items', o && o.items || list.length)) + '</span>');
-      el.items.className = 'kf-items' + (done ? ' is-check' : '');
+      el.items.className = 'kf-items' + (check ? ' is-check' : '');
       pages = Math.max(1, Math.ceil(rows / KF_ROWS));
       if (focus >= 0) t.f.page = Math.floor(Math.floor(focus / 2) / KF_ROWS);
       t.f.page = clamp(t.f.page || 0, 0, pages - 1);
@@ -4557,7 +4576,7 @@
          ticker between two rows; rebuilding the page (and its photos) on every press made the steps stutter. */
       html = list.slice(first, first + KF_ROWS * 2).map(function (it, j) {
         var i = first + j;
-        return '<div class="kf-row' + (done && ticks[i] ? ' is-ticked' : '') + '" data-z="kfitem" data-i="' + i + '">' + (done ? '<span class="kf-ck">' + icon('check') + '</span>' : '')
+        return '<div class="kf-row' + (check && ticks[i] ? ' is-ticked' : '') + '" data-z="kfitem" data-i="' + i + '">' + (check ? '<span class="kf-ck">' + icon('check') + '</span>' : '')
           + (it.img ? '<img class="kf-img" src="' + esc(it.img) + '" alt="">' : '<span class="kf-img is-empty"></span>')
           + '<span class="kf-name">' + esc(it.name) + '</span><span class="kf-qty">' + esc((it.n > 1 ? it.n + ' × ' : '') + it.size) + '</span></div>';
       }).join('');
@@ -4570,7 +4589,7 @@
       marquee(el.list);
       rest = list.length - first - KF_ROWS * 2;
       setHTML(el.more, pages > 1 ? esc(T('Page {0} of {1}', t.f.page + 1, pages) + (rest > 0 ? ' · ▼ ' + T('{0} more', rest) : '')) : '');
-      setHTML(el.hint, (focus >= 0 && done ? '<span><span class="remote-key">OK</span>' + esc(T('Tick')) + '</span>' : focus < 0 ? '<span><span class="remote-key">OK</span>' + esc(T('Close')) + '</span>' : '')
+      setHTML(el.hint, (focus >= 0 && check ? '<span><span class="remote-key">OK</span>' + esc(T('Tick')) + '</span>' : focus < 0 ? '<span><span class="remote-key">OK</span>' + esc(T('Close')) + '</span>' : '')
         + (list.length ? '<span><span class="remote-key">◀ ▶ ▲ ▼</span>' + esc(T('Items')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>');
     },
     calmonth: function (t, el) {

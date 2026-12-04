@@ -1514,6 +1514,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .kf-big{margin:12px 0 6px;font-size:96px;line-height:1.02;font-weight:600;letter-spacing:-2px;font-variant-numeric:tabular-nums}
 .kf-big.is-late{color:#f3cf96}
 .kf-big.is-done{color:#bfe3b9}
+.kf-big.is-slot{font-size:64px;letter-spacing:-1px;margin:22px 0 14px}
 .kf-slot{font-size:25px;opacity:.8}
 .kf-tl{position:relative;list-style:none;margin:34px 0 0;padding:0 0 0 44px}
 .kf-tl:before{content:'';position:absolute;left:11px;top:32px;bottom:32px;width:3px;border-radius:2px;background:rgba(255,255,255,.18)}

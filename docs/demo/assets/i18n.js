@@ -415,6 +415,8 @@ window.CleanFrameI18n = {
     'about {0}': 'kb. {0}',
     'Delayed': 'Késik',
     'On the way': 'Úton',
+    'Arriving': 'Érkezik',
+    'The courier is arriving. Check that everything arrived: OK ticks an item.': 'Érkezik a futár. Nézd végig, megjött-e minden: OK a tételen kipipálja.',
     'Delivered': 'Kiszállítva',
     'Shows your next Kifli delivery beside the song: the day, and Kifli’s estimated arrival or the booked time slot. HomeDeck only reads your orders.': 'A következő Kifli-kiszállításodat mutatja a dal mellett: a napot, és a Kifli becsült érkezési idejét vagy a foglalt idősávot. A HomeDeck csak olvassa a rendeléseidet.',
     'Next delivery on Home': 'Következő kiszállítás a Kezdőlapon',

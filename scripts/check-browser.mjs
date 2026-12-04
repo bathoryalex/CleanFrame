@@ -1258,6 +1258,8 @@ try {
       && /várhatóan 17:22-kor kézbesíti/.test(document.querySelector('.kf-msg').textContent) && /25/.test(document.querySelector('.kf-items-head').textContent)));
     check('The timeline shows placed at its time and packing as the current step', await current.evaluate(() => { const st = [...document.querySelectorAll('.kf-st')];
       return st.length === 4 && /11:01/.test(st[0].textContent) && st[1].classList.contains('is-now') && /Készül a rendelésed!/.test(st[1].textContent) && !st[2].classList.contains('is-on') && !document.querySelector('.kf-ck'); }));
+    check('Without an estimate the booked slot is set smaller, so it fits the card', await current.evaluate(() => { const m = document.querySelector('.kf-main'), b = document.createElement('p'); b.className = 'kf-big is-slot'; b.textContent = '20:00–20:15'; m.appendChild(b);
+      const r = b.getBoundingClientRect(), w = b.scrollWidth, box = m.getBoundingClientRect(); b.remove(); return r.left + w <= box.right - 30; }));
     check('The details list the products with count, pack size and photo', await current.evaluate(() => { const rows = [...document.querySelectorAll('.kf-row')];
       return rows.length === 18 && rows[0].querySelector('.kf-name').textContent === 'Sample bread' && rows[0].querySelector('.kf-qty').textContent === '2 × 500 g' && /^https:\/\/cdn\.kifli\.hu\//.test(rows[0].querySelector('.kf-img').getAttribute('src'))
         && rows[1].querySelector('.kf-qty').textContent === '1 l' && rows[2].querySelector('.kf-img.is-empty'); }));
@@ -1305,6 +1307,20 @@ try {
     K.upcoming.deliveryAnnouncements[0].isDelayed = true; K.upcoming.deliveryAnnouncements[0].content = 'Sajnos késünk. A rendelésed várhatóan <span>17:58-kor</span> érkezik.'; K.sse = true;
     await current.reload(); await ready(); await current.waitForFunction(() => document.querySelector('.cap-kifli.is-late'));
     check('A late order turns the card amber and shows the new estimate', await current.evaluate(() => /(Delayed|Késik)/.test(document.querySelector('.kifli-k').textContent) && /17:58/.test(document.querySelector('.kifli-t').textContent)));
+    // The courier arrives: Kifli withdraws its message a few minutes before the order counts as delivered.
+    K.sse = false; const late = K.upcoming.deliveryAnnouncements; K.upcoming.deliveryAnnouncements = [];
+    await upTop(); await nav('left'); await nav('ok');
+    await current.waitForFunction(() => /(Arriving|Érkezik)/.test((document.querySelector('.kf-k') || {}).textContent || ''), null, { timeout: 10000 });
+    check('Without Kifli’s message after On the way the order is arriving: the progress and the last estimate stay', await current.evaluate(() => { const st = [...document.querySelectorAll('.kf-st')];
+      return st[2].classList.contains('is-now') && st[1].classList.contains('is-on') && /3 táskát kézbesít/.test(st[2].textContent) && /17:58/.test(document.querySelector('.kf-big').textContent) && !document.querySelector('.kf-big.is-slot')
+        && /(The courier is arriving|Érkezik a futár)/.test(document.querySelector('.kf-msg').textContent); }));
+    check('While it arrives every item has a tick circle and the count shows', await current.evaluate(() => document.querySelectorAll('.kf-ck').length === 18 && !!document.querySelector('.kf-prog .kf-bar')));
+    if (await current.evaluate(() => !!document.querySelector('.kf-close.is-focus'))) await nav('right');
+    await nav('ok');
+    check('OK ticks an item while the order arrives', await current.evaluate(() => document.querySelector('.kf-row[data-i="0"]').classList.contains('is-ticked') && /1 \/ 25/.test(document.querySelector('.kf-prog').textContent)));
+    await nav('ok'); await nav('back');
+    check('The Home card says it is arriving, with the last estimate', await current.evaluate(() => /(Arriving|Érkezik)/.test(document.querySelector('.kifli-k').textContent) && /17:58/.test(document.querySelector('.kifli-t').textContent)));
+    K.upcoming.deliveryAnnouncements = late;
     // Delivered: the order leaves the upcoming list and Kifli reports it delivered.
     K.upcoming = { success: true, data: null, message: 'No upcoming orders found. You don\'t have any active or upcoming orders at the moment.', is_empty: true }; K.sse = false;
     await upTop(); await nav('left'); await nav('ok');

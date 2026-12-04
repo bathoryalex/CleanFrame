@@ -641,3 +641,8 @@ Events are one grid, so names, times and titles line up in columns across both d
 ## 0.61.2
 
 - **Kifli: moving between products without stutter.** Each arrow press rebuilt the page's rows, photos included, to move the focus. The rows are now built without the focus and rebuilt only when the page, the order or a tick changes; a move takes the focus class and the ticker off one row and puts them on the other (`kfFocusRow`).
+
+## 0.61.3
+
+- **Kifli: the minutes between the courier's arrival and "Delivered".** Kifli withdraws its delivery message when the courier arrives, while the order is still in the upcoming list for a few more minutes. Without a message the sheet fell back to *Placed*, the large estimate turned into the booked slot (too wide for the card) and nothing could be ticked until Kifli reported the order delivered. What an order has shown is now kept while it stays the same order (`kfCarry`: on the way, Kifli's title, the last estimate, the bags line). An order that was on the way and has no message is *Arriving*: the card and the sheet say so, the timeline stays at *On the way* with the last estimate, the sheet explains that the courier is arriving and the items can be ticked already; the ticks carry over to the delivered order. While arriving, Kifli is asked every 30 seconds, so *Delivered* follows soon after Kifli reports it.
+- **Booked slot in the sheet.** Without an estimate the slot ("20:00–20:15") is set at 64 px instead of 96 px, so it fits the status card.
