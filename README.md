@@ -28,7 +28,7 @@ This repo uses [Nathan Clark's CleanFrame](https://github.com/nthnclrk/CleanFram
 
 | Kifli: on the way | Kifli: delivered, ticking off what arrived |
 | --- | --- |
-| ![Kifli details on the way: a status card with about 18:34 in large type, today, the slot 18:30–18:45 and 16 minutes to go, a timeline Placed 14:19, Packed, On the way with how many bags the courier brings, Delivered still to come, and Kifli's message; on the right the products in two columns with a photo, the name and the count](docs/images/frame-home-kifli.jpg) | ![Kifli details after delivery: Delivered at 18:19 in green, the whole timeline done, and in the list a tick circle per product; six are ticked, faded and struck through, a bar shows 6 of 16 ticked](docs/images/frame-home-kifli-done.jpg) |
+| ![Kifli details on the way: a status card with about 18:34 in large type, today, the slot 18:30–18:45 and 16 minutes to go, a timeline Placed 14:19, Packed, On the way with how many bags the courier brings, Delivered still to come, and Kifli's message; on the right the products in two columns with a photo, the name and the count, nine rows to a page, and under them Page 1 of 2 with two more](docs/images/frame-home-kifli.jpg) | ![Kifli details after delivery: Delivered at 18:19 in green, the whole timeline done, and in the list a tick circle per product; six are ticked, faded and struck through, a bar shows 6 of 20 ticked](docs/images/frame-home-kifli-done.jpg) |
 
 | Calendar month | Weather forecast |
 | --- | --- |
