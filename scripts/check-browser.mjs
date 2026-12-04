@@ -66,7 +66,14 @@ function installHarness({ seed, legacy, mock, catalog, minuteMs, catalogFailure,
   if (noFontAPI) Object.defineProperty(document, 'fonts', { configurable: true, value: undefined });
   if (!mock) return;
   window.__tv = { catalog, catalogFailure: !!catalogFailure, launchFailure: false, holdCatalog: false, pending: [], calls: [], catalogCalls: 0 };
+  window.__keys = [];
   window.tizen = {
+    tvinputdevice: {
+      registerKey(name) { if (!window.__keys.includes(name)) window.__keys.push(name); },
+      registerKeyBatch(names) { names.forEach(n => window.tizen.tvinputdevice.registerKey(n)); },
+      unregisterKey(name) { window.__keys = window.__keys.filter(n => n !== name); },
+      getSupportedKeys() { return []; }
+    },
     ApplicationControlData: function (key, value) { this.key = key; this.value = value; },
     ApplicationControl: function (operation, uri, mime, category, data) { Object.assign(this, { operation, uri, mime, category, data }); },
     application: {
@@ -181,7 +188,7 @@ async function page(options = {}) {
   // Kifli: a local stand-in for identity.kifli.hu (registration, tokens) and the MCP server (JSON-RPC).
   const kday = (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date());
   current.__kifli = { code: false, registers: [], tokens: [], calls: [], sse: false, day: kday,
-    upcoming: { success: true, orders: [{ id: 1020000001, itemsCount: 25, deliveryType: 'COURIER', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' }, state: 'UPCOMING', items: [{ name: 'Sample bread', textualAmount: '500 g', amount: 2, images: ['https://cdn.kifli.hu/images/grocery/products/1/1.jpg'] }, { name: 'Sample juice', textualAmount: '1 l', amount: 1, images: ['https://cdn.kifli.hu/images/grocery/products/2/2.jpg'] }, { name: 'Sample photo elsewhere with a very long product name that goes on and on, sliced and smoked slowly for a long time', textualAmount: '1 db', amount: 1, images: ['https://example.com/x.jpg'] }].concat(Array.from({ length: 15 }, (_, i) => ({ name: 'Sample item ' + (i + 4), textualAmount: '100 g', amount: 1 }))), orderTime: kday + 'T11:01:24.000+0100', address: 'Sample street 1', deliveryNote: 'Sample note' }],
+    upcoming: { success: true, orders: [{ id: 1020000001, itemsCount: 25, deliveryType: 'COURIER', deliverySlot: { type: 'ON_TIME', timeRange: kday + ' 17:30-17:45' }, state: 'UPCOMING', items: [{ name: 'Sample bread', textualAmount: '500 g', amount: 2, images: ['https://cdn.kifli.hu/images/grocery/products/1/1.jpg'] }, { name: 'Sample juice', textualAmount: '1 l', amount: 1, images: ['https://cdn.kifli.hu/images/grocery/products/2/2.jpg'] }, { name: 'Sample photo elsewhere with a very long product name that goes on and on, sliced and smoked slowly for a long time', textualAmount: '1 db', amount: 1, images: ['https://example.com/x.jpg'] }].concat(Array.from({ length: 22 }, (_, i) => ({ name: 'Sample item ' + (i + 4), textualAmount: '100 g', amount: 1 }))), orderTime: kday + 'T11:01:24.000+0100', address: 'Sample street 1', deliveryNote: 'Sample note' }],
       message: 'Found 1 upcoming orders.', deliveryAnnouncements: [{ type: 'positive', closable: false, title: 'Készül a rendelésed!', content: 'A termékeket most helyezzük a táskákba. A rendelésed várhatóan <span>17:22-kor</span> kézbesíti a futár. Nemsokára találkozunk!',
         buttons: [{ text: 'A rendeléshez', link: '/felhasznalo/rendelesek?orderId=1020000001' }], updatedAt: '2026-11-26T13:49:19+01:00', isDelayed: false }] },
     delivered: { success: true, data: null, is_empty: true },
@@ -910,6 +917,47 @@ try {
     await current.waitForFunction(() => document.querySelector('.np-vol-pct').textContent === '70%', null, { timeout: 15000 });
     check('A volume changed elsewhere shows up on the pill', true);
   });
+  await run('Spotify: the remote’s volume keys set the music on Now playing', async () => {
+    await page();
+    await current.evaluate(() => localStorage.setItem('cleanframe.spotify.v1', JSON.stringify({ refresh: 'AQtest', access: 'BQtest', until: Date.now() + 3600000 })));
+    current.__spotify.volume = 40; current.__spotify.supportsVolume = true; current.__spotify.volumeUrl = '';
+    await current.reload(); await ready();
+    await current.waitForFunction(() => document.querySelector('.cap-music'));
+    const vk = () => current.evaluate(() => window.__keys.filter(n => /^Volume/.test(n)).sort());
+    const pct = () => current.evaluate(() => document.querySelector('.np-vol-pct').textContent);
+    const press = (code, repeat) => current.evaluate(([c, r]) => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, repeat: r, bubbles: true })); if (!r) document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, [code, !!repeat]);
+    check('On Home the volume keys stay with the TV', same(await vk(), []), await vk());
+    await press(447);
+    check('On Home a volume key changes nothing in the app', current.__spotify.volume === 40 && !current.__spotify.volumeUrl);
+    await upTop(); await nav('left', 'ok');
+    await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying');
+    check('Now playing takes Volume up, down and mute from the TV', same(await vk(), ['VolumeDown', 'VolumeMute', 'VolumeUp']), await vk());
+    await press(447); await press(447);
+    check('Volume up raises the music by 5 % a press', (await pct()) === '50%');
+    await press(448);
+    check('Volume down lowers it by 5 %', (await pct()) === '45%');
+    await current.waitForTimeout(600);
+    check('The new volume is sent to the Spotify device', /volume_percent=45/.test(current.__spotify.volumeUrl || ''), current.__spotify.volumeUrl);
+    await press(449);
+    check('Mute sets the music to 0 % with the muted icon', (await pct()) === '0%' && await current.evaluate(() => /M16 9\.5l5 5/.test(document.querySelector('.np-vol-val').innerHTML)));
+    await press(449);
+    check('Mute again brings back the volume before', (await pct()) === '45%');
+    await press(447); await press(447, true); await press(447, true); await press(447, true);
+    check('A held key steps at most every 200 ms, not with every repeat', (await pct()) === '50%');
+    await current.waitForTimeout(250); await press(447, true);
+    check('After 200 ms the held key steps again', (await pct()) === '55%');
+    for (let i = 0; i < 12; i++) await press(447);
+    check('The volume stops at 100 %', (await pct()) === '100%');
+    await nav('back');
+    check('Leaving Now playing gives the volume keys back to the TV', (await current.evaluate(() => ShoreQA.where().view)) === 'home' && same(await vk(), []), await vk());
+    current.__spotify.supportsVolume = false;
+    await current.reload(); await ready();
+    await current.waitForFunction(() => document.querySelector('.cap-music'));
+    await upTop(); await nav('left', 'ok');
+    await current.waitForFunction(() => ShoreQA.where().view === 'nowplaying');
+    check('When the device takes no volume, the keys stay with the TV', same(await vk(), []), await vk());
+    current.__spotify.supportsVolume = true;
+  });
   await run('Spotify: song facts from Wikipedia on Now playing', async () => {
     const W = () => current.__wiki;
     await page();
@@ -1211,7 +1259,7 @@ try {
     check('The timeline shows placed at its time and packing as the current step', await current.evaluate(() => { const st = [...document.querySelectorAll('.kf-st')];
       return st.length === 4 && /11:01/.test(st[0].textContent) && st[1].classList.contains('is-now') && /Készül a rendelésed!/.test(st[1].textContent) && !st[2].classList.contains('is-on') && !document.querySelector('.kf-ck'); }));
     check('The details list the products with count, pack size and photo', await current.evaluate(() => { const rows = [...document.querySelectorAll('.kf-row')];
-      return rows.length === 18 && rows[0].querySelector('.kf-name').textContent === 'Sample bread' && rows[0].querySelector('.kf-qty').textContent === '2 × 500 g' && /^https:\/\/cdn\.kifli\.hu\//.test(rows[0].querySelector('.kf-img').getAttribute('src'))
+      return rows.length === 25 && rows[0].querySelector('.kf-name').textContent === 'Sample bread' && rows[0].querySelector('.kf-qty').textContent === '2 × 500 g' && /^https:\/\/cdn\.kifli\.hu\//.test(rows[0].querySelector('.kf-img').getAttribute('src'))
         && rows[1].querySelector('.kf-qty').textContent === '1 l' && rows[2].querySelector('.kf-img.is-empty'); }));
     check('Before delivery the sheet opens on Close', await current.evaluate(() => document.querySelector('.kf-close').classList.contains('is-focus') && !document.querySelector('.kf-row.is-focus')));
     await nav('down');
@@ -1220,13 +1268,26 @@ try {
     check('The focused long name scrolls, the others end with an ellipsis', await current.evaluate(() => { const r = document.querySelectorAll('.kf-row'); return r[3].classList.contains('is-focus') && !!r[3].querySelector('.mq') && !r[2].querySelector('.mq'); }));
     await nav('left'); await current.waitForTimeout(1600);
     check('On the long name the ticker runs', await current.evaluate(() => !!document.querySelectorAll('.kf-row')[2].querySelector('.mq.is-moving')));
-    for (let i = 0; i < 10; i++) await nav('down');
+    const kfPage = () => current.evaluate(() => ({ t: document.querySelector('.kf-list').style.transform, more: document.querySelector('.kf-more').textContent, shown: [...document.querySelectorAll('.kf-row')].filter(r => { const x = r.getBoundingClientRect(), v = document.querySelector('.kf-view').getBoundingClientRect(); return x.top >= v.top - 1 && x.bottom <= v.bottom + 1; }).length }));
+    const p1 = await kfPage();
+    check('Nine rows, eighteen items, fit on a page; the page number and what follows show under the list', p1.t === 'translate3d(0px, 0px, 0px)' && p1.shown === 18 && /(Page 1 of 2|1\/2\. oldal)/.test(p1.more) && /7/.test(p1.more), p1);
+    for (let i = 0; i < 7; i++) await nav('down');
+    const p2 = await kfPage();
+    check('Down within the page moves the focus, the list stays', p2.t === 'translate3d(0px, 0px, 0px)', p2);
+    await nav('down');
+    const p3 = await kfPage();
+    check('Down past the last row turns a whole page', p3.t === 'translate3d(0px, -756px, 0px)' && /(Page 2 of 2|2\/2\. oldal)/.test(p3.more) && await current.evaluate(() => document.querySelectorAll('.kf-row')[18].classList.contains('is-focus')), p3);
+    for (let i = 0; i < 5; i++) await nav('down');
     const kfDown = await current.evaluate(() => document.querySelector('.kf-list').style.transform);
-    for (let i = 0; i < 10; i++) await nav('up');
+    for (let i = 0; i < 3; i++) await nav('up');
+    const kfMid = await current.evaluate(() => document.querySelector('.kf-list').style.transform);
+    await nav('up');
     const kfUp = await current.evaluate(() => document.querySelector('.kf-list').style.transform);
     check('A very long product name does not push the columns off the screen', await current.evaluate(() => { const v = document.querySelector('.kf-view').getBoundingClientRect();
       return [...document.querySelectorAll('.kf-row')].every(r => { const x = r.getBoundingClientRect(); return x.left >= v.left - 1 && x.right <= v.right + 1; }) && document.querySelector('.kf-view').getBoundingClientRect().right <= 1800 + 1; }));
-    check('Down scrolls the two-column list to its end, Up brings it back', kfDown === 'translate3d(0px, -184px, 0px)' && kfUp === 'translate3d(0px, 0px, 0px)', [kfDown, kfUp]);
+    check('The last page stays put at the end; Up past its first row turns back a whole page', kfDown === 'translate3d(0px, -756px, 0px)' && kfMid === 'translate3d(0px, -756px, 0px)' && kfUp === 'translate3d(0px, 0px, 0px)', [kfDown, kfMid, kfUp]);
+    check('The page fits in the sheet above the remote hints', await current.evaluate(() => { const m = document.querySelector('.kf-more').getBoundingClientRect(), v = document.querySelector('.kf-view').getBoundingClientRect(), h = document.querySelector('.kf-hint').getBoundingClientRect(), k = document.querySelector('.kf').getBoundingClientRect();
+      return v.bottom <= k.bottom + 1 && m.bottom <= k.bottom + 1 && m.top >= v.bottom - 1 && h.top >= k.bottom; }), await current.evaluate(() => ['.kf', '.kf-view', '.kf-more', '.kf-hint', '.kf-items'].map(e => { const r = document.querySelector(e).getBoundingClientRect(); return e + ' ' + r.top + '-' + r.bottom; })));
     check('The products stay in memory only', await current.evaluate(() => !/Sample bread/.test(JSON.stringify(localStorage))));
     await nav('back');
     check('Back closes the details', (await state()).view === 'home');
@@ -1251,14 +1312,14 @@ try {
     check('The card says Delivered with a tick', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kifli-k').textContent) && !!document.querySelector('.cap-kifli.is-done .kifli-mark svg')));
     await upTop(); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-row').length);
     check('After delivery the details still list the products, with their photos and a tick circle each', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kf-k').textContent)
-      && document.querySelectorAll('.kf-row').length === 18 && !!document.querySelector('.kf-row img.kf-img') && document.querySelectorAll('.kf-ck').length === 18 && document.querySelectorAll('.kf-st.is-on').length === 4));
+      && document.querySelectorAll('.kf-row').length === 25 && !!document.querySelector('.kf-row img.kf-img') && document.querySelectorAll('.kf-ck').length === 25 && document.querySelectorAll('.kf-st.is-on').length === 4));
     await nav('ok'); await nav('right'); await nav('ok'); await nav('down'); await nav('ok'); await nav('ok');
     check('OK ticks the focused item and again unticks it; the arrows move between the two columns', await current.evaluate(() => { const r = [...document.querySelectorAll('.kf-row')];
-      return r[0].classList.contains('is-ticked') && r[1].classList.contains('is-ticked') && !r[3].classList.contains('is-ticked') && r[3].classList.contains('is-focus') && /2 \/ 18/.test(document.querySelector('.kf-prog').textContent); }));
+      return r[0].classList.contains('is-ticked') && r[1].classList.contains('is-ticked') && !r[3].classList.contains('is-ticked') && r[3].classList.contains('is-focus') && /2 \/ 25/.test(document.querySelector('.kf-prog').textContent); }));
     for (let i = 0; i < 8; i++) await nav('down');
-    check('Moving down to the last items scrolls the list', await current.evaluate(() => document.querySelector('.kf-list').style.transform !== 'translate3d(0px, 0px, 0px)' && document.querySelectorAll('.kf-row')[17].classList.contains('is-focus')));
+    check('Moving down past the first page turns to the next page', await current.evaluate(() => document.querySelector('.kf-list').style.transform === 'translate3d(0px, -756px, 0px)' && document.querySelectorAll('.kf-row')[19].classList.contains('is-focus')));
     await nav('back'); await upTop(); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelector('.kf-prog'));
-    check('The ticks stay while the TV is on', await current.evaluate(() => /2 \/ 18/.test(document.querySelector('.kf-prog').textContent)));
+    check('The ticks stay while the TV is on', await current.evaluate(() => /2 \/ 25/.test(document.querySelector('.kf-prog').textContent)));
     await nav('left');
     check('Left from the left column reaches Close', await current.evaluate(() => document.querySelector('.kf-close').classList.contains('is-focus') && !document.querySelector('.kf-row.is-focus')));
     await nav('right');

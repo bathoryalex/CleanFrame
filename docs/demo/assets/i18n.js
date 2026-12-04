@@ -496,6 +496,7 @@ window.CleanFrameI18n = {
     'Check that everything arrived: OK ticks an item.': 'Nézd végig, megjött-e minden: OK a tételen kipipálja.',
     '{0} / {1} ticked': '{0} / {1} kipipálva',
     '{0} more': 'még {0} tétel',
+    'Page {0} of {1}': '{0}/{1}. oldal',
     'Tick': 'Kipipálás',
     'Items': 'Tételek',
     'Default': 'Alapértelmezett',

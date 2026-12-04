@@ -4,14 +4,14 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.60.1';
+  var APP_VERSION = '0.61.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
   var ED_ROW = 80, ED_SEP = 56, ED_VIEW = 752, STRIP_PITCH = 188;
   var WALL_VISIBLE = 6, WALL_ROW = 92, WALL_DELAY = 200;
   var KEYS = { 37: 'left', 38: 'up', 39: 'right', 40: 'down', 13: 'ok', 27: 'back', 8: 'back', 10009: 'back', 461: 'back', 403: 'red', 404: 'green', 405: 'yellow', 406: 'blue', 427: 'chup', 428: 'chdown', 458: 'guide',
-    10252: 'playpause', 179: 'playpause', 415: 'play', 19: 'pause', 417: 'ffwd', 412: 'rew', 10233: 'tracknext', 176: 'tracknext', 10232: 'trackprev', 177: 'trackprev' };
+    10252: 'playpause', 179: 'playpause', 415: 'play', 19: 'pause', 417: 'ffwd', 412: 'rew', 10233: 'tracknext', 176: 'tracknext', 10232: 'trackprev', 177: 'trackprev', 447: 'volup', 448: 'voldown', 449: 'volmute' };
   var FULL = 'Home holds nine apps. Remove one first.', LAST = 'Home needs one app';
 
   /* Default Home row: configured in fork.js. */
@@ -2158,6 +2158,28 @@
       render(); spotifyPoll(1200);
     }, to);
   }
+  /* The remote's volume keys: while Now playing is open and the device the music plays on takes a volume,
+     they are registered with the TV and change that device's volume like the pill (5 % a press; held, a
+     step every 200 ms; Mute goes to 0 and back). Anywhere else they are given back and set the TV. */
+  var VOL_KEYS = { volup: 'VolumeUp', voldown: 'VolumeDown', volmute: 'VolumeMute' }, volKeysOn = false, volRepeatAt = 0, volBefore = 0;
+  function volumeKeysWanted() { return top().id === 'nowplaying' && spotifyOn() && volumeAvailable(spot.now); }
+  function syncVolumeKeys() {
+    var want = volumeKeysWanted();
+    if (want === volKeysOn || !window.tizen || !tizen.tvinputdevice) return;
+    volKeysOn = want;
+    Object.keys(VOL_KEYS).forEach(function (k) {
+      try { if (want) tizen.tvinputdevice.registerKey(VOL_KEYS[k]); else tizen.tvinputdevice.unregisterKey(VOL_KEYS[k]); } catch (e) { /* not on this remote */ }
+    });
+  }
+  function volumeKey(k, held) {
+    var n = spot.now, v;
+    if (!volumeKeysWanted()) return;
+    if (held && (k === 'volmute' || Date.now() - volRepeatAt < 200)) return;
+    volRepeatAt = Date.now();
+    v = Math.round(n.volume);
+    if (k === 'volmute') { if (v > 0) { volBefore = v; setVolume(0); } else setVolume(volBefore || 20); }
+    else setVolume(v + (k === 'volup' ? 5 : -5));
+  }
   /* Speakers report back a volume near, not at, the one that was set: an Echo set to 42 % answers 38, then
      41, while it plays at the new level. Showing each report made the presses look miscounted, so after a
      change the pill keeps the value you chose as long as Spotify's reports stay within 8 % of it on the
@@ -2327,13 +2349,14 @@
       + '<span class="kifli-mark">' + icon(n ? 'van' : 'check') + '</span><span class="kifli-text"><span class="kifli-k">Kifli · ' + esc(small) + '</span><span class="kifli-t">' + esc(big) + '</span></span></span>';
   }
   /* Before delivery the sheet opens on Close; after it, on the first item to tick. */
-  function openKifli() { push({ id: 'kifli', f: { b: 0, top: 0, i: 0, zone: kif.next ? 'close' : 'list' } }); kifliPoll(true); }
+  function openKifli() { push({ id: 'kifli', f: { b: 0, page: 0, i: 0, zone: kif.next ? 'close' : 'list' } }); kifliPoll(true); }
   /* Ticks for checking a delivered order, per order and item, kept in memory only. */
   var kifTicks = { id: 0, on: {} };
   function kifliTicks() { var id = kif.done && kif.done.id || 0; if (kifTicks.id !== id) kifTicks = { id: id, on: {} }; return kifTicks.on; }
-  /* Two columns of items, seven rows in view. The arrows move between the items (the list follows) and
-     Left from the left column reaches Close; after delivery OK ticks the focused item. */
-  var KF_ROWS = 7, KF_ROW_H = 92;
+  /* Two columns of items, nine rows to a page. The arrows move between the items and Left from the left
+     column reaches Close; stepping past the last row of a page turns to the next page, so the list moves
+     a whole page at a time, not row by row. After delivery OK ticks the focused item. */
+  var KF_ROWS = 9, KF_ROW_H = 84;
   V.kifli = {
     sheet: true,
     key: function (t, k) {
@@ -2831,7 +2854,7 @@
   }
   function closeRemoteTest() {
     rt.registered.forEach(function (name) { try { tizen.tvinputdevice.unregisterKey(name); } catch (e) { /* already gone */ } });
-    rt.registered = []; slotRegistered = {};
+    rt.registered = []; slotRegistered = {}; volKeysOn = false;
     syncSlotKeys();
     pop();
   }
@@ -3136,6 +3159,7 @@
     renderWifiOverlay(t);
     renderNowPlayingOverlay(t);
     renderFocusStatus(t);
+    syncVolumeKeys();
     if (alexaToast) { if (alexa.toast && alexaToast.textContent !== alexa.toast) alexaToast.textContent = alexa.toast; alexaToast.className = 'alexa-toast' + (alexa.toast ? ' is-on' : ''); }
     syncVideo();
   }
@@ -4490,7 +4514,7 @@
     },
     kifli: function (t, el) {
       var n = kif.next, d = !n && kifliDoneOn() ? kif.done.order : null, o = n || d, done = !n && !!d, list = o && o.list || [], step, mins, ticks = kifliTicks(), nTicked = 0;
-      var rows = Math.ceil(list.length / 2), focus = list.length && t.f.zone === 'list' ? clamp(t.f.i || 0, 0, list.length - 1) : -1;
+      var rows = Math.ceil(list.length / 2), pages, rest, focus = list.length && t.f.zone === 'list' ? clamp(t.f.i || 0, 0, list.length - 1) : -1;
       if (focus >= 0) t.f.i = focus;
       /* The steps Kifli tells about: placed; packing ("Készül…"); on the way ("…úton van"); delivered. */
       step = done ? 3 : n && n.onWay ? 2 : n && n.title ? 1 : 0;
@@ -4515,11 +4539,13 @@
           + (it.img ? '<img class="kf-img" src="' + esc(it.img) + '" alt="">' : '<span class="kf-img is-empty"></span>')
           + '<span class="kf-name">' + (i === focus ? mq(it.name) : esc(it.name)) + '</span><span class="kf-qty">' + esc((it.n > 1 ? it.n + ' × ' : '') + it.size) + '</span></div>';
       }).join(''));
-      if (focus >= 0) { if (Math.floor(focus / 2) < t.f.top) t.f.top = Math.floor(focus / 2); if (Math.floor(focus / 2) > t.f.top + KF_ROWS - 1) t.f.top = Math.floor(focus / 2) - KF_ROWS + 1; }
-      t.f.top = clamp(t.f.top || 0, 0, Math.max(0, rows - KF_ROWS));
-      el.list.style.transform = 'translate3d(0,' + (-t.f.top * KF_ROW_H) + 'px,0)';
+      pages = Math.max(1, Math.ceil(rows / KF_ROWS));
+      if (focus >= 0) t.f.page = Math.floor(Math.floor(focus / 2) / KF_ROWS);
+      t.f.page = clamp(t.f.page || 0, 0, pages - 1);
+      el.list.style.transform = 'translate3d(0,' + (-t.f.page * KF_ROWS * KF_ROW_H) + 'px,0)';
       marquee(el.list);
-      setHTML(el.more, list.length > (t.f.top + KF_ROWS) * 2 ? esc('▼ ' + T('{0} more', list.length - (t.f.top + KF_ROWS) * 2)) : '');
+      rest = list.length - (t.f.page + 1) * KF_ROWS * 2;
+      setHTML(el.more, pages > 1 ? esc(T('Page {0} of {1}', t.f.page + 1, pages) + (rest > 0 ? ' · ▼ ' + T('{0} more', rest) : '')) : '');
       setHTML(el.hint, (focus >= 0 && done ? '<span><span class="remote-key">OK</span>' + esc(T('Tick')) + '</span>' : focus < 0 ? '<span><span class="remote-key">OK</span>' + esc(T('Close')) + '</span>' : '')
         + (list.length ? '<span><span class="remote-key">◀ ▶ ▲ ▼</span>' + esc(T('Items')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>');
     },
@@ -4937,6 +4963,7 @@
     if (k === 'ok' || k === 'back' || SLOTS.indexOf(k) >= 0 || MEDIA[k]) { if (ev.repeat || heldKeys[code]) return; heldKeys[code] = true; }
     if (SLOTS.indexOf(k) >= 0) { if (top().id !== 'wifitype') colourKey(k); return; }
     if (MEDIA[k]) { if (top().id !== 'wifitype') spotifyKey(MEDIA[k]); return; }
+    if (VOL_KEYS[k]) { volumeKey(k, ev.repeat || heldKeys[code]); heldKeys[code] = true; return; }
     press(k);
   });
   document.addEventListener('keyup', function (ev) { delete heldKeys[ev.keyCode]; });
