@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.61.0';
+  var APP_VERSION = '0.61.1';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2356,7 +2356,7 @@
   /* Two columns of items, nine rows to a page. The arrows move between the items and Left from the left
      column reaches Close; stepping past the last row of a page turns to the next page, so the list moves
      a whole page at a time, not row by row. After delivery OK ticks the focused item. */
-  var KF_ROWS = 9, KF_ROW_H = 84;
+  var KF_ROWS = 9;
   V.kifli = {
     sheet: true,
     key: function (t, k) {
@@ -4514,7 +4514,7 @@
     },
     kifli: function (t, el) {
       var n = kif.next, d = !n && kifliDoneOn() ? kif.done.order : null, o = n || d, done = !n && !!d, list = o && o.list || [], step, mins, ticks = kifliTicks(), nTicked = 0;
-      var rows = Math.ceil(list.length / 2), pages, rest, focus = list.length && t.f.zone === 'list' ? clamp(t.f.i || 0, 0, list.length - 1) : -1;
+      var rows = Math.ceil(list.length / 2), pages, rest, first, focus = list.length && t.f.zone === 'list' ? clamp(t.f.i || 0, 0, list.length - 1) : -1;
       if (focus >= 0) t.f.i = focus;
       /* The steps Kifli tells about: placed; packing ("Készül…"); on the way ("…úton van"); delivered. */
       step = done ? 3 : n && n.onWay ? 2 : n && n.title ? 1 : 0;
@@ -4534,17 +4534,27 @@
       el.items.hidden = !list.length;
       setHTML(el.ihead, esc(T('In the order')) + '<span>' + esc(T('{0} items', o && o.items || list.length)) + '</span>');
       el.items.className = 'kf-items' + (done ? ' is-check' : '');
-      setHTML(el.list, list.map(function (it, i) {
+      pages = Math.max(1, Math.ceil(rows / KF_ROWS));
+      if (focus >= 0) t.f.page = Math.floor(Math.floor(focus / 2) / KF_ROWS);
+      t.f.page = clamp(t.f.page || 0, 0, pages - 1);
+      first = t.f.page * KF_ROWS * 2;
+      /* Only the page in view is in the list; turning a page swaps it and the new page fades in from the
+         direction of travel (opacity and a short move, on the compositor). Sliding the whole list a page
+         height at once stuttered on the TV. */
+      if (t.f.shown === undefined) el.list.style.animationName = 'none';
+      else if (t.f.shown !== t.f.page) {
+        el.list._turn = (el.list._turn || 0) + 1;
+        el.list.style.animationName = (t.f.page > t.f.shown ? 'kf-turn-next' : 'kf-turn-prev') + (el.list._turn % 2 ? '-a' : '-b');
+      }
+      t.f.shown = t.f.page;
+      setHTML(el.list, list.slice(first, first + KF_ROWS * 2).map(function (it, j) {
+        var i = first + j;
         return '<div class="kf-row' + (done && ticks[i] ? ' is-ticked' : '') + (i === focus ? ' is-focus' : '') + '" data-z="kfitem" data-i="' + i + '">' + (done ? '<span class="kf-ck">' + icon('check') + '</span>' : '')
           + (it.img ? '<img class="kf-img" src="' + esc(it.img) + '" alt="">' : '<span class="kf-img is-empty"></span>')
           + '<span class="kf-name">' + (i === focus ? mq(it.name) : esc(it.name)) + '</span><span class="kf-qty">' + esc((it.n > 1 ? it.n + ' × ' : '') + it.size) + '</span></div>';
       }).join(''));
-      pages = Math.max(1, Math.ceil(rows / KF_ROWS));
-      if (focus >= 0) t.f.page = Math.floor(Math.floor(focus / 2) / KF_ROWS);
-      t.f.page = clamp(t.f.page || 0, 0, pages - 1);
-      el.list.style.transform = 'translate3d(0,' + (-t.f.page * KF_ROWS * KF_ROW_H) + 'px,0)';
       marquee(el.list);
-      rest = list.length - (t.f.page + 1) * KF_ROWS * 2;
+      rest = list.length - first - KF_ROWS * 2;
       setHTML(el.more, pages > 1 ? esc(T('Page {0} of {1}', t.f.page + 1, pages) + (rest > 0 ? ' · ▼ ' + T('{0} more', rest) : '')) : '');
       setHTML(el.hint, (focus >= 0 && done ? '<span><span class="remote-key">OK</span>' + esc(T('Tick')) + '</span>' : focus < 0 ? '<span><span class="remote-key">OK</span>' + esc(T('Close')) + '</span>' : '')
         + (list.length ? '<span><span class="remote-key">◀ ▶ ▲ ▼</span>' + esc(T('Items')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>');

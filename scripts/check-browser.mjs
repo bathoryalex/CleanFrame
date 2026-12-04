@@ -1259,7 +1259,7 @@ try {
     check('The timeline shows placed at its time and packing as the current step', await current.evaluate(() => { const st = [...document.querySelectorAll('.kf-st')];
       return st.length === 4 && /11:01/.test(st[0].textContent) && st[1].classList.contains('is-now') && /Készül a rendelésed!/.test(st[1].textContent) && !st[2].classList.contains('is-on') && !document.querySelector('.kf-ck'); }));
     check('The details list the products with count, pack size and photo', await current.evaluate(() => { const rows = [...document.querySelectorAll('.kf-row')];
-      return rows.length === 25 && rows[0].querySelector('.kf-name').textContent === 'Sample bread' && rows[0].querySelector('.kf-qty').textContent === '2 × 500 g' && /^https:\/\/cdn\.kifli\.hu\//.test(rows[0].querySelector('.kf-img').getAttribute('src'))
+      return rows.length === 18 && rows[0].querySelector('.kf-name').textContent === 'Sample bread' && rows[0].querySelector('.kf-qty').textContent === '2 × 500 g' && /^https:\/\/cdn\.kifli\.hu\//.test(rows[0].querySelector('.kf-img').getAttribute('src'))
         && rows[1].querySelector('.kf-qty').textContent === '1 l' && rows[2].querySelector('.kf-img.is-empty'); }));
     check('Before delivery the sheet opens on Close', await current.evaluate(() => document.querySelector('.kf-close').classList.contains('is-focus') && !document.querySelector('.kf-row.is-focus')));
     await nav('down');
@@ -1268,24 +1268,24 @@ try {
     check('The focused long name scrolls, the others end with an ellipsis', await current.evaluate(() => { const r = document.querySelectorAll('.kf-row'); return r[3].classList.contains('is-focus') && !!r[3].querySelector('.mq') && !r[2].querySelector('.mq'); }));
     await nav('left'); await current.waitForTimeout(1600);
     check('On the long name the ticker runs', await current.evaluate(() => !!document.querySelectorAll('.kf-row')[2].querySelector('.mq.is-moving')));
-    const kfPage = () => current.evaluate(() => ({ t: document.querySelector('.kf-list').style.transform, more: document.querySelector('.kf-more').textContent, shown: [...document.querySelectorAll('.kf-row')].filter(r => { const x = r.getBoundingClientRect(), v = document.querySelector('.kf-view').getBoundingClientRect(); return x.top >= v.top - 1 && x.bottom <= v.bottom + 1; }).length }));
+    const kfPage = () => current.evaluate(() => ({ t: [...document.querySelectorAll('.kf-row')].map(r => r.getAttribute('data-i')).join(','), more: document.querySelector('.kf-more').textContent, shown: [...document.querySelectorAll('.kf-row')].filter(r => { const x = r.getBoundingClientRect(), v = document.querySelector('.kf-view').getBoundingClientRect(); return x.top >= v.top - 1 && x.bottom <= v.bottom + 1; }).length }));
     const p1 = await kfPage();
-    check('Nine rows, eighteen items, fit on a page; the page number and what follows show under the list', p1.t === 'translate3d(0px, 0px, 0px)' && p1.shown === 18 && /(Page 1 of 2|1\/2\. oldal)/.test(p1.more) && /7/.test(p1.more), p1);
+    check('Nine rows, eighteen items, fit on a page; the page number and what follows show under the list', /^0,1,2,.*,17$/.test(p1.t) && p1.t.split(',').length === 18 && p1.shown === 18 && /(Page 1 of 2|1\/2\. oldal)/.test(p1.more) && /7/.test(p1.more), p1);
     for (let i = 0; i < 7; i++) await nav('down');
     const p2 = await kfPage();
-    check('Down within the page moves the focus, the list stays', p2.t === 'translate3d(0px, 0px, 0px)', p2);
+    check('Down within the page moves the focus, the list stays', p2.t === p1.t, p2);
     await nav('down');
     const p3 = await kfPage();
-    check('Down past the last row turns a whole page', p3.t === 'translate3d(0px, -756px, 0px)' && /(Page 2 of 2|2\/2\. oldal)/.test(p3.more) && await current.evaluate(() => document.querySelectorAll('.kf-row')[18].classList.contains('is-focus')), p3);
+    check('Down past the last row turns a whole page: the next page alone, fading in', p3.t === '18,19,20,21,22,23,24' && /(Page 2 of 2|2\/2\. oldal)/.test(p3.more) && await current.evaluate(() => document.querySelector('.kf-row[data-i="18"]').classList.contains('is-focus') && /^kf-turn-next/.test(document.querySelector('.kf-list').style.animationName)), p3);
     for (let i = 0; i < 5; i++) await nav('down');
-    const kfDown = await current.evaluate(() => document.querySelector('.kf-list').style.transform);
+    const kfDown = await current.evaluate(() => document.querySelector('.kf-row').getAttribute('data-i') + ' ' + document.querySelector('.kf-list').style.animationName);
     for (let i = 0; i < 3; i++) await nav('up');
-    const kfMid = await current.evaluate(() => document.querySelector('.kf-list').style.transform);
+    const kfMid = await current.evaluate(() => document.querySelector('.kf-row').getAttribute('data-i') + ' ' + document.querySelector('.kf-list').style.animationName);
     await nav('up');
-    const kfUp = await current.evaluate(() => document.querySelector('.kf-list').style.transform);
+    const kfUp = await current.evaluate(() => document.querySelector('.kf-row').getAttribute('data-i') + ' ' + document.querySelector('.kf-list').style.animationName);
     check('A very long product name does not push the columns off the screen', await current.evaluate(() => { const v = document.querySelector('.kf-view').getBoundingClientRect();
       return [...document.querySelectorAll('.kf-row')].every(r => { const x = r.getBoundingClientRect(); return x.left >= v.left - 1 && x.right <= v.right + 1; }) && document.querySelector('.kf-view').getBoundingClientRect().right <= 1800 + 1; }));
-    check('The last page stays put at the end; Up past its first row turns back a whole page', kfDown === 'translate3d(0px, -756px, 0px)' && kfMid === 'translate3d(0px, -756px, 0px)' && kfUp === 'translate3d(0px, 0px, 0px)', [kfDown, kfMid, kfUp]);
+    check('The last page stays put at the end; Up past its first row turns back a whole page', /^18 /.test(kfDown) && kfMid === kfDown && /^0 kf-turn-prev/.test(kfUp), [kfDown, kfMid, kfUp]);
     check('The page fits in the sheet above the remote hints', await current.evaluate(() => { const m = document.querySelector('.kf-more').getBoundingClientRect(), v = document.querySelector('.kf-view').getBoundingClientRect(), h = document.querySelector('.kf-hint').getBoundingClientRect(), k = document.querySelector('.kf').getBoundingClientRect();
       return v.bottom <= k.bottom + 1 && m.bottom <= k.bottom + 1 && m.top >= v.bottom - 1 && h.top >= k.bottom; }), await current.evaluate(() => ['.kf', '.kf-view', '.kf-more', '.kf-hint', '.kf-items'].map(e => { const r = document.querySelector(e).getBoundingClientRect(); return e + ' ' + r.top + '-' + r.bottom; })));
     check('The products stay in memory only', await current.evaluate(() => !/Sample bread/.test(JSON.stringify(localStorage))));
@@ -1312,12 +1312,12 @@ try {
     check('The card says Delivered with a tick', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kifli-k').textContent) && !!document.querySelector('.cap-kifli.is-done .kifli-mark svg')));
     await upTop(); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelectorAll('.kf-row').length);
     check('After delivery the details still list the products, with their photos and a tick circle each', await current.evaluate(() => /(Delivered|Kiszállítva)/.test(document.querySelector('.kf-k').textContent)
-      && document.querySelectorAll('.kf-row').length === 25 && !!document.querySelector('.kf-row img.kf-img') && document.querySelectorAll('.kf-ck').length === 25 && document.querySelectorAll('.kf-st.is-on').length === 4));
+      && document.querySelectorAll('.kf-row').length === 18 && !!document.querySelector('.kf-row img.kf-img') && document.querySelectorAll('.kf-ck').length === 18 && document.querySelectorAll('.kf-st.is-on').length === 4));
     await nav('ok'); await nav('right'); await nav('ok'); await nav('down'); await nav('ok'); await nav('ok');
     check('OK ticks the focused item and again unticks it; the arrows move between the two columns', await current.evaluate(() => { const r = [...document.querySelectorAll('.kf-row')];
       return r[0].classList.contains('is-ticked') && r[1].classList.contains('is-ticked') && !r[3].classList.contains('is-ticked') && r[3].classList.contains('is-focus') && /2 \/ 25/.test(document.querySelector('.kf-prog').textContent); }));
     for (let i = 0; i < 8; i++) await nav('down');
-    check('Moving down past the first page turns to the next page', await current.evaluate(() => document.querySelector('.kf-list').style.transform === 'translate3d(0px, -756px, 0px)' && document.querySelectorAll('.kf-row')[19].classList.contains('is-focus')));
+    check('Moving down past the first page turns to the next page', await current.evaluate(() => document.querySelector('.kf-row').getAttribute('data-i') === '18' && document.querySelector('.kf-row[data-i="19"]').classList.contains('is-focus')));
     await nav('back'); await upTop(); await nav('left'); await nav('ok'); await current.waitForFunction(() => document.querySelector('.kf-prog'));
     check('The ticks stay while the TV is on', await current.evaluate(() => /2 \/ 25/.test(document.querySelector('.kf-prog').textContent)));
     await nav('left');
