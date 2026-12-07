@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.61.3';
+  var APP_VERSION = '0.62.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -1297,7 +1297,7 @@
         { action: 'backup.create', label: T('Create a backup'), description: T('Save all your settings to your phone') },
         { action: 'backup.restore', label: T('Restore from a backup'), description: T('Load settings from a saved file') }] : [] },
       { id: 'thistv', items: [{ action: 'system.samsung', label: T('Samsung Home'), description: T('Leave HomeDeck') }] },
-      { id: 'version', items: [{ action: 'system.version', label: T('Version'), description: APP_VERSION }] }
+      { id: 'version', items: [{ action: 'system.version', label: T('Version'), description: APP_VERSION }, { action: 'system.pagecode', label: T('Phone pages code'), description: pageCode() }] }
     ];
     if (t.group === 'alexa') return alexaSections();
     if (t.group === 'spotify') return spotifySections();
@@ -1689,6 +1689,20 @@
         reason: alexa.err ? alexaErrText(alexa.err) : '' }
     ];
   }
+  /* ---------- Phone pages: this TV's key ----------
+     Every QR code adds this TV's random key (`&o=`) to the phone page's address. The owner's GitHub Pages
+     copy (docs/lock.js) only opens for the TVs whose code, the first 16 hex digits of the key's SHA-256,
+     it lists; Settings → System shows the code. The key stays on the TV and travels with a backup. */
+  var PAGE_KEY_STORE = 'cleanframe.pages.v1', pageKeyNow = '';
+  function pageKey() {
+    var P = window.FramePKCE, k = pageKeyNow;
+    if (k) return k;
+    try { k = localStorage.getItem(PAGE_KEY_STORE) || ''; } catch (e) { k = ''; }
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(k) && P) { k = P.b64url(P.randomBytes(18)); try { localStorage.setItem(PAGE_KEY_STORE, k); } catch (e) { /* kept for this session */ } }
+    return (pageKeyNow = k);
+  }
+  function pageCode() { var P = window.FramePKCE, k = pageKey(); return P && k ? P.hex(P.sha256(P.asciiBytes(k))).slice(0, 16).toUpperCase().match(/.{4}/g).join('-') : ''; }
+  function withPageKey(url) { return url && pageKey() ? url + '&o=' + pageKey() : url; }
   /* ---------- Spotify: now playing and the remote's media keys ---------- */
   var spot = { now: null, err: '', timer: null, busy: false, pair: null, phase: 'idle', url: '', detail: '' };
   var SPOTIFY_ACTIONS = { 'spotify:toggle': 'Spotify: play or pause', 'spotify:next': 'Spotify: next track', 'spotify:prev': 'Spotify: previous track' };
@@ -2537,7 +2551,7 @@
     if (st.pair) st.pair();
     st.phase = 'waiting'; st.url = ''; st.detail = '';
     if (!(top().id === 'pair' && top().mode === svc)) push({ id: 'pair', mode: svc, f: {} });
-    function onUrl(url) { st.url = url; render(); }
+    function onUrl(url) { st.url = withPageKey(url); render(); }
     function onCode() { st.phase = 'registering'; render(); }
     function done(err, id) {
       st.pair = null; st.phase = err ? 'failed' : 'done'; st.detail = err || ''; st.err = ''; st.added = err ? null : id || null;
@@ -2567,7 +2581,7 @@
     stopBackup();
     if (mode === 'export') { openBkPass('export'); return; }
     bk.mode = 'import'; bk.phase = 'waiting'; bk.text = ''; bk.detail = ''; bk.topic = FB.topic();
-    bk.url = BACKUP_PAGE + '#t=' + bk.topic + '&r=1';
+    bk.url = withPageKey(BACKUP_PAGE + '#t=' + bk.topic + '&r=1');
     push({ id: 'backup', mode: 'import', f: { b: 0 } });
     bk.recv = FB.receive(RELAY, bk.topic, function (text) {
       bk.recv = null; bk.text = text; bk.phase = 'got';
@@ -2583,7 +2597,7 @@
       pop();
       if (!text) { bk.mode = 'export'; bk.phase = 'empty'; bk.url = ''; push({ id: 'backup', mode: 'export', f: { b: 0 } }); return true; }
       bk.mode = 'export'; bk.phase = 'sending'; bk.detail = ''; bk.topic = FB.topic(); bk.text = text;
-      bk.url = BACKUP_PAGE + '#t=' + bk.topic;
+      bk.url = withPageKey(BACKUP_PAGE + '#t=' + bk.topic);
       bk.send = FB.send(RELAY, bk.topic, text);
       push({ id: 'backup', mode: 'export', f: { b: 0 } });
       return true;
@@ -4515,7 +4529,7 @@
       }).join(''));
     },
     phone: function (t, el) {
-      var url = SEND_PAGE ? SEND_PAGE + '#' + S.c.relayTopic : RELAY + '/' + S.c.relayTopic, phase = custom.phase !== 'idle' ? custom.phase : custom.lost ? 'lost' : custom.link === 'retry' ? 'offline' : custom.link === 'open' ? 'waiting' : 'connecting', text = {
+      var url = SEND_PAGE ? withPageKey(SEND_PAGE + '#' + S.c.relayTopic) : RELAY + '/' + S.c.relayTopic, phase = custom.phase !== 'idle' ? custom.phase : custom.lost ? 'lost' : custom.link === 'retry' ? 'offline' : custom.link === 'open' ? 'waiting' : 'connecting', text = {
         connecting: T('Connecting to ntfy.sh…'), waiting: T('Waiting for a photo…'), offline: T('Can’t reach ntfy.sh ({0}). Trying again…', custom.detail || '?'),
         notimage: T('That file isn’t a picture or a video. Send a JPG, PNG or MP4.'), downloading: T('Receiving {0}…', (custom.name || T('photo')) + (custom.percent ? ' · ' + custom.percent + '%' : '')), processing: T('Preparing your background…'),
         unreadable: T('Couldn’t open that file. Send a JPG, PNG or MP4.'), unreachable: T('Couldn’t download the photo ({0}). Send it again.', custom.detail || '?'),

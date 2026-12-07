@@ -1686,6 +1686,9 @@ try {
     check('BKK departures: Down walks every route and Up comes back to the top', ['bkk.route.0', 'bkk.route.1', 'bkk.route.2', 'bkk.connect', 'bkk.signout'].every(a => seen.includes(a)) && seen.slice(9).includes('select.bkkShow') && seen[seen.length - 1] === 'settings.back', seen);
     await group('system'); await current.waitForTimeout(150);
     check('System shows the installed version', await current.evaluate(() => { const r = document.querySelector('[data-action="system.version"]'); return !!r && r.textContent.indexOf((ShoreQA.state().appVersion || '').trim()) >= 0 && /Version|Verzió/.test(r.textContent); }));
+    check('System shows this TV’s phone pages code: the start of its key’s SHA-256', await current.evaluate(() => { const r = document.querySelector('[data-action="system.pagecode"]'), k = localStorage.getItem('cleanframe.pages.v1');
+      return !!r && /^[A-Za-z0-9_-]{24}$/.test(k || '') && /(Phone pages code|Telefonos oldalak kódja)/.test(r.textContent) && /[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}/.test(r.textContent) ? r.textContent.match(/[0-9A-F]{4}(-[0-9A-F]{4}){3}/)[0] + ' ' + k : ''; })
+      .then(v => { const [code, key] = v.split(' '); const h = createHash('sha256').update(key || '').digest('hex').slice(0, 16).toUpperCase(); return !!v && code === h.match(/.{4}/g).join('-'); }));
   });
   await run('Under a derived ID from the installer, the app still hides itself from All apps', async () => {
     await page();
@@ -1738,6 +1741,37 @@ try {
     check('Left from the first control reaches Kifli, then the song', (await call('where')).zone === 'kifli' && (await nav('left'), (await call('where')).zone === 'music'), await call('where'));
     await nav('right');
     check('Right from the song goes back to Kifli', (await call('where')).zone === 'kifli');
+  });
+  await run('The owner’s phone pages open only for the TVs listed in docs/lock.js', async () => {
+    const key = 'TestTvKey_0123456789abcd', code = createHash('sha256').update(key).digest('hex').slice(0, 16).toUpperCase().match(/.{4}/g).join('-');
+    const types = { html: 'text/html', js: 'application/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', json: 'application/json' };
+    const serve = (listed) => async route => {
+      const path = new URL(route.request().url()).pathname.replace(/^\/CleanFrame\//, '').replace(/\/$/, '/index.html');
+      let body; try { body = readFileSync(root + 'docs/' + path); } catch (e) { return route.fulfill({ status: 404, body: '' }); }
+      if (path === 'lock.js' && listed) body = String(body).replace('CODES = []', 'CODES = [' + JSON.stringify(code) + ']');
+      return route.fulfill({ contentType: types[path.split('.').pop()] || 'application/octet-stream', body });
+    };
+    const open = async (url, listed, ctx) => { const c = ctx || await preview.browser.newContext(), p = await c.newPage(); await c.route('https://bathoryalex.github.io/**', serve(listed)); await c.route('https://example.github.io/**', serve(listed));
+      await p.route('https://ntfy.sh/**', r => r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: '' })); await p.route('https://accounts.spotify.com/**', r => r.abort());
+      await p.goto(url); await p.waitForTimeout(300); return { c, p, locked: await p.evaluate(() => /belongs to another HomeDeck|másik HomeDeckhez/.test(document.body.innerText)), ran: await p.evaluate(() => document.querySelectorAll('[data-t]').length > 0 && !!document.documentElement.lang) }; };
+    const owner = 'https://bathoryalex.github.io/CleanFrame/';
+    let r = await open(owner + 'send/#framehome-abcdefghij&o=' + key, false);
+    check('With no TV listed the owner’s pages open for anyone', !r.locked && r.ran); await r.c.close();
+    r = await open(owner + 'send/#framehome-abcdefghij&o=' + key, true);
+    check('A listed TV’s key opens the page', !r.locked && r.ran); await r.c.close();
+    r = await open(owner + 'send/#framehome-abcdefghij&o=OtherTvKey_0123456789ab', true);
+    const shown = await r.p.evaluate(() => document.body.innerText);
+    check('Another TV gets the note instead of the page, with its own code and the setup link, and the page script does not run', r.locked && !r.ran && /[0-9A-F]{4}(-[0-9A-F]{4}){3}/.test(shown) && await r.p.evaluate(() => /#your-own-copy$/.test(document.querySelector('a').href)), shown); await r.c.close();
+    r = await open(owner + 'calendar/#t=framehome-cal-abc&k=' + 'A'.repeat(43), true);
+    check('A QR code without a key, as from an older HomeDeck, gets the note too', r.locked && !r.ran); await r.c.close();
+    r = await open(owner + 'spotify/#t=framehome-sp-abc&c=' + 'B'.repeat(43) + '&i=' + '0'.repeat(32) + '&s=x&o=' + key, true);
+    await r.p.goto(owner + 'spotify/?code=SPx&state=framehome-sp-abc'); await r.p.waitForTimeout(300);
+    const back = await r.p.evaluate(() => /belongs to another HomeDeck|másik HomeDeckhez/.test(document.body.innerText));
+    check('Spotify’s return to the page, which has no fragment, opens in the tab the TV’s key opened', back === false); await r.c.close();
+    r = await open(owner + 'spotify/?code=SPx&state=framehome-sp-abc', true);
+    check('The same return address in a fresh tab gets the note', r.locked); await r.c.close();
+    r = await open('https://example.github.io/CleanFrame/send/#framehome-abcdefghij', true);
+    check('On any other address, such as a fork’s own Pages, the lock does nothing', !r.locked && r.ran); await r.c.close();
   });
   await run('Kifli phone page takes the pasted address and sends only the code to the TV', async () => {
     const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [];
@@ -1816,6 +1850,7 @@ try {
     await current.waitForFunction(() => document.querySelector('.phone-qr') && document.querySelector('.phone-qr')._payload);
     const url = await current.evaluate(() => document.querySelector('.phone-qr')._payload), frag = new URLSearchParams(url.split('#')[1]);
     check('The QR code carries a channel and a 32-byte key in the fragment', url.startsWith('https://bathoryalex.github.io/CleanFrame/calendar/#t=framehome-cal-') && /^[A-Za-z0-9_-]{43}$/.test(frag.get('k')), url);
+    check('The QR code ends with this TV’s page key', frag.get('o') === await current.evaluate(() => localStorage.getItem('cleanframe.pages.v1')) && /^[A-Za-z0-9_-]{24}$/.test(frag.get('o') || ''), url);
     const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [];
     await phone.route('https://ntfy.sh/**', async route => { posts.push(route.request().postData()); await route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }); });
     const secret = 'https://calendar.google.com/calendar/ical/me%40example.com/private-abc123/basic.ics';

@@ -22,6 +22,9 @@ window.FrameFork = {
     { id: 'browser', name: 'Internet', brand: 'browser', appId: 'org.tizen.browser' }
   ],
 
+  /* The phone pages, the Spotify app and the Kifli client below are this fork owner's: its pages open only
+     for the owner's TV (docs/lock.js). A copy needs its own GitHub Pages address, Spotify app and Kifli
+     client; README → Your own copy shows how to get them. */
   /* Your picture arrives through this ntfy server. The channel name is generated on the TV. */
   relay: 'https://ntfy.sh',
   /* The QR code opens this page (docs/send/ on GitHub Pages) with the channel in the URL fragment.

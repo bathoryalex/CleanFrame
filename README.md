@@ -140,7 +140,7 @@ You type a **pass-phrase** on the TV; the TV encrypts the file with it (key stre
 
 ## Configure
 
-[`app/fork.js`](app/fork.js) is the one place for this installation's settings: the Home row (with HDMI inputs and alternative app IDs), the app's own ID, the weather location, the picture relay, the Alexa sign-in page (`alexaPage`), the calendar page (`calendarPage`) and the Spotify app (`spotify.clientId`, `spotify.page`); empty values hide them. Interface text lives in `app/main.js` with Hungarian translations in [`app/assets/i18n.js`](app/assets/i18n.js).
+[`app/fork.js`](app/fork.js) is the one place for this installation's settings: the Home row (with HDMI inputs and alternative app IDs), the app's own ID, the weather location, the picture relay, the phone pages (`sendPage`, `alexaPage`, `calendarPage`, `backupPage`, `bkkPage`, `kifli.page`), the Spotify app (`spotify.clientId`, `spotify.page`) and the Kifli client (`kifli.clientId`); empty values hide them. A copy of HomeDeck needs its own pages and clients: see *Your own copy*. Interface text lives in `app/main.js` with Hungarian translations in [`app/assets/i18n.js`](app/assets/i18n.js).
 
 ## Try the interface
 
@@ -174,6 +174,26 @@ package, or change Home/startup settings.
 ```
 
 See [working with an agent](docs/for-agents.md) for the TV setup prompt and the distinction between UI work, app installation and native Home changes. An agent needs local computer access for TV work; a hosted chat cannot reach your TV merely by reading this repo.
+
+## Your own copy
+
+The phone pages of this repository (`https://bathoryalex.github.io/CleanFrame/…`) only open for the owner's TV, and the Spotify app and Kifli client in `app/fork.js` are the owner's too. A copy of HomeDeck needs its own:
+
+1. **GitHub Pages.** Fork the repository and turn on GitHub Pages: Settings → Pages → *Deploy from a branch*, branch `main`, folder `/docs`. Your pages are then at `https://<you>.github.io/<repository>/`. In [`app/fork.js`](app/fork.js) replace every `https://bathoryalex.github.io/CleanFrame/` with that address (`sendPage`, `alexaPage`, `calendarPage`, `backupPage`, `bkkPage`, `spotify.page`, `kifli.page`).
+2. **Spotify.** On [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) create an app with the *Web API*, and add `https://<you>.github.io/<repository>/spotify/` as its Redirect URI (exactly, with the closing slash). Copy its Client ID into `spotify.clientId`. There is no client secret. In Development Mode the app's owner needs Spotify Premium and up to five users can sign in; add each one under the app's *User Management*.
+3. **Kifli.** Register your own public client once, from any computer:
+
+   ```sh
+   curl -X POST https://identity.kifli.hu/connect/register -H 'Content-Type: application/json' \
+     -d '{"client_name":"HomeDeck","redirect_uris":["http://localhost:53682/callback"],"grant_types":["authorization_code","refresh_token"],"response_types":["code"],"token_endpoint_auth_method":"none","scope":"openid offline_access roles profile email"}'
+   ```
+
+   Put the `client_id` from the answer into `kifli.clientId` and keep `kifli.redirect` as it is.
+4. **BKK departures.** Nothing goes in the code: each TV uses its owner's free FUTÁR key, which you get by registering at [opendata.bkk.hu](https://opendata.bkk.hu/) (*Key management*) and enter on your phone when choosing the departures.
+5. **Alexa, the calendar, backups and Your picture** need nothing registered; they only use your pages and the public ntfy.sh relay.
+6. **Your own lock (optional).** [`docs/lock.js`](docs/lock.js) does nothing on any address but the one in its `OWNER`. To keep your pages for your own TV, set `OWNER` to your Pages host and add your TV's code (Settings → System → *Phone pages code*) to `CODES`. Every TV makes its own random key; the QR codes carry it to the pages, and the code is the start of its SHA-256.
+
+Then set the Home row, the app ID and the weather location in `app/fork.js` (see *Configure*) and follow *Put it on a TV*.
 
 ## Put it on a TV
 

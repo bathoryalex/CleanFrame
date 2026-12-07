@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="../lock.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#11171a">
@@ -106,7 +107,7 @@
   document.documentElement.lang = lang;
   Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) { var v = TEXT[lang] && TEXT[lang][el.getAttribute('data-t')]; if (v) el.textContent = v; });
 
-  var topic = decodeURIComponent((location.hash || '').slice(1)).trim();
+  var topic = decodeURIComponent((location.hash || '').slice(1).split('&')[0]).trim(); // the TV adds its key after '&'
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(topic)) { document.body.className = 'no-channel'; return; }
   var $ = function (id) { return document.getElementById(id); };
   var input = $('file'), frame = $('frame'), meta = $('meta'), send = $('send'), bar = $('bar'), status = $('status');

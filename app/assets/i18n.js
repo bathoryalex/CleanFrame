@@ -31,6 +31,7 @@ window.CleanFrameI18n = {
     'Samsung Home': 'Samsung Kezdőlap',
     'Leave HomeDeck': 'Kilépés a HomeDeckből',
     'Volume': 'Hangerő',
+    'Phone pages code': 'Telefonos oldalak kódja',
     'Muted': 'Némítva',
     'From Wikipedia': 'Wikipédiából',
     'Volume up': 'Hangerő fel',
