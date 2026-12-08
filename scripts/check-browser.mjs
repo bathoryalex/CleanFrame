@@ -1748,7 +1748,7 @@ try {
     const serve = (listed) => async route => {
       const path = new URL(route.request().url()).pathname.replace(/^\/CleanFrame\//, '').replace(/\/$/, '/index.html');
       let body; try { body = readFileSync(root + 'docs/' + path); } catch (e) { return route.fulfill({ status: 404, body: '' }); }
-      if (path === 'lock.js' && listed) body = String(body).replace('CODES = []', 'CODES = [' + JSON.stringify(code) + ']');
+      if (path === 'lock.js' && listed !== 'real') body = String(body).replace(/CODES = \[[^\]]*\]/, 'CODES = [' + (listed ? JSON.stringify(code) : '') + ']');
       return route.fulfill({ contentType: types[path.split('.').pop()] || 'application/octet-stream', body });
     };
     const open = async (url, listed, ctx) => { const c = ctx || await preview.browser.newContext(), p = await c.newPage(); await c.route('https://bathoryalex.github.io/**', serve(listed)); await c.route('https://example.github.io/**', serve(listed));
@@ -1770,6 +1770,8 @@ try {
     check('Spotify’s return to the page, which has no fragment, opens in the tab the TV’s key opened', back === false); await r.c.close();
     r = await open(owner + 'spotify/?code=SPx&state=framehome-sp-abc', true);
     check('The same return address in a fresh tab gets the note', r.locked); await r.c.close();
+    r = await open(owner + 'send/#framehome-abcdefghij&o=' + key, 'real');
+    check('The published lock lists one TV and turns any other away', r.locked && !r.ran && /CODES = \['[0-9A-F]{4}(-[0-9A-F]{4}){3}'\]/.test(readFileSync(root + 'docs/lock.js', 'utf8'))); await r.c.close();
     r = await open('https://example.github.io/CleanFrame/send/#framehome-abcdefghij', true);
     check('On any other address, such as a fork’s own Pages, the lock does nothing', !r.locked && r.ran); await r.c.close();
   });
