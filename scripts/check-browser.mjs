@@ -494,10 +494,10 @@ try {
     await act('editor.tile.youtube'); await act('editor.move.youtube'); await nav('right', 'ok');
     const moved = start.slice(), yi = start.indexOf('youtube'); [moved[yi], moved[yi + 1]] = [moved[yi + 1], moved[yi]];
     check('Placed move persists immediately', same((await stored()).dock, moved));
-    // The fixture has nine installed apps, eight of them on Home: adding the ninth fills Home.
+    // The fixture has nine installed apps, eight of them on Home: adding the ninth fills Home. Live TV, a HomeDeck tile, stays to add.
     await act('editor.add.' + EXTRA);
     check('Native app can be pinned with stable ID', (await stored()).dock.includes(EXTRA) && (await state()).dock.length === 9);
-    check('With nine apps Home is full and nothing is left to add', await current.evaluate(() => !document.querySelector('.ed-add-tile')));
+    check('With nine apps Home is full and only Live TV is left to add', same(await current.evaluate(() => [...document.querySelectorAll('.ed-add-tile')].map(e => e.getAttribute('data-action'))), ['editor.add.livetv']), await current.evaluate(() => [...document.querySelectorAll('.ed-add-tile')].map(e => e.getAttribute('data-action'))));
     await remove('nuvio');
     check('Removing one makes room: it is offered again to add', await current.evaluate(() => !!document.querySelector('[data-action="editor.add.nuvio"]')) && (await state()).dock.length === 8);
     await act('editor.add.nuvio');
@@ -693,7 +693,7 @@ try {
   });
   await run('Spotify: phone sign-in, now playing and the remote', async () => {
     await page(); await group('connections');
-    check('Connections lists Alexa, Spotify, the calendar, BKK and Kifli', same(await current.evaluate(() => [...document.querySelectorAll('[data-action^="conn."]')].map(e => e.getAttribute('data-action'))), ['conn.alexa', 'conn.spotify', 'conn.calendar', 'conn.bkk', 'conn.kifli']));
+    check('Connections lists Alexa, Spotify, the calendar, BKK, Live TV and Kifli', same(await current.evaluate(() => [...document.querySelectorAll('[data-action^="conn."]')].map(e => e.getAttribute('data-action'))), ['conn.alexa', 'conn.spotify', 'conn.calendar', 'conn.bkk', 'conn.livetv', 'conn.kifli']));
     await act('conn.spotify'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'spotify');
     check('Spotify settings go back to Connections', /Connections|Kapcsolatok/.test(await current.locator('.setting-back').first().textContent()));
     await act('spotify.connect');
