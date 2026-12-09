@@ -1173,7 +1173,7 @@ try {
     await nav('back'); await current.waitForTimeout(200);
     check('Back from there returns to the overview on the Wi‑Fi QR tile', await current.evaluate(() => document.querySelector('.metro-tile.is-focus').getAttribute('data-id')) === 'wifiqr');
     await current.evaluate(() => ShoreQA.activate('settings.group.connections')); await current.waitForTimeout(200); await act('conn.alexa'); await current.waitForTimeout(200);
-    check('Pages under Connections are a pivot too: Alexa, Spotify, Calendar, Kifli, BKK', same(await current.evaluate(() => [...document.querySelectorAll('.pivot-head .pivot-item')].map(e => e.textContent + (e.classList.contains('is-current') ? '*' : ''))), ['Alexa*', 'Spotify', 'Calendar', 'Kifli', 'BKK departures']));
+    check('Pages under Connections are a pivot too: Alexa, Spotify, Calendar, Kifli, BKK, Live TV', same(await current.evaluate(() => [...document.querySelectorAll('.pivot-head .pivot-item')].map(e => e.textContent + (e.classList.contains('is-current') ? '*' : ''))), ['Alexa*', 'Spotify', 'Calendar', 'Kifli', 'BKK departures', 'Live TV']));
     await nav('right'); await current.waitForTimeout(200);
     check('Right moves from Alexa to Spotify', (await state()).settingsGroup === 'spotify');
     await nav('back'); await current.waitForTimeout(200);
