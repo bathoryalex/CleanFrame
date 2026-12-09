@@ -26,9 +26,12 @@
   /* Favourites and hidden channels, by their stream address. */
   function marksOf(a) { return (a instanceof Array ? a : []).filter(okUrl).slice(0, 5000); }
   state.fav = marksOf(state.fav); state.hide = marksOf(state.hide);
+  /* Seconds the TV loads ahead before it plays: more rides out a slow server, but tunes slower. */
+  var BUFFERS = [6, 15, 30];
+  if (BUFFERS.indexOf(state.buf) < 0) state.buf = 6;
   var marksAt = 1;
   function persist() {
-    try { if (state.url) localStorage.setItem(STORE, JSON.stringify({ url: state.url, last: state.last || '', fav: state.fav || [], hide: state.hide || [] })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
+    try { if (state.url) localStorage.setItem(STORE, JSON.stringify({ url: state.url, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 6 })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
   }
   function marked(kind, n) { var c = channel(n); return !!c && (state[kind] || []).indexOf(c.url) >= 0; }
   function toggleMark(kind, n) {
@@ -78,7 +81,7 @@
       return true;
     });
   }
-  function forget() { stop(); state = { fav: [], hide: [] }; marksAt++; list = null; guide.by = null; guide.of = null; guide.state = 'none'; persist(); }
+  function forget() { stop(); state = { fav: [], hide: [], buf: 6 }; marksAt++; list = null; guide.by = null; guide.of = null; guide.state = 'none'; persist(); }
 
   /* ---------- the playlist ---------- */
   var list = null, loading = [], loadErr = '', loadWhat = null;
@@ -208,7 +211,7 @@
   /* host: the element the picture sits in. The AVPlay picture is drawn under the page, behind an
      <object type="application/avplayer"> that must exist while it plays; the page above it stays clear. */
   function play(url, host, on) {
-    player.on = on; player.url = url;
+    player.on = on; player.url = url; player.stalls = 0; player.played = false;
     loadWebapis(function () {
       if (player.url !== url) return;
       var a = av();
@@ -232,9 +235,9 @@
       /* Start an adaptive stream at its best quality instead of its lowest, and keep a few seconds in
          hand, so a slow moment on the server does not freeze or blur the picture at once. */
       try { a.setStreamingProperty('ADAPTIVE_INFO', 'STARTBITRATE=HIGHEST'); } catch (e) { /* not adaptive, or an older TV */ }
-      try { a.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', 6); a.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', 6); } catch (e) { /* the TV's own */ }
+      try { a.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', state.buf || 6); a.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', state.buf || 6); } catch (e) { /* the TV's own */ }
       a.setListener({
-        onbufferingstart: function () { if (player.url === url) emit('buffering'); },
+        onbufferingstart: function () { if (player.url === url) { if (player.played) player.stalls++; emit('buffering'); } },
         onbufferingcomplete: function () { if (player.url === url) emit('playing'); },
         onstreamcompleted: function () { if (player.url === url) emit('ended'); },
         onerror: function (e) { if (player.url === url) emit('error', String(e && (e.name || e) || '')); }
@@ -242,7 +245,7 @@
       emit('loading');
       a.prepareAsync(function () {
         if (player.url !== url) return;
-        try { a.play(); emit('playing'); } catch (e) { emit('error', e.name || String(e)); }
+        try { a.play(); player.played = true; emit('playing'); } catch (e) { emit('error', e.name || String(e)); }
       }, function (e) { if (player.url === url) emit('error', String(e && (e.name || e) || '')); });
     } catch (e) { emit('error', e.name || String(e)); }
   }
@@ -252,8 +255,8 @@
     if (!v) {
       v = player.video = document.createElement('video');
       v.className = 'ltv-video'; v.setAttribute('playsinline', ''); v.preload = 'auto';
-      v.addEventListener('playing', function () { emit('playing'); });
-      v.addEventListener('waiting', function () { emit('buffering'); });
+      v.addEventListener('playing', function () { player.played = true; emit('playing'); });
+      v.addEventListener('waiting', function () { if (player.played) player.stalls++; emit('buffering'); });
       v.addEventListener('ended', function () { emit('ended'); });
       v.addEventListener('error', function () { if (v.getAttribute('src')) emit('error', v.error ? 'MEDIA_ERR_' + v.error.code : ''); });
     }
@@ -321,6 +324,10 @@
     isFav: function (n) { return marked('fav', n); }, isHidden: function (n) { return marked('hide', n); },
     toggleFav: function (n) { return toggleMark('fav', n); }, toggleHidden: function (n) { return toggleMark('hide', n); },
     marksAt: function () { return marksAt; },
+    /* How often the picture stopped to load since the channel started. */
+    stalls: function () { return player.stalls || 0; },
+    buffer: function () { return state.buf || 6; },
+    nextBuffer: function () { state.buf = BUFFERS[(BUFFERS.indexOf(state.buf) + 1) % BUFFERS.length]; persist(); return state.buf; },
     /* Loads the TV's player while the playlist is read, so the first channel starts sooner. */
     prepare: function () { loadWebapis(function () {}); },
     onAir: onAir, schedule: schedule, hasGuide: function (n) { return !!(guide.by && guide.by[n]); },

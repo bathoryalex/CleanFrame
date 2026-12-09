@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.65.0';
+  var APP_VERSION = '0.66.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -1412,6 +1412,7 @@
     else if (item.action === 'livetv.connect') openPair('livetv');
     else if (item.action === 'livetv.open') openLiveTv();
     else if (item.action === 'livetv.refresh') livetvRefresh();
+    else if (item.action === 'livetv.buffer') { FI.nextBuffer(); render(); }
     else if (item.action === 'livetv.forget') openMessage('livetvOut');
     else if (item.action === 'conn.alexa') openAppearance('alexa');
     else if (item.action === 'region.dateinfo') openAppearance('dateinfo');
@@ -2539,6 +2540,7 @@
       { id: 'livetv-list', title: T('Playlist'), items: [
         { action: 'livetv.open', label: T('Open Live TV'), description: livetvLine() },
         { action: 'livetv.refresh', label: T('Read the playlist again'), description: FI.loading() ? T('Reading…') : FI.loadedAt() ? T('Read at {0}', fmtHM(FI.loadedAt())) : FI.error() ? livetvErrText(FI.error()) : T('When Live TV opens') },
+        { action: 'livetv.buffer', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later. OK changes it.') },
         { action: 'livetv.connect', label: T('Send a new address'), description: T('On your phone. It replaces this one.') }],
         reason: T('CH + and CH − change the channel, OK opens the channel list and Back returns to Home. A remote button can open Live TV: Connections → Remote buttons.') },
       { id: 'livetv-account', title: T('Address'), items: [{ action: 'livetv.forget', label: T('Forget the playlist'), description: T('HomeDeck forgets the address') }] }
@@ -2710,20 +2712,21 @@
       gs = ltGroups(); lt.g = clamp(lt.g, 0, gs.length - 1); list = gs[lt.g].list;
       if (lt.menu) { ltMenuKey(k, list[lt.i]); return; }
       if (k === 'back') { if (lt.now >= 0) lt.panel = false; else ltLeave(); return; }
-      if (lt.col === 'groups') {
-        if (k === 'up' || k === 'down') { lt.g = clamp(lt.g + (k === 'up' ? -1 : 1), 0, gs.length - 1); lt.i = Math.max(0, ltPos(gs[lt.g].list, lt.now)); }
-        else if (k === 'chup' || k === 'chdown') { lt.g = clamp(lt.g + (k === 'chup' ? -LT_ROWS : LT_ROWS), 0, gs.length - 1); lt.i = Math.max(0, ltPos(gs[lt.g].list, lt.now)); }
-        else if (k === 'right' || k === 'ok') { if (gs[lt.g].list.length) lt.col = 'channels'; }
+      /* The groups are tabs above the channels: Left and Right (or CH ±) change the group at once. */
+      if (lt.col === 'tabs') {
+        if (k === 'left' || k === 'right' || k === 'chup' || k === 'chdown') { lt.g = clamp(lt.g + (k === 'left' || k === 'chdown' ? -1 : 1), 0, gs.length - 1); lt.i = Math.max(0, ltPos(gs[lt.g].list, lt.now)); }
+        else if (k === 'down' || k === 'ok') { if (gs[lt.g].list.length) lt.col = 'channels'; }
         return;
       }
-      if (k === 'up' || k === 'down') lt.i = clamp(lt.i + (k === 'up' ? -1 : 1), 0, list.length - 1);
+      if (k === 'up' && lt.i === 0 && gs.length > 1) lt.col = 'tabs';
+      else if (k === 'up' || k === 'down') lt.i = clamp(lt.i + (k === 'up' ? -1 : 1), 0, list.length - 1);
       else if (k === 'chup' || k === 'chdown') lt.i = clamp(lt.i + (k === 'chup' ? -LT_ROWS : LT_ROWS), 0, list.length - 1);
-      else if (k === 'left') { if (gs.length > 1) lt.col = 'groups'; }
+      else if (k === 'left') { if (gs.length > 1) lt.col = 'tabs'; }
       else if (k === 'right' && list.length) lt.menu = { i: 0 };
       else if (k === 'ok' && list.length) ltTune(list[lt.i], lt.g);
     },
     point: function (t, z, i) {
-      if (z === 'ltgroup') { lt.col = 'groups'; lt.g = i; this.key(t, 'right'); }
+      if (z === 'ltgroup') { lt.g = i; lt.i = Math.max(0, ltPos(ltGroups()[i].list, lt.now)); lt.col = ltGroups()[i].list.length ? 'channels' : 'tabs'; lt.menu = null; }
       else if (z === 'ltch') { lt.col = 'channels'; lt.i = i; lt.menu = null; this.key(t, 'ok'); }
       else if (z === 'ltmenu') { lt.menu = { i: i }; this.key(t, 'ok'); }
       else if (z === 'ltgrid') { lt.grid.row = Math.floor(i / 1000); lt.grid.t = lt.grid.cells[i] || lt.grid.t; this.key(t, 'ok'); }
@@ -3634,20 +3637,14 @@
     ltStatus.className = 'ltv-status' + (status ? ' is-on' : '') + (wait && !lt.paused ? ' is-wait' : '') + (lt.paused ? ' is-paused' : '');
     showBanner = !!c && !lt.panel && !lt.grid && (Date.now() < lt.banner || lt.st !== 'playing' || !!lt.paused);
     setHTML(ltBannerEl, c ? '<span class="ltv-bnum">' + esc(String(ltNum(c))) + '</span>' + ltLogo(c) + '<span class="ltv-bcopy"><b>' + esc(c.name) + (FI.isFav(c.n) ? LT_ICON.star : '') + '</b><i>' + esc((ltGroups()[lt.pg] || {}).name || '')
-      + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + '</i></span>' + ltProgBlock(c.n) : '');
+      + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + '</i></span>' + ltProgBlock(c.n) : '');
     ltBannerEl.className = 'ltv-banner' + (showBanner ? ' is-on' : '');
     if (lt.panel && FI.ready() && !lt.grid) {
       gs = ltGroups(); lt.g = clamp(lt.g, 0, gs.length - 1); g = gs[lt.g]; lt.i = clamp(lt.i, 0, Math.max(0, g.list.length - 1));
       groupsCol = gs.length > 1;
       ltPanel.className = 'ltv-panel' + (groupsCol ? ' has-groups' : '') + ' at-' + lt.col;
       ltGroupsEl.hidden = !groupsCol;
-      if (groupsCol) {
-        chans = ltColumn(ltGroupsEl);
-        setHTML(chans.head, esc(T('Groups')));
-        ltWindow(chans, gs.length, lt.g, function (i) {
-          return '<div class="ltv-row ltv-grp' + (i === lt.pg && lt.now >= 0 ? ' is-now' : '') + '" data-z="ltgroup" data-i="' + i + '" data-action="livetv.group.' + i + '"><span class="ltv-name">' + (gs[i].key === 'fav' ? LT_ICON.star : gs[i].key === 'hidden' ? LT_ICON.hidden : '') + esc(gs[i].name) + '</span><span class="ltv-count">' + gs[i].list.length + '</span></div>';
-        });
-      }
+      if (groupsCol) ltTabs(gs);
       chans = ltColumn(ltChansEl);
       setHTML(chans.head, esc(g.name) + '<span>' + esc(g.list.length ? T('{0} of {1}', lt.i + 1, g.list.length) : '') + '</span>');
       ltWindow(chans, g.list.length, lt.i, function (i) {
@@ -3661,8 +3658,9 @@
     ltRenderGrid();
     hint = lt.grid ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Programmes')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Watch')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.menu ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
-      : lt.panel ? '<span><span class="remote-key">▲ ▼</span>' + esc(T(lt.col === 'groups' ? 'Groups' : 'Channels')) + '</span>' + (ltGroups().length > 1 ? '<span><span class="remote-key">◀ ▶</span>' + esc(T(lt.col === 'groups' ? 'Groups and channels' : 'Groups, options')) + '</span>' : lt.col === 'channels' ? '<span><span class="remote-key">▶</span>' + esc(T('Options')) + '</span>' : '')
-        + '<span><span class="remote-key">OK</span>' + esc(T(lt.col === 'groups' ? 'Open' : 'Watch')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
+      : lt.panel && lt.col === 'tabs' ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Groups')) + '</span><span><span class="remote-key">▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
+      : lt.panel ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span>' + (ltGroups().length > 1 ? '<span><span class="remote-key">◀</span>' + esc(T('Groups')) + '</span>' : '') + '<span><span class="remote-key">▶</span>' + esc(T('Options')) + '</span>'
+        + '<span><span class="remote-key">OK</span>' + esc(T('Watch')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
       : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
       : showBanner ? '<span><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
       : lt.st === 'failed' || lt.st === 'reading' ? '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>' : '';
@@ -3670,6 +3668,19 @@
     ltHint.className = 'ltv-hint' + (hint ? ' is-on' : '');
   }
   /* Beside the focused channel row. */
+  /* The group tabs in one row; the row slides so the chosen tab stays in view. */
+  function ltTabs(gs) {
+    var row, sel, x, w, view;
+    setHTML(ltGroupsEl, '<div class="ltv-tabrow">' + gs.map(function (g, i) {
+      return '<span class="ltv-tab' + (i === lt.g ? ' is-sel' : '') + (i === lt.g && lt.col === 'tabs' ? ' is-focus' : '') + (i === lt.pg && lt.now >= 0 ? ' is-now' : '') + (g.key === 'fav' ? ' is-fav' : '') + '" data-z="ltgroup" data-i="' + i + '" data-action="livetv.group.' + i + '">'
+        + (g.key === 'fav' ? LT_ICON.star : g.key === 'hidden' ? LT_ICON.hidden : '') + '<b class="ltv-name">' + esc(g.name) + '</b><i class="ltv-count">' + g.list.length + '</i></span>';
+    }).join('') + '</div>');
+    row = ltGroupsEl.firstChild; sel = row && row.children[lt.g];
+    if (!sel) return;
+    x = sel.offsetLeft; w = sel.offsetWidth; view = ltGroupsEl.clientWidth || 1400;
+    lt.tabX = clamp(lt.tabX || 0, Math.max(0, x + w - view + 40), Math.max(0, x - 40));
+    row.style.transform = 'translate3d(' + (-lt.tabX) + 'px,0,0)';
+  }
   function ltRenderMenu(gs, groupsCol) {
     var g, n, first, items;
     if (!ltMenuEl) return;
@@ -3678,8 +3689,8 @@
     first = clamp(lt.i - Math.floor(LT_ROWS / 2), 0, Math.max(0, g.list.length - LT_ROWS));
     items = ltMenuItems(n);
     lt.menu.i = clamp(lt.menu.i, 0, items.length - 1);
-    ltMenuEl.style.top = (72 + 52 + (lt.i - first) * 74) + 'px';
-    ltMenuEl.style.left = (96 + (groupsCol ? 478 : 0) + 860 + 20) + 'px';
+    ltMenuEl.style.top = (56 + (groupsCol ? 72 : 0) + 52 + (lt.i - first) * 74) + 'px';
+    ltMenuEl.style.left = (96 + 860 + 20) + 'px';
     setHTML(ltMenuEl, items.map(function (it, i) {
       return '<div class="ltv-mi' + (i === lt.menu.i ? ' is-focus' : '') + '" data-z="ltmenu" data-i="' + i + '" data-action="livetv.menu.' + it.id + '">' + (it.id === 'fav' ? LT_ICON.star : LT_ICON.hidden) + '<span>' + esc(it.label) + '</span></div>';
     }).join(''));

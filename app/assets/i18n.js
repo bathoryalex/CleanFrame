@@ -659,6 +659,11 @@ window.CleanFrameI18n = {
     'No information': 'Nincs adat',
     'No programme guide': 'Nincs műsorújság',
     'Yesterday': 'Tegnap',
+    /* Live TV (0.66) */
+    'Load ahead: {0} seconds': 'Előtöltés: {0} másodperc',
+    'More rides out a slow server, but channels start later. OK changes it.': 'Több idő kibírja a lassú szervert, de a csatornák később indulnak. Az OK gomb váltja.',
+    '{0} stall': '{0} akadás',
+    '{0} stalls': '{0} akadás',
     'not an M3U playlist: {0}': 'nem M3U-lista jött, hanem {0}',
     'This address does not give an M3U playlist; it gave {0}.': 'Ez a cím nem M3U-listát ad, hanem {0}.',
     'an empty answer': 'üres válasz',

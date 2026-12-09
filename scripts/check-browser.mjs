@@ -1527,8 +1527,8 @@ try {
     check('The tile joins Home at the end', (await state()).committed.home.at(-1) === 'livetv' && await current.evaluate(() => !!document.querySelector('[data-action="home.app.livetv"] .mark')));
     await act('home.app.livetv');
     await current.waitForFunction(() => ShoreQA.where().view === 'livetv' && document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
-    check('Nothing watched yet: the list opens on All channels, with the groups beside it', await current.evaluate(() => {
-      const g = [...document.querySelectorAll('.ltv-groups .ltv-row .ltv-name')].map(e => e.textContent), c = [...document.querySelectorAll('.ltv-chans .ltv-row')];
+    check('Nothing watched yet: the list opens on All channels, with the groups as tabs above it', await current.evaluate(() => {
+      const g = [...document.querySelectorAll('.ltv-tabs .ltv-tab .ltv-name')].map(e => e.textContent), c = [...document.querySelectorAll('.ltv-chans .ltv-row')];
       return g.join('|') === 'All channels|News|Sport|Music|Other' && c.length === 11 && /19/.test(document.querySelector('.ltv-chans .ltv-head').textContent)
         && c[0].querySelector('.ltv-num').textContent === '101' && c[1].querySelector('.ltv-num').textContent === '2' && c[1].querySelector('.ltv-name').textContent === 'News, Two' && c[0].classList.contains('is-focus'); }));
     check('No picture yet, and the TV’s player is loaded only now', webapisLoads === 1 && await current.evaluate(() => !__av.calls.length));
@@ -1552,10 +1552,11 @@ try {
     check('CH − from the first channel goes round to the last', true);
     await nav('ok');
     check('OK opens the list on the channel being watched', await current.evaluate(() => { const f = document.querySelector('.ltv-chans .ltv-row.is-focus'); return !!f && /No group/.test(f.textContent) && f.classList.contains('is-now') && !!f.querySelector('.ltv-live') && /19 \/ 19|19 of 19/.test(document.querySelector('.ltv-chans .ltv-head').textContent); }));
-    await nav('left'); await nav('down', 'down');
-    check('Left goes to the groups; moving there shows that group’s channels', await current.evaluate(() => document.querySelector('.ltv-panel').classList.contains('at-groups') && /Sport/.test(document.querySelector('.ltv-groups .ltv-row.is-focus').textContent)
-      && document.querySelectorAll('.ltv-chans .ltv-row').length === 11 && /Sport 1$/.test(document.querySelector('.ltv-chans .ltv-row .ltv-name').textContent)));
-    await nav('right');
+    await nav('left'); await nav('right', 'right');
+    check('Left goes to the group tabs; moving along them shows that group’s channels', await current.evaluate(() => document.querySelector('.ltv-panel').classList.contains('at-tabs') && /Sport/.test(document.querySelector('.ltv-tabs .ltv-tab.is-focus').textContent)
+      && document.querySelectorAll('.ltv-chans .ltv-row').length === 11 && /Sport 1$/.test(document.querySelector('.ltv-chans .ltv-row .ltv-name').textContent)
+      && document.querySelector('.ltv-tabs').getBoundingClientRect().bottom <= document.querySelector('.ltv-chans').getBoundingClientRect().top + 1 && Math.abs(document.querySelector('.ltv-chans').getBoundingClientRect().left - document.querySelector('.ltv-tabs').getBoundingClientRect().left) < 2));
+    await nav('down');
     await key(428);
     check('CH − in the list turns a page', await current.evaluate(() => /Sport 12/.test(document.querySelector('.ltv-chans .ltv-row.is-focus').textContent) && /Sport 14/.test([...document.querySelectorAll('.ltv-chans .ltv-row')].at(-1).textContent)));
     await nav('ok');
@@ -1614,7 +1615,7 @@ try {
   await run('Live TV: clean channel names, logos on one tile, and what is on now from the programme guide', async () => {
     await page();
     await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', calls: [], delay: 10, props: [] };
-      window.webapis = { avplay: { open(u) { __av.url = u; __av.calls.push('open'); }, setDisplayRect() {}, setDisplayMethod() {}, setListener() {}, prepareAsync(ok) { setTimeout(ok, __av.delay); },
+      window.webapis = { avplay: { open(u) { __av.url = u; __av.calls.push('open'); }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, __av.delay); }, setListener(l) { __av.l = l; },
         setStreamingProperty(k, v) { __av.props.push(k + '=' + v); }, setBufferingParam(a, b, c) { __av.props.push(a + ':' + c); },
         play() { __av.calls.push('play'); }, pause() { __av.calls.push('pause'); }, stop() {}, close() {},
         getCurrentStreamInfo() { return [{ type: 'AUDIO', extra_info: '{}' }, { type: 'VIDEO', extra_info: JSON.stringify({ Width: '1280', Height: '720', Bit_rate: '3000000' }) }]; } } };` }));
@@ -1671,6 +1672,9 @@ try {
     await current.waitForFunction(() => document.querySelector('.ltv-banner .ltv-q'));
     check('The banner names the picture’s size and bit rate, and adaptive streams start at their best quality with a few seconds in hand', await current.evaluate(() => document.querySelector('.ltv-banner .ltv-q').textContent === '720p · 3.0 Mbit/s'
       && __av.props.includes('ADAPTIVE_INFO=STARTBITRATE=HIGHEST') && __av.props.includes('PLAYER_BUFFER_FOR_PLAY:6')), await current.evaluate(() => __av.props));
+    await current.evaluate(() => { __av.l.onbufferingstart(); __av.l.onbufferingcomplete(); __av.l.onbufferingstart(); __av.l.onbufferingcomplete(); });
+    await current.waitForFunction(() => document.querySelector('.ltv-q.is-warn'));
+    check('Each time the picture stops to load after it started is counted in the banner', await current.evaluate(() => document.querySelector('.ltv-q.is-warn').textContent === '2 stalls'));
     check('Play and pause belong to Live TV while it is open', await current.evaluate(() => ['MediaPlayPause', 'MediaPlay', 'MediaPause'].every(k => __keys.includes(k))));
     await key(10252);
     check('Play/pause pauses the channel and says for how long', await current.evaluate(() => __av.calls.at(-1) === 'pause' && document.querySelector('.ltv-status.is-paused .ltv-paused') && /0:0\d/.test(document.querySelector('.ltv-paused-for').textContent) && document.querySelector('.ltv-banner').classList.contains('is-on')));
@@ -1691,13 +1695,22 @@ try {
     check('Right in the channel list offers favourite and hide for that channel', await current.evaluate(() => document.querySelector('.ltv-menu').classList.contains('is-on') && [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent).join('|') === 'Add to favourites|Hide from the list'));
     await current.screenshot({ path: out + 'livetv-options.jpg', quality: 90 });
     await nav('ok');
-    const names = () => current.evaluate(() => ({ groups: [...document.querySelectorAll('.ltv-groups:not([hidden]) .ltv-row .ltv-name')].map(e => e.textContent), chans: [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent), fav: [...document.querySelectorAll('.ltv-chans .ltv-row')].filter(r => r.querySelector('.ltv-mark.is-fav')).map(r => r.querySelector('.ltv-name').textContent) }));
+    const names = () => current.evaluate(() => ({ groups: [...document.querySelectorAll('.ltv-tabs:not([hidden]) .ltv-tab .ltv-name')].map(e => e.textContent), chans: [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent), fav: [...document.querySelectorAll('.ltv-chans .ltv-row')].filter(r => r.querySelector('.ltv-mark.is-fav')).map(r => r.querySelector('.ltv-name').textContent) }));
     let seen = await names();
     check('A favourite gets a star and the Favourites group comes first', same(seen.groups, ['Favourites', 'All channels']) && same(seen.fav, ['Viasat3']), seen);
     await nav('down', 'down', 'right', 'down', 'ok');
     seen = await names();
     check('A hidden channel leaves All channels and waits under Hidden', same(seen.groups, ['Favourites', 'All channels', 'Hidden']) && same(seen.chans, ['M1', 'Viasat3', 'Sample TV', 'No Guide'])
       && await current.evaluate(() => { const s = JSON.parse(localStorage.getItem('cleanframe.iptv.v1')); return s.fav.length === 1 && s.fav[0].endsWith('v3.m3u8') && s.hide.length === 1 && s.hide[0].endsWith('bl.m3u8'); }), seen);
+    await nav('up', 'up', 'up', 'up');
+    await current.waitForTimeout(300);
+    await current.screenshot({ path: out + 'livetv-tabs.jpg', quality: 90 });
+    check('Up from the first channel reaches the group tabs', await current.evaluate(() => document.querySelector('.ltv-panel').classList.contains('at-tabs') && /All channels/.test(document.querySelector('.ltv-tab.is-focus').textContent)));
+    check('A channel that dropped the rest of its name finds its guide by the first word, only when no other channel shares it', await current.evaluate(() => {
+      const m = new FrameEPG._Matcher([{ n: 0, name: 'RTL Klub', id: 'RTLKlub.hu' }, { n: 1, name: 'RTL Kettő', id: 'RTLKetto.hu' }, { n: 2, name: 'Sláger FM' }]), ids = ['RTL.hu', 'RTL.KETTŐ.hu', 'Sláger.TV.hu'];
+      m.names = { 'RTL.hu': ['RTL'], 'RTL.KETTŐ.hu': ['RTL KETTŐ'], 'Sláger.TV.hu': ['Sláger TV'] };
+      [1, 2, 3].forEach(st => ids.forEach(id => m.channels(id, st)));
+      return m.taken[0] === 'RTL.hu' && m.taken[1] === 'RTL.KETTŐ.hu' && !m.taken[2]; }));
     await nav('back');
     await key(458);
     const grid = () => current.evaluate(() => ({ on: document.querySelector('.ltv-grid').classList.contains('is-on'), rows: [...document.querySelectorAll('.ltg-row .ltv-name')].map(e => e.textContent), title: (document.querySelector('.ltg-copy h2') || {}).textContent,
@@ -1721,6 +1734,8 @@ try {
     check('Without the browser’s own unpacking, the built-in inflate gives the same text (stored, fast and best compression)', back.every(t => t === xml.repeat(60)), back.map(t => t && t.length));
     await nav('back');
     await group('connections'); await act('conn.livetv');
+    await act('livetv.buffer');
+    check('Load ahead goes from 6 to 15 seconds and is kept', await current.evaluate(() => /Load ahead: 15 seconds/.test(document.querySelector('[data-action="livetv.buffer"]').textContent) && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).buf === 15));
     check('Settings say how many channels the guide covers', await current.evaluate(() => /5 channels · iptv\.example · Programme guide for 3 channels/.test(document.querySelector('[data-action="livetv.open"]').textContent)), await current.evaluate(() => document.querySelector('[data-action="livetv.open"]').textContent));
   });
   await run('Live TV phone page sends the playlist address encrypted', async () => {

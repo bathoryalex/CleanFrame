@@ -236,28 +236,37 @@
   /* Which playlist channels each guide channel feeds: the exact tvg-id first, then the keys. A playlist
      channel takes the first guide channel that matches it. */
   function Matcher(channels) {
-    var i, j, k, c, keys;
-    this.exact = {}; this.byKey = {}; this.taken = {}; this.decided = {}; this.names = {};
+    var i, j, k, c, keys, w;
+    this.exact = {}; this.byKey = {}; this.byFirst = {}; this.taken = {}; this.decided = {}; this.names = {};
     for (i = 0; i < channels.length; i++) {
       c = channels[i];
       if (c.id) { k = c.id.toLowerCase(); (this.exact[k] = this.exact[k] || []).push(c.n); }
       keys = channelKeys(c);
       for (j = 0; j < keys.length; j++) (this.byKey[keys[j]] = this.byKey[keys[j]] || []).push(c.n);
+      /* The first word of a longer name, for a channel that has dropped the rest ("RTL Klub" is "RTL"). */
+      w = words(String(c.tname || c.name).split(/\s+\/\s+|\s*\(/)[0]);
+      if (w.length > 1 && w[0].length > 1 && /[a-z]/.test(w[0])) (this.byFirst[w[0]] = this.byFirst[w[0]] || []).push(c.n);
     }
   }
-  Matcher.prototype.channels = function (id) {
-    var got, keys, i, self = this, list;
+  /* stage 1: the exact tvg-id; 2: the keys; 3 (the default): also the first word of a longer name, when
+     only one channel left has it. Stages 1 and 2 decide only when they find a channel. */
+  Matcher.prototype.channels = function (id, stage) {
+    var got, keys, i, self = this, list, free = function (n) { return !self.taken[n]; };
     if (this.decided.hasOwnProperty(id)) return this.decided[id];
-    got = this.exact[id.toLowerCase()];
-    if (!got) {
+    stage = stage || 3;
+    got = (this.exact[id.toLowerCase()] || []).filter(free);
+    if (!got.length && stage > 1) {
       keys = keysOf(bareId(id), []);
       (this.names[id] || []).forEach(function (n) { keysOf(n, keys); });
-      for (i = 0; i < keys.length && !got; i++) {
-        list = (this.byKey[keys[i]] || []).filter(function (n) { return !self.taken[n]; });
-        if (list.length) got = list;
+      for (i = 0; i < keys.length && !got.length; i++) got = (this.byKey[keys[i]] || []).filter(free);
+      /* Here only the guide's whole names count: "Sláger TV" is not "Sláger FM". */
+      keys = [words(bareId(id)).join('')].concat((this.names[id] || []).map(function (n) { return words(n).join(''); }));
+      for (i = 0; stage > 2 && i < keys.length && !got.length; i++) {
+        list = (this.byFirst[keys[i]] || []).filter(free);
+        if (list.length === 1) got = list;
       }
     }
-    got = (got || []).filter(function (n) { return !self.taken[n]; });
+    if (!got.length && stage < 3) return got;
     got.forEach(function (n) { self.taken[n] = id; });
     this.decided[id] = got;
     return got;
@@ -271,8 +280,9 @@
       while ((d = dn.exec(m[2]))) names.push(unescapeXml(d[1]));
       if (id) { matcher.names[id] = names; ids.push(id); }
     }
-    /* Exact ids first, so a loose match earlier in the file cannot take their channel. */
-    ids.forEach(function (x) { if (matcher.exact[x.toLowerCase()]) matcher.channels(x); });
+    /* Exact ids first, then the keys, then first words, so a looser match earlier in the file cannot
+       take a channel that a closer one names later. */
+    [1, 2, 3].forEach(function (stage) { ids.forEach(function (x) { matcher.channels(x, stage); }); });
     if (first < 0) { done(0); return; }
     re = /<programme\b([^>]*)>([\s\S]*?)<\/programme>/g;
     re.lastIndex = first;
