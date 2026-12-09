@@ -1598,6 +1598,16 @@ try {
     await nav('back'); await act('livetv.refresh');
     await current.waitForFunction(() => /1 channels/.test(document.querySelector('[data-action="livetv.open"]').textContent));
     check('A list without the #EXTM3U line is read', true);
+    let rawAsked = '';
+    await current.route('https://raw.githubusercontent.com/**', route => { rawAsked = route.request().url(); return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'text/plain', body: '#EXTM3U\n#EXTINF:-1,Sample A\nhttp://iptv.example/a.m3u8\n#EXTINF:-1,Sample B\nhttp://iptv.example/b.m3u8\n' }); });
+    await act('livetv.connect');
+    await current.waitForFunction(() => document.querySelector('.phone-qr') && document.querySelector('.phone-qr')._payload && /phone-dot is-waiting/.test(document.querySelector('.phone-status').innerHTML));
+    const k2 = new URLSearchParams((await current.evaluate(() => document.querySelector('.phone-qr')._payload)).split('#')[1]).get('k');
+    current.__tvMsg = enc(k2, 'https://github.com/sample-owner/sample-repo/blob/master/playlists/sample.m3u8');
+    await current.waitForFunction(() => /Done|Kész/.test(document.querySelector('.phone-status').textContent), null, { timeout: 15000 });
+    current.__tvMsg = null;
+    check('A GitHub file page address reads the file itself from raw.githubusercontent.com', rawAsked === 'https://raw.githubusercontent.com/sample-owner/sample-repo/master/playlists/sample.m3u8'
+      && await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).url === 'https://raw.githubusercontent.com/sample-owner/sample-repo/master/playlists/sample.m3u8'), rawAsked);
   });
   await run('Live TV phone page sends the playlist address encrypted', async () => {
     const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [];

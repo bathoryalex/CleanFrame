@@ -13,8 +13,15 @@
   if (!P) return;
 
   function okUrl(u) { return typeof u === 'string' && /^https?:\/\/[^\s]+$/i.test(u) && u.length < 2000; }
+  /* A GitHub file page (github.com/owner/repo/blob/branch/path) is a web page; the file itself is on
+     raw.githubusercontent.com. */
+  function rawUrl(u) {
+    var m = /^https?:\/\/(?:www\.)?github\.com\/([^\/?#]+)\/([^\/?#]+)\/(?:blob|raw)\/([^?#]+)/i.exec(u || '');
+    return m ? 'https://raw.githubusercontent.com/' + m[1] + '/' + m[2] + '/' + m[3] : u;
+  }
   var state = (function () { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { return null; } }()) || {};
   if (!okUrl(state.url)) state = {};
+  else state.url = rawUrl(state.url);
   if (!okUrl(state.last)) state.last = '';
   function persist() {
     try { if (state.url) localStorage.setItem(STORE, JSON.stringify({ url: state.url, last: state.last || '' })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
@@ -48,7 +55,7 @@
     var key = P.randomBytes(32), topic = P.topic('framehome-tv-');
     onUrl(page + '#t=' + topic + '&k=' + P.b64url(key));
     return P.listen(relay, topic, function (msg) {
-      var url = String(decrypt(key, msg) || '').trim();
+      var url = rawUrl(String(decrypt(key, msg) || '').trim());
       if (!okUrl(url)) return false;
       onCode();
       if (url !== state.url) { state.url = url; state.last = ''; list = null; }

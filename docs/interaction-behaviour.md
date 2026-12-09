@@ -665,3 +665,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 ## 0.63.1
 
 - **Live TV: what came instead of a playlist.** When the address answers 200 with something that is not a playlist, the message names it without any of its content: *an empty answer*, *a web page*, *JSON data* or *other data*, with its Content-Type and size (`FrameIPTV.what()`), on the phone sign-in screen and in Settings. The sign-in screen says *The playlist could not be read* instead of *Sign-in didn't work*. A list without the `#EXTM3U` first line is read when it has `#EXTINF` lines.
+
+## 0.63.2
+
+- **Live TV: GitHub file pages.** An address of a GitHub file page (`github.com/<owner>/<repo>/blob/<branch>/<path>`, or `/raw/`) is a web page, not the playlist; the TV reads the file itself from `https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>`, both for an address sent from the phone and for one saved before.
