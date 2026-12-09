@@ -277,7 +277,7 @@
     re = /<programme\b([^>]*)>([\s\S]*?)<\/programme>/g;
     re.lastIndex = first;
     (function step() {
-      var until = Date.now() + SLICE, count = 0, ns, s, e, t, tm, i;
+      var until = Date.now() + SLICE, count = 0, ns, s, e, t, d, tm, i;
       for (;;) {
         if (++count % 256 === 0 && Date.now() >= until) break;
         m = re.exec(text);
@@ -289,7 +289,9 @@
         tm = /<title\b[^>]*>([\s\S]*?)<\/title>/.exec(m[2]);
         t = tm ? unescapeXml(tm[1]).slice(0, 160) : '';
         if (!t) continue;
-        for (i = 0; i < ns.length; i++) (by[ns[i]] = by[ns[i]] || []).push({ s: s, e: isNaN(e) ? 0 : e, t: t });
+        tm = /<desc\b[^>]*>([\s\S]*?)<\/desc>/.exec(m[2]);
+        d = tm ? unescapeXml(tm[1]).slice(0, 420) : '';
+        for (i = 0; i < ns.length; i++) (by[ns[i]] = by[ns[i]] || []).push({ s: s, e: isNaN(e) ? 0 : e, t: t, d: d });
         found++;
       }
       setTimeout(step, 0);
@@ -359,5 +361,12 @@
     return null;
   }
 
-  var FrameEPG = window.FrameEPG = { pick: pick, load: load, at: at, noNative: false, _keys: channelKeys, _time: xtime, _gunzip: gunzip, _scan: scan, _Matcher: Matcher };
+  /* The programmes that overlap [from, to). */
+  function between(list, from, to) {
+    var out = [], i;
+    for (i = 0; list && i < list.length; i++) if (list[i].e > from && list[i].s < to) out.push(list[i]);
+    return out;
+  }
+
+  var FrameEPG = window.FrameEPG = { between: between, pick: pick, load: load, at: at, noNative: false, _keys: channelKeys, _time: xtime, _gunzip: gunzip, _scan: scan, _Matcher: Matcher };
 }());

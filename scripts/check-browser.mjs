@@ -1613,8 +1613,11 @@ try {
   });
   await run('Live TV: clean channel names, logos on one tile, and what is on now from the programme guide', async () => {
     await page();
-    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '' };
-      window.webapis = { avplay: { open(u) { __av.url = u; }, setDisplayRect() {}, setDisplayMethod() {}, setListener() {}, prepareAsync(ok) { setTimeout(ok, 10); }, play() {}, stop() {}, close() {} } };` }));
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', calls: [], delay: 10, props: [] };
+      window.webapis = { avplay: { open(u) { __av.url = u; __av.calls.push('open'); }, setDisplayRect() {}, setDisplayMethod() {}, setListener() {}, prepareAsync(ok) { setTimeout(ok, __av.delay); },
+        setStreamingProperty(k, v) { __av.props.push(k + '=' + v); }, setBufferingParam(a, b, c) { __av.props.push(a + ':' + c); },
+        play() { __av.calls.push('play'); }, pause() { __av.calls.push('pause'); }, stop() {}, close() {},
+        getCurrentStreamInfo() { return [{ type: 'AUDIO', extra_info: '{}' }, { type: 'VIDEO', extra_info: JSON.stringify({ Width: '1280', Height: '720', Bit_rate: '3000000' }) }]; } } };` }));
     current.__expectedFailures.push('/logo/missing.png');
     const files = ['AL1', 'AR1', 'HU1', 'DE1', 'UK1'].map(c => 'http://iptv.example/epg/epg_sample_' + c + '.xml.gz');
     const playlist = ['#EXTM3U x-tvg-url="' + files.join(', ') + '"',
@@ -1664,6 +1667,57 @@ try {
       for (const b64 of parts) { const bin = atob(b64), b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
         out.push(await new Promise(res => FrameEPG._gunzip(b, raw => res(raw ? new TextDecoder().decode(raw) : null)))); }
       FrameEPG.noNative = false; return out; }, [0, 1, 6, 9].map(level => gzipSync(Buffer.from(xml.repeat(60)), { level }).toString('base64')));
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    await current.waitForFunction(() => document.querySelector('.ltv-banner .ltv-q'));
+    check('The banner names the picture’s size and bit rate, and adaptive streams start at their best quality with a few seconds in hand', await current.evaluate(() => document.querySelector('.ltv-banner .ltv-q').textContent === '720p · 3.0 Mbit/s'
+      && __av.props.includes('ADAPTIVE_INFO=STARTBITRATE=HIGHEST') && __av.props.includes('PLAYER_BUFFER_FOR_PLAY:6')), await current.evaluate(() => __av.props));
+    check('Play and pause belong to Live TV while it is open', await current.evaluate(() => ['MediaPlayPause', 'MediaPlay', 'MediaPause'].every(k => __keys.includes(k))));
+    await key(10252);
+    check('Play/pause pauses the channel and says for how long', await current.evaluate(() => __av.calls.at(-1) === 'pause' && document.querySelector('.ltv-status.is-paused .ltv-paused') && /0:0\d/.test(document.querySelector('.ltv-paused-for').textContent) && document.querySelector('.ltv-banner').classList.contains('is-on')));
+    await current.waitForTimeout(300);
+    await current.screenshot({ path: out + 'livetv-paused.jpg', quality: 90 });
+    await key(10252);
+    check('Play/pause again goes on', await current.evaluate(() => __av.calls.at(-1) === 'play' && !document.querySelector('.ltv-status').classList.contains('is-on')));
+    await current.evaluate(() => { __av.delay = 1500; });
+    await key(427);
+    await current.waitForFunction(() => /v3\.m3u8$/.test(__av.url));
+    check('While a channel tunes a ring turns, with no words', await current.evaluate(() => !!document.querySelector('.ltv-status.is-on.is-wait .ltv-spin svg') && !document.querySelector('.ltv-status').textContent.trim()
+      && getComputedStyle(document.querySelector('.ltv-spin svg')).animationName === 'ltv-turn'));
+    await current.waitForTimeout(300);
+    await current.screenshot({ path: out + 'livetv-tuning.jpg', quality: 90 });
+    await current.waitForFunction(() => !document.querySelector('.ltv-status').classList.contains('is-on'), null, { timeout: 5000 });
+    await current.evaluate(() => { __av.delay = 10; });
+    await nav('ok'); await nav('right');
+    check('Right in the channel list offers favourite and hide for that channel', await current.evaluate(() => document.querySelector('.ltv-menu').classList.contains('is-on') && [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent).join('|') === 'Add to favourites|Hide from the list'));
+    await current.screenshot({ path: out + 'livetv-options.jpg', quality: 90 });
+    await nav('ok');
+    const names = () => current.evaluate(() => ({ groups: [...document.querySelectorAll('.ltv-groups:not([hidden]) .ltv-row .ltv-name')].map(e => e.textContent), chans: [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent), fav: [...document.querySelectorAll('.ltv-chans .ltv-row')].filter(r => r.querySelector('.ltv-mark.is-fav')).map(r => r.querySelector('.ltv-name').textContent) }));
+    let seen = await names();
+    check('A favourite gets a star and the Favourites group comes first', same(seen.groups, ['Favourites', 'All channels']) && same(seen.fav, ['Viasat3']), seen);
+    await nav('down', 'down', 'right', 'down', 'ok');
+    seen = await names();
+    check('A hidden channel leaves All channels and waits under Hidden', same(seen.groups, ['Favourites', 'All channels', 'Hidden']) && same(seen.chans, ['M1', 'Viasat3', 'Sample TV', 'No Guide'])
+      && await current.evaluate(() => { const s = JSON.parse(localStorage.getItem('cleanframe.iptv.v1')); return s.fav.length === 1 && s.fav[0].endsWith('v3.m3u8') && s.hide.length === 1 && s.hide[0].endsWith('bl.m3u8'); }), seen);
+    await nav('back');
+    await key(458);
+    const grid = () => current.evaluate(() => ({ on: document.querySelector('.ltv-grid').classList.contains('is-on'), rows: [...document.querySelectorAll('.ltg-row .ltv-name')].map(e => e.textContent), title: (document.querySelector('.ltg-copy h2') || {}).textContent,
+      focus: (document.querySelector('.ltg-cell.is-focus b') || {}).textContent, row: (document.querySelector('.ltg-row.is-focus .ltv-name') || {}).textContent, now: !!document.querySelector('.ltg-now'), ticks: document.querySelectorAll('.ltg-ticks span').length }));
+    let gr = await grid();
+    check('Guide opens the programme table of the channels being watched, on the channel and programme now', gr.on && same(gr.rows, ['M1', 'Viasat3', 'Sample TV', 'No Guide']) && gr.row === 'Viasat3' && gr.focus === 'Crime Hour' && gr.title === 'Crime Hour' && gr.now && gr.ticks === 5, gr);
+    await nav('up', 'right');
+    gr = await grid();
+    check('Up changes the channel and Right goes to the next programme', gr.row === 'M1' && gr.focus === 'Late Film' && gr.title === 'Late Film', gr);
+    await current.screenshot({ path: out + 'livetv-table.jpg', quality: 90 });
+    await nav('left');
+    check('Left goes back', (await grid()).focus === 'Evening News & Weather');
+    await nav('down', 'down');
+    gr = await grid();
+    check('A channel with nothing at that time says so', gr.row === 'Sample TV' && gr.title === 'No programme in the guide for this time' && !gr.focus, gr);
+    await nav('right');
+    check('Right finds its next programme', (await grid()).focus === 'Morning Show');
+    await nav('ok');
+    await current.waitForFunction(() => /st\.m3u8$/.test(__av.url));
+    check('OK watches that channel and closes the table', !(await grid()).on);
     check('Without the browser’s own unpacking, the built-in inflate gives the same text (stored, fast and best compression)', back.every(t => t === xml.repeat(60)), back.map(t => t && t.length));
     await nav('back');
     await group('connections'); await act('conn.livetv');
