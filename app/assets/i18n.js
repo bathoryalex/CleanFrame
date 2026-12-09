@@ -633,6 +633,13 @@ window.CleanFrameI18n = {
     'You can also remove it from the devices in your Amazon account (named HomeDeck, or Frame Home if you signed in before the rename).': 'Az Amazon-fiókod eszközei közül is törölheted (HomeDeck néven, vagy Frame Home néven, ha az átnevezés előtt léptél be).',
     /* Live TV (0.63) */
     'Live TV': 'Élő TV',
+    'Programme guide for {0} channels': 'Műsorújság {0} csatornához',
+    'Reading the programme guide…': 'A műsorújság betöltése…',
+    'No programme guide: {0}': 'Nincs műsorújság: {0}',
+    'none of its files is for these channels': 'egyik fájlja sem ezekhez a csatornákhoz tartozik',
+    'it lists none of these channels': 'egyik csatornát sem tartalmazza',
+    'not XMLTV': 'nem XMLTV',
+    'No programme guide in the playlist': 'A lista nem ad meg műsorújságot',
     'not an M3U playlist: {0}': 'nem M3U-lista jött, hanem {0}',
     'This address does not give an M3U playlist; it gave {0}.': 'Ez a cím nem M3U-listát ad, hanem {0}.',
     'an empty answer': 'üres válasz',

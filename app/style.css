@@ -1748,15 +1748,23 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-status.is-wait p{animation:ltv-wait 1.6s ease-in-out infinite}
 @keyframes ltv-wait{50%{opacity:.6}}
 .ltv.has-panel .ltv-status{left:1500px}
-.ltv-banner{position:absolute;left:96px;right:96px;bottom:118px;height:148px;display:flex;align-items:center;gap:32px;padding:0 44px;box-sizing:border-box;border-radius:34px;background:rgba(14,14,14,.8);opacity:0;transform:translate3d(0,24px,0);transition:opacity 240ms linear,transform 300ms cubic-bezier(.22,1,.28,1)}
+.ltv-banner{position:absolute;left:96px;right:96px;bottom:118px;height:164px;display:flex;align-items:center;gap:32px;padding:0 44px;box-sizing:border-box;border-radius:34px;background:rgba(14,14,14,.8);opacity:0;transform:translate3d(0,24px,0);transition:opacity 240ms linear,transform 300ms cubic-bezier(.22,1,.28,1)}
 .ltv-banner.is-on{opacity:1;transform:translate3d(0,0,0)}
 .ltv-bnum{flex:none;min-width:72px;text-align:right;font-size:64px;font-weight:300;font-variant-numeric:tabular-nums}
-.ltv-logo{flex:none;width:96px;height:72px;object-fit:contain}
-.ltv-logo.is-none{display:block}
-.ltv-banner .ltv-logo.is-none{display:none}
-.ltv-bcopy{display:flex;flex-direction:column;min-width:0}
+.ltv-logo{flex:none;position:relative;width:132px;height:88px;box-sizing:border-box;padding:10px 14px;border-radius:16px;background:#eceae5;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.ltv-logo img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+.ltv-ini{display:none;font-size:30px;font-weight:700;letter-spacing:.02em;color:#3a3631;white-space:nowrap}
+.ltv-logo.is-none .ltv-ini{display:block}
+.ltv-bcopy{display:flex;flex-direction:column;min-width:0;flex:0 1 auto;max-width:640px}
 .ltv-bcopy b{font-size:48px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ltv-bcopy i{font-style:normal;font-size:28px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltv-epg{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;margin-left:16px;padding-left:36px;border-left:2px solid rgba(246,241,231,.16)}
+.ltv-epg-now{display:flex;align-items:baseline;gap:18px;min-width:0;font-size:34px;font-weight:600}
+.ltv-epg em,.ltv-prog em{font-style:normal;font-weight:500;opacity:.62;font-variant-numeric:tabular-nums;flex:none}
+.ltv-epg-now b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltv-epg-bar{position:relative;height:6px;border-radius:3px;background:rgba(246,241,231,.18);overflow:hidden}
+.ltv-epg-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#f6f1e7}
+.ltv-epg-next{display:flex;align-items:baseline;gap:18px;min-width:0;font-size:26px;opacity:.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ltv-panel{position:absolute;left:0;top:0;bottom:0;width:1560px;padding:72px 0 0 96px;box-sizing:border-box;display:none;background:linear-gradient(90deg,rgba(8,8,8,.94) 0,rgba(8,8,8,.9) 62%,rgba(8,8,8,0) 100%)}
 .ltv.has-panel .ltv-panel{display:flex}
 .ltv-col{position:relative;width:860px;flex:none}
@@ -1769,8 +1777,14 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .at-channels .ltv-chans .ltv-row.is-focus,.at-groups .ltv-groups .ltv-row.is-focus{background:#f6f1e7;color:#141210}
 .ltv-row.is-now .ltv-name{font-weight:700}
 .ltv-num{flex:none;width:76px;text-align:right;font-size:26px;opacity:.6;font-variant-numeric:tabular-nums}
-.ltv-row .ltv-logo{width:64px;height:44px}
+.ltv-row .ltv-logo{width:84px;height:54px;padding:6px 9px;border-radius:11px}
+.ltv-row .ltv-ini{font-size:20px}
+.ltv-row.is-focus .ltv-logo{background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
 .ltv-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltv-copy{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.ltv-copy .ltv-name{flex:none}
+.ltv-row.has-prog .ltv-name{font-size:28px;line-height:33px}
+.ltv-prog{font-size:21px;line-height:26px;opacity:.66;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ltv-count{flex:none;font-size:24px;opacity:.6}
 .ltv-live{flex:none;width:14px;height:14px;border-radius:50%;background:#e5484d}
 .ltv-bar{position:absolute;right:-18px;top:52px;width:4px;height:802px;border-radius:2px;background:rgba(246,241,231,.14)}

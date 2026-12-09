@@ -1,6 +1,7 @@
 // Production UI checks. Mock only the public Tizen boundary; never contact a TV.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { openPreview, root } from './browser.mjs';
 
 const KEY = 'cleanframe.home.v1';
@@ -1491,6 +1492,7 @@ try {
         stop() { __av.calls.push('stop'); },
         close() { __av.calls.push('close'); } } };`;
     let webapisLoads = 0;
+    current.__expectedFailures.push('iptv.example/epg.xml');
     await current.route('**/webapis/webapis.js', route => { webapisLoads++; return route.fulfill({ contentType: 'text/javascript', body: AV }); });
     const lines = ['#EXTM3U x-tvg-url="http://iptv.example/epg.xml"',
       '#EXTINF:-1 tvg-id="n1" tvg-chno="101" tvg-logo="http://iptv.example/logo/1.png" group-title="News",News One', 'http://iptv.example/live/u/p/1.ts',
@@ -1608,6 +1610,64 @@ try {
     current.__tvMsg = null;
     check('A GitHub file page address reads the file itself from raw.githubusercontent.com', rawAsked === 'https://raw.githubusercontent.com/sample-owner/sample-repo/master/playlists/sample.m3u8'
       && await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).url === 'https://raw.githubusercontent.com/sample-owner/sample-repo/master/playlists/sample.m3u8'), rawAsked);
+  });
+  await run('Live TV: clean channel names, logos on one tile, and what is on now from the programme guide', async () => {
+    await page();
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '' };
+      window.webapis = { avplay: { open(u) { __av.url = u; }, setDisplayRect() {}, setDisplayMethod() {}, setListener() {}, prepareAsync(ok) { setTimeout(ok, 10); }, play() {}, stop() {}, close() {} } };` }));
+    current.__expectedFailures.push('/logo/missing.png');
+    const files = ['AL1', 'AR1', 'HU1', 'DE1', 'UK1'].map(c => 'http://iptv.example/epg/epg_sample_' + c + '.xml.gz');
+    const playlist = ['#EXTM3U x-tvg-url="' + files.join(', ') + '"',
+      '#EXTINF:-1 tvg-name="M1" tvg-logo="http://iptv.example/logo/1.png" tvg-id="M1.hu" tvg-chno="1" tvg-country="HU" group-title="Hungary",M1 Ⓖ', 'http://iptv.example/live/m1.m3u8',
+      '#EXTINF:-1 tvg-name="Viasat3." tvg-id="Viasat3.hu" tvg-chno="2" tvg-country="HU" group-title="Hungary",Viasat3.', 'http://iptv.example/live/v3.m3u8',
+      '#EXTINF:-1 tvg-name="Sample TV" tvg-id="Sample.hu" tvg-chno="3" tvg-country="HU" group-title="Hungary",Sample TV Ⓨ', 'http://iptv.example/live/st.m3u8',
+      '#EXTINF:-1 tvg-logo="http://iptv.example/logo/missing.png" tvg-chno="4" tvg-country="HU" group-title="Hungary",Broken Logo', 'http://iptv.example/live/bl.m3u8',
+      '#EXTINF:-1 tvg-chno="5" tvg-country="HU" group-title="Hungary",No Guide', 'http://iptv.example/live/ng.m3u8'].join('\n') + '\n';
+    const now = Date.now(), min = 60000, stamp = t => new Date(t + 3600000).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0100';
+    const prog = (ch, a, b, title) => '  <programme start="' + stamp(now + a * min) + '" stop="' + stamp(now + b * min) + '" channel="' + ch + '">\n    <title lang="hu">' + title + '</title>\n  </programme>\n';
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE tv SYSTEM "xmltv.dtd">\n<tv>\n'
+      + '  <channel id="m1.HD.hu"><display-name lang="hu">M1 HD</display-name></channel>\n  <channel id="Viasat.3.hu"><display-name>Viasat 3</display-name></channel>\n  <channel id="Sample.hu"><display-name>Sample</display-name></channel>\n  <channel id="Other.hu"><display-name>Other</display-name></channel>\n'
+      + prog('m1.HD.hu', -300, -30, 'Earlier show') + prog('m1.HD.hu', -30, 30, 'Evening News &amp; Weather') + prog('m1.HD.hu', 30, 90, 'Late Film') + prog('m1.HD.hu', 3000, 3060, 'Far ahead')
+      + prog('Viasat.3.hu', -10, 50, 'Crime Hour') + prog('Sample.hu', 20, 80, 'Morning Show') + prog('Other.hu', -10, 50, 'Not in the list') + '</tv>\n';
+    const asked = [];
+    await current.route('http://iptv.example/**', route => { const u = route.request().url(), h = { 'Access-Control-Allow-Origin': '*' };
+      if (u.includes('/epg/')) { asked.push(u); return u.endsWith('_HU1.xml.gz') ? route.fulfill({ headers: h, contentType: 'application/octet-stream', body: gzipSync(Buffer.from(xml)) }) : route.fulfill({ status: 404, headers: h, body: '' }); }
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: h, contentType: 'text/plain', body: playlist });
+      if (u.endsWith('/logo/1.png')) return route.fulfill({ headers: h, contentType: 'image/jpeg', body: readFileSync(root + 'scripts/fixtures/still-red.jpg') });
+      return route.fulfill({ status: 404, headers: h, body: '' }); });
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://iptv.example/list.m3u8', last: '' }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    await current.evaluate(() => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 405, bubbles: true })); });
+    await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
+    const rows = () => current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-row')].map(r => ({ name: r.querySelector('.ltv-name').textContent, prog: r.querySelector('.ltv-prog') ? r.querySelector('.ltv-prog').textContent : '',
+      img: !!r.querySelector('.ltv-logo img'), none: r.querySelector('.ltv-logo').classList.contains('is-none'), ini: getComputedStyle(r.querySelector('.ltv-ini')).display === 'none' ? '' : r.querySelector('.ltv-ini').textContent })));
+    check('Circled marks and closing full stops are gone from the names', same((await rows()).map(r => r.name), ['M1', 'Viasat3', 'Sample TV', 'Broken Logo', 'No Guide']), await rows());
+    await current.waitForFunction(() => document.querySelector('.ltv-chans .ltv-prog'), null, { timeout: 15000 });
+    await current.waitForTimeout(300);
+    await current.screenshot({ path: out + 'livetv-guide-list.jpg', quality: 90 });
+    check('Of a long list of guide files only the playlist’s own country’s is read', same(asked, ['http://iptv.example/epg/epg_sample_HU1.xml.gz']), asked);
+    await current.waitForFunction(() => document.querySelectorAll('.ltv-chans .ltv-logo.is-none').length === 4);
+    const r = await rows();
+    check('Every logo sits on the same light tile; without one, or when it does not load, the initials stand in', r[0].img && !r[0].none && !r[0].ini && r[1].ini === 'V3' && r[2].none && r[2].ini === 'ST' && r[3].none && !r[3].img && r[3].ini === 'BL' && r[4].ini === 'NG'
+      && await current.evaluate(() => new Set([...document.querySelectorAll('.ltv-chans .ltv-logo')].map(e => getComputedStyle(e).backgroundColor + getComputedStyle(e).width)).size <= 2 && getComputedStyle(document.querySelector('.ltv-chans .ltv-row:not(.is-focus) .ltv-logo')).backgroundColor === 'rgb(236, 234, 229)'), r);
+    check('Each row says what is on now, or when the next programme starts; guide ids that differ from the playlist’s still match', r[0].prog === 'Evening News & Weather' && r[1].prog === 'Crime Hour' && /^\d{1,2}:\d\d Morning Show$/.test(r[2].prog) && !r[3].prog && !r[4].prog, r);
+    check('Programmes of channels not in the list are not kept', await current.evaluate(() => FrameIPTV.guide().state === 'ready' && FrameIPTV.guide().channels === 3));
+    await nav('ok');
+    await current.waitForFunction(() => /m1\.m3u8$/.test(__av.url) && document.querySelector('.ltv-banner.is-on .ltv-epg'));
+    check('The banner shows the programme now with its times and progress, and the next one', await current.evaluate(() => { const b = document.querySelector('.ltv-banner'), w = parseFloat(b.querySelector('.ltv-epg-bar i').style.width);
+      return /M1/.test(b.querySelector('.ltv-bcopy b').textContent) && /^\d{1,2}:\d\d–\d{1,2}:\d\d$/.test(b.querySelector('.ltv-epg-now em').textContent) && b.querySelector('.ltv-epg-now b').textContent === 'Evening News & Weather'
+        && w > 40 && w < 60 && /Late Film/.test(b.querySelector('.ltv-epg-next').textContent) && !!b.querySelector('.ltv-logo img'); }));
+    await current.waitForTimeout(400);
+    await current.screenshot({ path: out + 'livetv-guide-banner.jpg', quality: 90 });
+    const back = await current.evaluate(async parts => { FrameEPG.noNative = true; const out = [];
+      for (const b64 of parts) { const bin = atob(b64), b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+        out.push(await new Promise(res => FrameEPG._gunzip(b, raw => res(raw ? new TextDecoder().decode(raw) : null)))); }
+      FrameEPG.noNative = false; return out; }, [0, 1, 6, 9].map(level => gzipSync(Buffer.from(xml.repeat(60)), { level }).toString('base64')));
+    check('Without the browser’s own unpacking, the built-in inflate gives the same text (stored, fast and best compression)', back.every(t => t === xml.repeat(60)), back.map(t => t && t.length));
+    await nav('back');
+    await group('connections'); await act('conn.livetv');
+    check('Settings say how many channels the guide covers', await current.evaluate(() => /5 channels · iptv\.example · Programme guide for 3 channels/.test(document.querySelector('[data-action="livetv.open"]').textContent)), await current.evaluate(() => document.querySelector('[data-action="livetv.open"]').textContent));
   });
   await run('Live TV phone page sends the playlist address encrypted', async () => {
     const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [];

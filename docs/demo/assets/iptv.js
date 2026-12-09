@@ -64,26 +64,39 @@
       return true;
     });
   }
-  function forget() { stop(); state = {}; list = null; persist(); }
+  function forget() { stop(); state = {}; list = null; guide.by = null; guide.of = null; guide.state = 'none'; persist(); }
 
   /* ---------- the playlist ---------- */
   var list = null, loading = [], loadErr = '', loadWhat = null;
   function attr(line, name) {
-    var m = new RegExp('\\b' + name + '="([^"]*)"', 'i').exec(line);
+    var m = new RegExp('(?:^|[\\s,:])' + name + '="([^"]*)"', 'i').exec(line);
     return m ? m[1].trim() : '';
+  }
+  /* Lists mark channels with circled letters (Free-TV: Ⓖ geo-blocked, Ⓨ YouTube, Ⓢ not HD) and some
+     names end in a full stop; neither belongs on screen. */
+  function cleanName(s) {
+    return String(s || '').replace(/[\u2460-\u24ff\u2776-\u2793]|\ud83c[\udd00-\udd0c\udd10-\udd8f]/g, ' ')
+      .replace(/\s+/g, ' ').replace(/[\s.]+$/, '').trim();
+  }
+  /* The guide files the first line names: x-tvg-url="a.xml.gz, b.xml.gz" (or url-tvg). */
+  function guideUrls(line) {
+    var v = attr(line, 'x-tvg-url') || attr(line, 'url-tvg'), out = [];
+    v.split(/[,\s]+/).forEach(function (u) { u = rawUrl(u); if (okUrl(u) && out.indexOf(u) < 0 && out.length < 200) out.push(u); });
+    return out;
   }
   /* #EXTINF:-1 tvg-logo="…" group-title="…",Name, then the stream's address on the next line that is not
      a comment. #EXTGRP gives the group where group-title is missing. */
   function parse(text) {
-    var lines = String(text || '').split(/\r?\n/), out = [], groups = [], seen = {}, info = null, grp = '', i, line, name, group, ch, comma;
+    var lines = String(text || '').split(/\r?\n/), out = [], groups = [], seen = {}, info = null, grp = '', i, line, name, group, ch, comma, epg = [];
     /* Some servers leave out the #EXTM3U line; channel lines are enough. */
     if (!/^\s*(\ufeff)?#EXTM3U/i.test(text || '') && !/^#EXTINF/im.test(text || '')) return null;
     for (i = 0; i < lines.length && out.length < MAX_CHANNELS; i++) {
       line = lines[i].trim();
       if (!line) continue;
+      if (/^(\ufeff)?#EXTM3U/i.test(line)) { if (!epg.length) epg = guideUrls(line); continue; }
       if (/^#EXTINF/i.test(line)) {
         comma = line.indexOf(',', line.lastIndexOf('"') > 0 ? line.lastIndexOf('"') : 0);
-        info = { name: comma >= 0 ? line.slice(comma + 1).trim() : '', logo: attr(line, 'tvg-logo'), group: attr(line, 'group-title'), num: attr(line, 'tvg-chno'), tname: attr(line, 'tvg-name') };
+        info = { name: cleanName(comma >= 0 ? line.slice(comma + 1) : ''), logo: attr(line, 'tvg-logo'), group: attr(line, 'group-title'), num: attr(line, 'tvg-chno'), tname: cleanName(attr(line, 'tvg-name')), id: attr(line, 'tvg-id'), country: attr(line, 'tvg-country') };
         grp = '';
         continue;
       }
@@ -92,13 +105,14 @@
       if (!/^(https?|rtmp|rtsp|udp|rtp):\/\//i.test(line)) { info = null; continue; }
       name = (info && (info.name || info.tname)) || line.split('/').pop().split('?')[0] || line;
       group = (info && (info.group || grp)) || '';
-      ch = { n: out.length, name: name.slice(0, 120), group: group.slice(0, 80), logo: info && /^https?:\/\//i.test(info.logo) ? info.logo.slice(0, 1000) : '', num: info && /^\d{1,5}$/.test(info.num) ? +info.num : 0, url: line };
+      ch = { n: out.length, name: name.slice(0, 120), group: group.slice(0, 80), logo: info && /^https?:\/\//i.test(info.logo) ? info.logo.slice(0, 1000) : '', num: info && /^\d{1,5}$/.test(info.num) ? +info.num : 0, url: line,
+        id: info ? info.id.slice(0, 120) : '', tname: info ? info.tname.slice(0, 120) : '', country: info ? info.country.slice(0, 8) : '' };
       out.push(ch);
       if (!seen.hasOwnProperty('g' + group)) { seen['g' + group] = groups.length; groups.push({ name: group, list: [] }); }
       groups[seen['g' + group]].list.push(ch.n);
       info = null; grp = '';
     }
-    return { channels: out, groups: groups, at: Date.now() };
+    return { channels: out, groups: groups, at: Date.now(), epg: epg };
   }
   /* done(err): '' when the list is ready; 'empty' (no channel), 'format' (not M3U), 'HTTP 404', 'offline'. */
   function load(force, done) {
@@ -110,7 +124,7 @@
     P.request({ url: state.url, timeout: 45000 }, function (r) {
       var got = r.status === 200 ? parse(r.text) : null, waiting = loading;
       loading = [];
-      if (got && got.channels.length) { list = got; loadErr = ''; loadWhat = null; }
+      if (got && got.channels.length) { list = got; loadErr = ''; loadWhat = null; guideFor(list); }
       else { loadErr = r.status !== 200 ? (r.status ? 'HTTP ' + r.status : 'offline') : got ? 'empty' : 'format'; loadWhat = loadErr === 'format' ? what(r) : null; }
       waiting.forEach(function (fn) { fn(loadErr || null); });
     });
@@ -130,6 +144,30 @@
   function remember(n) { var c = channel(n); if (c && c.url !== state.last) { state.last = c.url; persist(); } }
   /* The playlist's host only, for Settings: the rest of the address is the secret. */
   function host() { var m = /^https?:\/\/(?:[^@\/]*@)?([^\/:?#]+)/i.exec(state.url || ''); return m ? m[1] : ''; }
+
+  /* ---------- the programme guide ---------- */
+  /* The guide is read after the list, and again when it is six hours old; nothing waits for it. */
+  var guide = { by: null, at: 0, state: 'none', why: '', of: null, on: [] };
+  function guideFor(l) {
+    var E = window.FrameEPG;
+    if (!E || !l.epg.length) { guide = { by: null, at: 0, state: 'none', why: '', of: l, on: guide.on }; tell(); return; }
+    if (guide.of === l && (guide.state === 'loading' || guide.state === 'ready' && Date.now() - guide.at < STALE)) return;
+    if (guide.of !== l && guide.of && guide.of.epg.join(' ') !== l.epg.join(' ')) guide.by = null;
+    guide.of = l; guide.state = 'loading'; guide.why = '';
+    E.load(l.epg, l.channels, function (err, got) {
+      if (guide.of !== l) return;
+      if (got) { guide.by = got.by; guide.at = got.at; guide.state = 'ready'; }
+      else { guide.state = 'failed'; guide.why = err; guide.at = Date.now(); }
+      tell();
+    });
+  }
+  function tell() { guide.on.forEach(function (fn) { try { fn(); } catch (e) { /* the screen redraws later */ } }); }
+  /* {now, next} for channel n, or null. */
+  function onAir(n, t) {
+    var E = window.FrameEPG;
+    if (list && (guide.state === 'ready' || guide.state === 'failed') && Date.now() - guide.at > STALE) { guide.state = 'stale'; guideFor(list); }
+    return E && guide.by ? E.at(guide.by[n], t) : null;
+  }
 
   /* ---------- the player ---------- */
   var player = { mode: '', video: null, object: null, on: null, url: '', webapis: '' };
@@ -228,6 +266,9 @@
     play: play, stop: stop, mode: function () { return player.mode; },
     /* Loads the TV's player while the playlist is read, so the first channel starts sooner. */
     prepare: function () { loadWebapis(function () {}); },
-    _parse: parse
+    onAir: onAir,
+    guide: function () { return { state: guide.state, why: guide.why, files: list ? list.epg.length : 0, channels: guide.by ? Object.keys(guide.by).length : 0 }; },
+    onGuide: function (fn) { guide.on.push(fn); },
+    _parse: parse, _clean: cleanName
   };
 }());

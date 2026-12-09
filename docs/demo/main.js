@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.63.2';
+  var APP_VERSION = '0.64.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2520,8 +2520,15 @@
       : err === 'offline' ? T('Can’t reach the playlist. Check the connection.') : T('The playlist could not be read ({0}).', err);
   }
   function livetvLine() {
-    var n = FI.channels().length;
-    return (n ? T('{0} channels', n) + ' · ' : '') + FI.host();
+    var n = FI.channels().length, g = FI.guide();
+    return (n ? T('{0} channels', n) + ' · ' : '') + FI.host() + (n ? ' · ' + livetvGuideText(g) : '');
+  }
+  /* The programme guide's state in a few words: the files named in the playlist's first line. */
+  function livetvGuideText(g) {
+    if (g.state === 'ready') return T('Programme guide for {0} channels', g.channels);
+    if (g.state === 'loading' || g.state === 'stale') return T('Reading the programme guide…');
+    if (g.state === 'failed') return T('No programme guide: {0}', g.why === 'no file' ? T('none of its files is for these channels') : g.why === 'no match' ? T('it lists none of these channels') : g.why === 'format' ? T('not XMLTV') : g.why);
+    return T('No programme guide in the playlist');
   }
   function livetvSections() {
     if (!liveOn()) return [{ id: 'livetv-connect', title: T('Live TV'), items: [{ action: 'livetv.connect', label: T('Add a playlist'), description: T('On your phone: the M3U address from your TV provider') }],
@@ -2625,6 +2632,9 @@
     clearTimeout(lt.bannerTimer); lt.bannerTimer = null; lt.banner = 0;
   }
   function ltLeave() { ltHalt(); pop(); }
+  /* The guide arrives after the list; the programme lines move on with the clock. */
+  if (FI) FI.onGuide(function () { render(); });
+  setInterval(function () { if (!document.hidden && top().id === 'livetv' && (lt.panel || Date.now() < lt.banner || lt.st !== 'playing')) render(); }, 30000);
   V.livetv = {
     sheet: false,
     key: function (t, k) {
@@ -3443,7 +3453,34 @@
   /* Live TV's own layer over everything. With AVPlay the picture is drawn under the page, so the page
      turns transparent there (html.ltv-av) and only the list, the banner and the status sit on top. */
   var ltEl = $('liveTv'), ltScreen = $('ltvScreen'), ltStatus = $('ltvStatus'), ltBannerEl = $('ltvBanner'), ltPanel = $('ltvPanel'), ltGroupsEl = $('ltvGroups'), ltChansEl = $('ltvChans'), ltHint = $('ltvHint');
-  function ltLogo(c) { return c && c.logo ? '<img class="ltv-logo" alt="" src="' + esc(c.logo) + '" onerror="this.style.visibility=\'hidden\'">' : '<span class="ltv-logo is-none"></span>'; }
+  /* Every logo sits on the same light tile, so dark and light logos both show; without one (or when it
+     does not load), the channel's initials stand in. */
+  function ltLogo(c) {
+    return '<span class="ltv-logo' + (c && c.logo ? '' : ' is-none') + '">' + (c && c.logo ? '<img alt="" src="' + esc(c.logo) + '" onerror="this.parentNode.className+=\' is-none\';this.parentNode.removeChild(this)">' : '')
+      + '<span class="ltv-ini">' + esc(ltInitials(c && c.name || '')) + '</span></span>';
+  }
+  function ltInitials(name) {
+    var w = String(name).split(/[\s\/()+\-]+/).filter(function (x) { return x; });
+    if (!w.length) return '';
+    /* "M1", "TV2" whole; "Viasat3" → "V3"; "Minimax" → "MI"; "Sample TV" → "ST". */
+    if (w[0].length <= 4 && (w.length === 1 || /\d/.test(w[0]))) return w[0].toUpperCase();
+    if (w.length === 1) return (w[0].charAt(0) + (/\d+$/.exec(w[0]) || [w[0].charAt(1)])[0]).toUpperCase();
+    return (w[0].charAt(0) + w[1].charAt(0)).toUpperCase();
+  }
+  function ltClock(ms) { return fmtHM(ms); }
+  /* The guide's line for a row (HTML): what is on now, or the time and title of what starts next. */
+  function ltProgLine(n) {
+    var p = FI.onAir(n);
+    if (!p) return '';
+    return p.now ? esc(p.now.t) : p.next ? '<em>' + esc(ltClock(p.next.s)) + '</em> ' + esc(p.next.t) : '';
+  }
+  function ltProgBlock(n) {
+    var p = FI.onAir(n), now = Date.now(), done;
+    if (!p) return '';
+    done = p.now ? clamp((now - p.now.s) / Math.max(60000, p.now.e - p.now.s), 0, 1) : 0;
+    return '<span class="ltv-epg">' + (p.now ? '<span class="ltv-epg-now"><em>' + esc(ltClock(p.now.s) + '–' + ltClock(p.now.e)) + '</em><b>' + esc(p.now.t) + '</b></span><span class="ltv-epg-bar"><i style="width:' + (done * 100).toFixed(1) + '%"></i></span>' : '')
+      + (p.next ? '<span class="ltv-epg-next"><em>' + esc(ltClock(p.next.s)) + '</em>' + esc(p.next.t) + '</span>' : '') + '</span>';
+  }
   function ltNum(c) { return c.num || c.n + 1; }
   /* Only the rows in view; their HTML changes when the window moves, the focus is a class on top. */
   function ltWindow(el, len, at, rowHtml) {
@@ -3472,7 +3509,7 @@
     setHTML(ltStatus, msg ? '<p>' + esc(msg) + '</p>' : '');
     ltStatus.className = 'ltv-status' + (msg ? ' is-on' : '') + (lt.st === 'loading' || lt.st === 'buffering' || lt.st === 'reading' ? ' is-wait' : '');
     showBanner = !!c && !lt.panel && (Date.now() < lt.banner || lt.st !== 'playing');
-    setHTML(ltBannerEl, c ? '<span class="ltv-bnum">' + esc(String(ltNum(c))) + '</span>' + ltLogo(c) + '<span class="ltv-bcopy"><b>' + esc(c.name) + '</b><i>' + esc((ltGroups()[lt.pg] || {}).name || '') + '</i></span>' : '');
+    setHTML(ltBannerEl, c ? '<span class="ltv-bnum">' + esc(String(ltNum(c))) + '</span>' + ltLogo(c) + '<span class="ltv-bcopy"><b>' + esc(c.name) + '</b><i>' + esc((ltGroups()[lt.pg] || {}).name || '') + '</i></span>' + ltProgBlock(c.n) : '');
     ltBannerEl.className = 'ltv-banner' + (showBanner ? ' is-on' : '');
     if (lt.panel && FI.ready()) {
       gs = ltGroups(); lt.g = clamp(lt.g, 0, gs.length - 1); g = gs[lt.g]; lt.i = clamp(lt.i, 0, Math.max(0, g.list.length - 1));
@@ -3490,7 +3527,9 @@
       setHTML(chans.head, esc(g.name) + '<span>' + esc(g.list.length ? T('{0} of {1}', lt.i + 1, g.list.length) : '') + '</span>');
       ltWindow(chans, g.list.length, lt.i, function (i) {
         var ch = FI.channel(g.list[i]);
-        return '<div class="ltv-row' + (ch.n === lt.now ? ' is-now' : '') + '" data-z="ltch" data-i="' + i + '" data-n="' + ch.n + '" data-action="livetv.channel.' + ch.n + '"><span class="ltv-num">' + esc(String(ltNum(ch))) + '</span>' + ltLogo(ch) + '<span class="ltv-name">' + esc(ch.name) + '</span>' + (ch.n === lt.now ? '<span class="ltv-live"></span>' : '') + '</div>';
+        var prog = ltProgLine(ch.n);
+        return '<div class="ltv-row' + (ch.n === lt.now ? ' is-now' : '') + (prog ? ' has-prog' : '') + '" data-z="ltch" data-i="' + i + '" data-n="' + ch.n + '" data-action="livetv.channel.' + ch.n + '"><span class="ltv-num">' + esc(String(ltNum(ch))) + '</span>' + ltLogo(ch)
+          + '<span class="ltv-copy"><span class="ltv-name">' + esc(ch.name) + '</span>' + (prog ? '<span class="ltv-prog">' + prog + '</span>' : '') + '</span>' + (ch.n === lt.now ? '<span class="ltv-live"></span>' : '') + '</div>';
       });
     }
     hint = lt.panel ? '<span><span class="remote-key">▲ ▼</span>' + esc(T(lt.col === 'groups' ? 'Groups' : 'Channels')) + '</span>' + (ltGroups().length > 1 ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Groups and channels')) + '</span>' : '')
