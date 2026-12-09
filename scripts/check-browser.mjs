@@ -1628,10 +1628,11 @@ try {
       '#EXTINF:-1 tvg-logo="http://iptv.example/logo/missing.png" tvg-chno="4" tvg-country="HU" group-title="Hungary",Broken Logo', 'http://iptv.example/live/bl.m3u8',
       '#EXTINF:-1 tvg-chno="5" tvg-country="HU" group-title="Hungary",No Guide', 'http://iptv.example/live/ng.m3u8'].join('\n') + '\n';
     const now = Date.now(), min = 60000, stamp = t => new Date(t + 3600000).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0100';
-    const prog = (ch, a, b, title) => '  <programme start="' + stamp(now + a * min) + '" stop="' + stamp(now + b * min) + '" channel="' + ch + '">\n    <title lang="hu">' + title + '</title>\n  </programme>\n';
+    const prog = (ch, a, b, title, desc) => '  <programme start="' + stamp(now + a * min) + '" stop="' + stamp(now + b * min) + '" channel="' + ch + '">\n    <title lang="hu">' + title + '</title>\n' + (desc ? '    <desc lang="hu">' + desc + '</desc>\n' : '') + '  </programme>\n';
+    const longDesc = 'A sample film about a quiet harbour town and the people who keep its lighthouse running through one long winter. '.repeat(13).trim();
     const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE tv SYSTEM "xmltv.dtd">\n<tv>\n'
       + '  <channel id="m1.HD.hu"><display-name lang="hu">M1 HD</display-name></channel>\n  <channel id="Viasat.3.hu"><display-name>Viasat 3</display-name></channel>\n  <channel id="Sample.hu"><display-name>Sample</display-name></channel>\n  <channel id="Other.hu"><display-name>Other</display-name></channel>\n'
-      + prog('m1.HD.hu', -300, -30, 'Earlier show') + prog('m1.HD.hu', -30, 30, 'Evening News &amp; Weather') + prog('m1.HD.hu', 30, 90, 'Late Film') + prog('m1.HD.hu', 3000, 3060, 'Far ahead')
+      + prog('m1.HD.hu', -300, -30, 'Earlier show') + prog('m1.HD.hu', -30, 30, 'Evening News &amp; Weather') + prog('m1.HD.hu', 30, 90, 'Late Film', longDesc) + prog('m1.HD.hu', 3000, 3060, 'Far ahead')
       + prog('Viasat.3.hu', -10, 50, 'Crime Hour') + prog('Sample.hu', 20, 80, 'Morning Show') + prog('Other.hu', -10, 50, 'Not in the list') + '</tv>\n';
     const asked = [];
     await current.route('http://iptv.example/**', route => { const u = route.request().url(), h = { 'Access-Control-Allow-Origin': '*' };
@@ -1695,7 +1696,7 @@ try {
     await current.waitForFunction(() => !document.querySelector('.ltv-status').classList.contains('is-on'), null, { timeout: 5000 });
     await current.evaluate(() => { __av.delay = 10; });
     await nav('ok'); await nav('right');
-    check('Right in the channel list offers favourite and hide for that channel', await current.evaluate(() => document.querySelector('.ltv-menu').classList.contains('is-on') && [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent).join('|') === 'Add to favourites|Hide from the list'));
+    check('Right in the channel list offers favourite, hide, a name of one’s own and the programme guide for that channel', await current.evaluate(() => document.querySelector('.ltv-menu').classList.contains('is-on') && [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent).join('|') === 'Add to favourites|Hide from the list|Rename|Programme guide…'));
     await current.screenshot({ path: out + 'livetv-options.jpg', quality: 90 });
     await nav('ok');
     const names = () => current.evaluate(() => ({ groups: [...document.querySelectorAll('.ltv-tabs:not([hidden]) .ltv-tab .ltv-name')].map(e => e.textContent), chans: [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent), fav: [...document.querySelectorAll('.ltv-chans .ltv-row')].filter(r => r.querySelector('.ltv-mark.is-fav')).map(r => r.querySelector('.ltv-name').textContent) }));
@@ -1724,6 +1725,26 @@ try {
     gr = await grid();
     check('Up changes the channel and Right goes to the next programme', gr.row === 'M1' && gr.focus === 'Late Film' && gr.title === 'Late Film', gr);
     await current.screenshot({ path: out + 'livetv-table.jpg', quality: 90 });
+    const more = () => current.evaluate(() => { const m = document.querySelector('.ltg-more'), t = m && m.querySelector('.ltg-more-text'); return m ? { title: m.querySelector('h2').textContent, text: t.textContent, top: t.scrollTop, more: t.classList.contains('has-more') } : null; });
+    await current.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 13, bubbles: true })));
+    check('A short wait while OK is held opens nothing yet', !(await more()));
+    await current.waitForTimeout(750);
+    let mo = await more();
+    check('OK held in the table opens the programme’s whole description, more than fits above the table', !!mo && mo.title === 'Late Film' && mo.text === longDesc && mo.more && mo.top === 0, mo);
+    await current.waitForTimeout(200);
+    await current.screenshot({ path: out + 'livetv-about.jpg', quality: 90 });
+    await current.evaluate(() => document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 13, bubbles: true })));
+    check('Letting go of OK after the description opened watches nothing', await current.evaluate(() => /v3\.m3u8$/.test(__av.url) && document.querySelector('.ltv-grid').classList.contains('is-on')));
+    await nav('down', 'down');
+    mo = await more();
+    check('Down scrolls the description', mo && mo.top > 100, mo);
+    await nav('back');
+    check('Back closes the description and stays in the table', !(await more()) && (await grid()).on && (await grid()).focus === 'Late Film');
+    await key(457);
+    check('The Info button opens it too, and closes it again', (await more() || {}).title === 'Late Film');
+    await key(457);
+    check('The table keeps the hints clear of its last row and gives the description five lines', !(await more()) && await current.evaluate(() => getComputedStyle(document.querySelector('.ltg-desc')).webkitLineClamp === '5'
+      && document.querySelector('.ltg-rows').getBoundingClientRect().top + 7 * 72 + 6 * 6 <= document.querySelector('.ltv-hint').getBoundingClientRect().top - 20 * innerHeight / 1080));
     await nav('left');
     check('Left goes back', (await grid()).focus === 'Evening News & Weather');
     await nav('down', 'down');
@@ -1731,9 +1752,49 @@ try {
     check('A channel with nothing at that time says so', gr.row === 'Sample TV' && gr.title === 'No programme in the guide for this time' && !gr.focus, gr);
     await nav('right');
     check('Right finds its next programme', (await grid()).focus === 'Morning Show');
-    await nav('ok');
+    await key(13);
     await current.waitForFunction(() => /st\.m3u8$/.test(__av.url));
-    check('OK watches that channel and closes the table', !(await grid()).on);
+    check('OK pressed briefly watches that channel and closes the table', !(await grid()).on);
+    /* A name of one's own: typed with the on-screen keyboard; "OTHER" finds the guide's "Other". */
+    const progOf = name => current.evaluate(n => { const r = [...document.querySelectorAll('.ltv-chans .ltv-row')].find(x => x.querySelector('.ltv-name').textContent === n); return r ? (r.querySelector('.ltv-prog') || {}).textContent || '' : null; }, name);
+    await nav('ok', 'down', 'right', 'down', 'down', 'ok');
+    const typing = await current.evaluate(() => ({ view: ShoreQA.where().view, text: document.body.innerText }));
+    check('Rename opens the keyboard with the channel’s name, and the channel stops meanwhile', typing.view === 'wifitype' && /Channel name/.test(typing.text) && /No Guide/.test(typing.text) && await current.evaluate(() => __av.calls.at(-1) !== 'play'), typing.view);
+    await nav(...Array(10).fill('down'), ...Array(8).fill('ok'));
+    const emptied = await current.evaluate(() => document.body.innerText);
+    check('With the name deleted, the playlist’s own name shows as the way back', /The playlist’s name: No Guide/.test(emptied), emptied.slice(0, 400));
+    const NAME_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÖŐÚÜŰ';
+    let ci = 0; const keys = ['up', ...Array(90).fill('left')];
+    for (const ch of 'OTHER') { const t = NAME_CHARS.indexOf(ch); keys.push(...Array(Math.abs(t - ci)).fill(t > ci ? 'right' : 'left'), 'ok'); ci = t; }
+    await nav(...keys);
+    await nav(...Array(10).fill('down'), 'right', 'ok');
+    await current.waitForFunction(() => /st\.m3u8$/.test(__av.url) && __av.calls.at(-1) === 'play' && document.querySelector('.ltv.has-panel'));
+    check('Saving goes back to the list where it was, and the channel plays again', await current.evaluate(() => ShoreQA.where().view === 'livetv' && document.querySelector('.ltv-chans .ltv-row.is-focus .ltv-name').textContent === 'OTHER'
+      && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).names['http://iptv.example/live/ng.m3u8'] === 'OTHER'), await current.evaluate(() => [ShoreQA.where().view, (document.querySelector('.ltv-chans .ltv-row.is-focus .ltv-name') || {}).textContent, localStorage.getItem('cleanframe.iptv.v1')]));
+    await current.waitForFunction(() => FrameIPTV.guide().state === 'ready' && FrameIPTV.hasGuide(4), null, { timeout: 15000 });
+    await current.waitForTimeout(100);
+    check('A channel without a guide is matched again by its new name', await progOf('OTHER') === 'Not in the list', await progOf('OTHER'));
+    /* Pairing by hand. */
+    await nav('up', 'right', 'down', 'down', 'down', 'ok');
+    const pick = () => current.evaluate(() => { const p = document.querySelector('.ltv-pick.is-on'); return p ? { head: p.querySelector('h2').textContent, rows: [...p.querySelectorAll('.ltp-row b')].map(e => e.textContent), focus: p.querySelector('.ltp-row.is-focus b').textContent,
+      tick: [...p.querySelectorAll('.ltp-row')].filter(r => r.querySelector('.ltp-tick svg')).map(r => r.querySelector('b').textContent).join('|') } : null; });
+    let pk = await pick();
+    check('Programme guide… lists Automatic, none, the likely match, then every guide channel by name', !!pk && pk.head === 'Sample TV' && same(pk.rows, ['Automatic', 'No programme guide', 'Sample', 'M1 HD', 'Other', 'Viasat 3']) && pk.focus === 'Automatic' && pk.tick === 'Automatic', pk);
+    await nav('right');
+    check('Right jumps to the guide’s channels by letter', (await pick()).focus === 'M1 HD');
+    await nav('right', 'right', 'left');
+    check('Left jumps back a letter', (await pick()).focus === 'Other');
+    await nav('right');
+    await current.screenshot({ path: out + 'livetv-pair.jpg', quality: 90 });
+    await nav('ok');
+    check('Choosing one keeps the pairing', !(await pick()) && await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).epg['http://iptv.example/live/st.m3u8'] === 'Viasat.3.hu'));
+    await current.waitForFunction(() => { const r = [...document.querySelectorAll('.ltv-chans .ltv-row')].find(x => x.querySelector('.ltv-name').textContent === 'Sample TV'); return r && /Crime Hour/.test(r.textContent); }, null, { timeout: 15000 });
+    check('The guide is read again with the channel paired by hand, beside the channel it matched by itself', await progOf('Sample TV') === 'Crime Hour' && await progOf('Viasat3') === 'Crime Hour');
+    await nav('up', 'up', 'right', 'down', 'down', 'down', 'ok', 'down', 'ok');
+    await current.waitForFunction(() => FrameIPTV.guide().state === 'ready' && !FrameIPTV.hasGuide(0), null, { timeout: 15000 });
+    check('No programme guide keeps a channel from a wrong match', await progOf('M1') === '' && await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).epg['http://iptv.example/live/m1.m3u8'] === '-'));
+    check('Suggestions put the same key first, then a guide name wholly inside this one, then shared words', await current.evaluate(() => FrameEPG.suggest({ name: 'RTL Klub', id: 'RTLKlub.hu' }, [{ id: 'RTL.Kettő.hu', name: 'RTL Kettő' }, { id: 'Sport1.hu', name: 'Sport 1' }, { id: 'RTL.hu', name: 'RTL' }, { id: 'RTLKlub.hu', name: 'RTL Klub' }]).map(g => g.id).join('|') === 'RTLKlub.hu|RTL.hu|RTL.Kettő.hu'));
+    await nav('back');
     check('Without the browser’s own unpacking, the built-in inflate gives the same text (stored, fast and best compression)', back.every(t => t === xml.repeat(60)), back.map(t => t && t.length));
     await nav('back');
     await group('connections'); await act('conn.livetv');

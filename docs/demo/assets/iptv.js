@@ -26,12 +26,19 @@
   /* Favourites and hidden channels, by their stream address. */
   function marksOf(a) { return (a instanceof Array ? a : []).filter(okUrl).slice(0, 5000); }
   state.fav = marksOf(state.fav); state.hide = marksOf(state.hide);
+  /* Names typed on the TV and guide channels paired by hand ('-' for none), by stream address. */
+  function mapOf(o, max) {
+    var out = {}, k, n = 0;
+    if (o && typeof o === 'object') for (k in o) if (o.hasOwnProperty(k) && okUrl(k) && typeof o[k] === 'string' && o[k] && n++ < 2000) out[k] = o[k].slice(0, max);
+    return out;
+  }
+  state.names = mapOf(state.names, 40); state.epg = mapOf(state.epg, 160);
   /* Seconds the TV loads ahead before it plays: more rides out a slow server, but tunes slower. */
   var BUFFERS = [6, 15, 30];
   if (BUFFERS.indexOf(state.buf) < 0) state.buf = 6;
   var marksAt = 1;
   function persist() {
-    try { if (state.url) localStorage.setItem(STORE, JSON.stringify({ url: state.url, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 6 })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
+    try { if (state.url) localStorage.setItem(STORE, JSON.stringify({ url: state.url, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 6, names: state.names || {}, epg: state.epg || {} })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
   }
   function marked(kind, n) { var c = channel(n); return !!c && (state[kind] || []).indexOf(c.url) >= 0; }
   function toggleMark(kind, n) {
@@ -75,13 +82,34 @@
       var url = rawUrl(String(decrypt(key, msg) || '').trim());
       if (!okUrl(url)) return false;
       onCode();
-      if (url !== state.url) { state.url = url; state.last = ''; state.fav = []; state.hide = []; marksAt++; list = null; }
+      if (url !== state.url) { state.url = url; state.last = ''; state.fav = []; state.hide = []; state.names = {}; state.epg = {}; marksAt++; list = null; }
       persist();
       load(true, done);
       return true;
     });
   }
-  function forget() { stop(); state = { fav: [], hide: [], buf: 6 }; marksAt++; list = null; guide.by = null; guide.of = null; guide.state = 'none'; persist(); }
+  function forget() { stop(); state = { fav: [], hide: [], buf: 6, names: {}, epg: {} }; marksAt++; list = null; guide.by = null; guide.of = null; guide.state = 'none'; guide.list = []; guide.run++; persist(); }
+  /* A name of one's own for channel n; '' (or the playlist's own) goes back to the playlist's. */
+  function rename(n, name) {
+    var c = channel(n);
+    name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!c) return false;
+    if (!name || name === c.orig) { delete state.names[c.url]; c.name = c.orig; } else { state.names[c.url] = name; c.name = name; }
+    marksAt++; persist();
+    /* A channel without a programme guide may find one under its new name. */
+    if (!(guide.by && guide.by[n]) && !c.pin && list) guideFor(list, true);
+    return true;
+  }
+  /* Pairs channel n with guide channel id by hand; '' is automatic again, '-' no guide at all. */
+  function pairGuide(n, id) {
+    var c = channel(n);
+    if (!c || (c.pin || '') === (id || '')) return false;
+    if (id) state.epg[c.url] = String(id).slice(0, 160); else delete state.epg[c.url];
+    c.pin = state.epg[c.url] || '';
+    persist();
+    if (list) guideFor(list, true);
+    return true;
+  }
 
   /* ---------- the playlist ---------- */
   var list = null, loading = [], loadErr = '', loadWhat = null;
@@ -122,7 +150,7 @@
       if (!/^(https?|rtmp|rtsp|udp|rtp):\/\//i.test(line)) { info = null; continue; }
       name = (info && (info.name || info.tname)) || line.split('/').pop().split('?')[0] || line;
       group = (info && (info.group || grp)) || '';
-      ch = { n: out.length, name: name.slice(0, 120), group: group.slice(0, 80), logo: info && /^https?:\/\//i.test(info.logo) ? info.logo.slice(0, 1000) : '', num: info && /^\d{1,5}$/.test(info.num) ? +info.num : 0, url: line,
+      ch = { n: out.length, name: (state.names[line] || name).slice(0, 120), orig: name.slice(0, 120), pin: state.epg[line] || '', group: group.slice(0, 80), logo: info && /^https?:\/\//i.test(info.logo) ? info.logo.slice(0, 1000) : '', num: info && /^\d{1,5}$/.test(info.num) ? +info.num : 0, url: line,
         id: info ? info.id.slice(0, 120) : '', tname: info ? info.tname.slice(0, 120) : '', country: info ? info.country.slice(0, 8) : '' };
       out.push(ch);
       if (!seen.hasOwnProperty('g' + group)) { seen['g' + group] = groups.length; groups.push({ name: group, list: [] }); }
@@ -164,17 +192,18 @@
 
   /* ---------- the programme guide ---------- */
   /* The guide is read after the list, and again when it is six hours old; nothing waits for it. */
-  var guide = { by: null, at: 0, state: 'none', why: '', of: null, on: [] };
-  function guideFor(l) {
-    var E = window.FrameEPG;
-    if (!E || !l.epg.length) { guide = { by: null, at: 0, state: 'none', why: '', of: l, on: guide.on }; tell(); return; }
-    if (guide.of === l && (guide.state === 'loading' || guide.state === 'ready' && Date.now() - guide.at < STALE)) return;
-    if (guide.of !== l && guide.of && guide.of.epg.join(' ') !== l.epg.join(' ')) guide.by = null;
-    guide.of = l; guide.state = 'loading'; guide.why = '';
-    E.load(l.epg, l.channels, function (err, got) {
-      if (guide.of !== l) return;
-      if (got) { guide.by = got.by; guide.at = got.at; guide.state = 'ready'; }
-      else { guide.state = 'failed'; guide.why = err; guide.at = Date.now(); }
+  var guide = { by: null, at: 0, state: 'none', why: '', of: null, on: [], list: [], run: 0 };
+  /* force: read it again now, e.g. after a channel was paired by hand; what is shown stays meanwhile. */
+  function guideFor(l, force) {
+    var E = window.FrameEPG, run;
+    if (!E || !l.epg.length) { guide = { by: null, at: 0, state: 'none', why: '', of: l, on: guide.on, list: [], run: guide.run + 1 }; tell(); return; }
+    if (!force && guide.of === l && (guide.state === 'loading' || guide.state === 'ready' && Date.now() - guide.at < STALE)) return;
+    if (guide.of !== l && guide.of && guide.of.epg.join(' ') !== l.epg.join(' ')) { guide.by = null; guide.list = []; }
+    guide.of = l; guide.state = 'loading'; guide.why = ''; run = ++guide.run;
+    E.load(l.epg, l.channels, function (err, got, names) {
+      if (guide.of !== l || guide.run !== run) return;
+      if (got) { guide.by = got.by; guide.at = got.at; guide.state = 'ready'; guide.list = got.list || []; }
+      else { guide.state = 'failed'; guide.why = err; guide.at = Date.now(); guide.list = names && names.length ? names : guide.list; }
       tell();
     });
   }
@@ -331,6 +360,9 @@
     /* Loads the TV's player while the playlist is read, so the first channel starts sooner. */
     prepare: function () { loadWebapis(function () {}); },
     onAir: onAir, schedule: schedule, hasGuide: function (n) { return !!(guide.by && guide.by[n]); },
+    rename: rename, renamed: function (n) { var c = channel(n); return !!c && c.name !== c.orig; },
+    pairGuide: pairGuide, pairedGuide: function (n) { var c = channel(n); return c ? c.pin || '' : ''; },
+    guideChannels: function () { return guide.list; },
     guide: function () { return { state: guide.state, why: guide.why, files: list ? list.epg.length : 0, channels: guide.by ? Object.keys(guide.by).length : 0 }; },
     onGuide: function (fn) { guide.on.push(fn); },
     _parse: parse, _clean: cleanName

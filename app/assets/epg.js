@@ -35,7 +35,7 @@
   /* A playlist channel's keys, best first: its tvg-id, then its names, then the name before " / " or
      " (" and the part in brackets ("FEM3 (TV2 Klub)"). */
   function channelKeys(c) {
-    var out = [], names = [c.tname, c.name], i, m;
+    var out = [], names = [c.tname, c.name, c.orig], i, m;
     if (c.id) keysOf(bareId(c.id), out);
     for (i = 0; i < names.length; i++) {
       if (!names[i]) continue;
@@ -237,9 +237,11 @@
      channel takes the first guide channel that matches it. */
   function Matcher(channels) {
     var i, j, k, c, keys, w;
-    this.exact = {}; this.byKey = {}; this.byFirst = {}; this.taken = {}; this.decided = {}; this.names = {};
+    this.exact = {}; this.byKey = {}; this.byFirst = {}; this.taken = {}; this.decided = {}; this.names = {}; this.pins = {};
     for (i = 0; i < channels.length; i++) {
       c = channels[i];
+      /* Paired by hand: that guide channel (or none, '-') and nothing else. */
+      if (c.pin) { k = c.pin.toLowerCase(); (this.pins[k] = this.pins[k] || []).push(c.n); this.taken[c.n] = '-'; continue; }
       if (c.id) { k = c.id.toLowerCase(); (this.exact[k] = this.exact[k] || []).push(c.n); }
       keys = channelKeys(c);
       for (j = 0; j < keys.length; j++) (this.byKey[keys[j]] = this.byKey[keys[j]] || []).push(c.n);
@@ -251,7 +253,7 @@
   /* stage 1: the exact tvg-id; 2: the keys; 3 (the default): also the first word of a longer name, when
      only one channel left has it. Stages 1 and 2 decide only when they find a channel. */
   Matcher.prototype.channels = function (id, stage) {
-    var got, keys, i, self = this, list, free = function (n) { return !self.taken[n]; };
+    var got, keys, i, self = this, list, free = function (n) { return !self.taken[n]; }, pinned = this.pins[id.toLowerCase()] || [];
     if (this.decided.hasOwnProperty(id)) return this.decided[id];
     stage = stage || 3;
     got = (this.exact[id.toLowerCase()] || []).filter(free);
@@ -266,19 +268,20 @@
         if (list.length === 1) got = list;
       }
     }
-    if (!got.length && stage < 3) return got;
+    if (!got.length && stage < 3) return pinned;
     got.forEach(function (n) { self.taken[n] = id; });
-    this.decided[id] = got;
-    return got;
+    this.decided[id] = pinned.length ? pinned.concat(got) : got;
+    return this.decided[id];
   };
-  /* by[n] = [{s, e, t}] sorted by start, merged into what earlier files gave. */
-  function scan(text, matcher, by, done) {
+  /* by[n] = [{s, e, t, d}] sorted by start, merged into what earlier files gave. all[id] = {id, name, n}
+     counts every guide channel's programmes, for pairing a channel by hand. */
+  function scan(text, matcher, by, done, all) {
     var first = text.indexOf('<programme'), head = first < 0 ? text : text.slice(0, first), m, re, now = Date.now(), from = now - KEEP_BEFORE, to = now + KEEP_AFTER, found = 0, ids = [];
     re = /<channel\b([^>]*)>([\s\S]*?)<\/channel>/g;
     while ((m = re.exec(head))) {
       var id = xattr(m[1], 'id'), names = [], dn = /<display-name[^>]*>([\s\S]*?)<\/display-name>/g, d;
       while ((d = dn.exec(m[2]))) names.push(unescapeXml(d[1]));
-      if (id) { matcher.names[id] = names; ids.push(id); }
+      if (id) { matcher.names[id] = names; ids.push(id); if (all && !all.hasOwnProperty(id)) all[id] = { id: id, name: names[0] || id, n: 0 }; }
     }
     /* Exact ids first, then the keys, then first words, so a looser match earlier in the file cannot
        take a channel that a closer one names later. */
@@ -287,12 +290,14 @@
     re = /<programme\b([^>]*)>([\s\S]*?)<\/programme>/g;
     re.lastIndex = first;
     (function step() {
-      var until = Date.now() + SLICE, count = 0, ns, s, e, t, d, tm, i;
+      var until = Date.now() + SLICE, count = 0, ns, s, e, t, d, tm, i, cid;
       for (;;) {
         if (++count % 256 === 0 && Date.now() >= until) break;
         m = re.exec(text);
         if (!m) { done(found); return; }
-        ns = matcher.channels(xattr(m[1], 'channel'));
+        cid = xattr(m[1], 'channel');
+        if (all && all.hasOwnProperty(cid)) all[cid].n++;
+        ns = matcher.channels(cid);
         if (!ns.length) continue;
         s = xtime(xattr(m[1], 'start')); e = xtime(xattr(m[1], 'stop'));
         if (isNaN(s) || s > to || (!isNaN(e) && e < from)) continue;
@@ -300,7 +305,7 @@
         t = tm ? unescapeXml(tm[1]).slice(0, 160) : '';
         if (!t) continue;
         tm = /<desc\b[^>]*>([\s\S]*?)<\/desc>/.exec(m[2]);
-        d = tm ? unescapeXml(tm[1]).slice(0, 420) : '';
+        d = tm ? unescapeXml(tm[1]).slice(0, 1600) : '';
         for (i = 0; i < ns.length; i++) (by[ns[i]] = by[ns[i]] || []).push({ s: s, e: isNaN(e) ? 0 : e, t: t, d: d });
         found++;
       }
@@ -343,17 +348,24 @@
     if (gzipStart(b) >= 0) gunzip(b, function (raw) { if (raw) utf8(raw, done); else done(''); });
     else utf8(b, done);
   }
-  /* done(err, {by, at, files}): err '' when at least one file gave programmes for the list. */
+  /* The guide's channels that have programmes, by name: what a channel can be paired with by hand. */
+  function listOf(all) {
+    var out = [], id;
+    for (id in all) if (all.hasOwnProperty(id) && all[id].n) out.push({ id: id, name: String(all[id].name).replace(/\s+/g, ' ').trim().slice(0, 80) || id });
+    return out.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0; }).slice(0, 3000);
+  }
+  /* done(err, {by, at, files, list}, list): err '' when at least one file gave programmes for the list. */
   function load(urls, channels, done) {
-    var files = pick(urls, channels), matcher = new Matcher(channels), by = {}, i = 0, found = 0, last = '';
+    var files = pick(urls, channels), matcher = new Matcher(channels), by = {}, all = {}, i = 0, found = 0, last = '';
     if (!files.length) { done(urls && urls.length ? 'no file' : 'none', null); return; }
     (function next() {
-      if (i >= files.length) { done(found ? '' : last || 'no match', found ? { by: tidy(by), at: Date.now(), files: files.length } : null); return; }
+      /* Without a match the guide's channels still come, to pair by hand. */
+      if (i >= files.length) { done(found ? '' : last || 'no match', found ? { by: tidy(by), at: Date.now(), files: files.length, list: listOf(all) } : null, listOf(all)); return; }
       fetchBytes(files[i++], function (b, status) {
         if (!b) { last = status ? 'HTTP ' + status : 'offline'; next(); return; }
         textOf(b, function (text) {
           if (!/<tv\b/.test(text.slice(0, 4096))) { last = 'format'; next(); return; }
-          scan(text, matcher, by, function (n) { found += n; text = null; next(); });
+          scan(text, matcher, by, function (n) { found += n; text = null; next(); }, all);
         });
       });
     }());
@@ -378,5 +390,23 @@
     return out;
   }
 
-  var FrameEPG = window.FrameEPG = { between: between, pick: pick, load: load, at: at, noNative: false, _keys: channelKeys, _time: xtime, _gunzip: gunzip, _scan: scan, _Matcher: Matcher };
+  /* The guide channels most like playlist channel c, for pairing by hand: the same key first, then the
+     most words in common ("RTL Klub" and "RTL"). */
+  function suggest(c, list) {
+    var mine = {}, keys = channelKeys(c), out = [];
+    [c.name, c.orig, c.tname, bareId(c.id)].forEach(function (s) { words(s).forEach(function (w) { if ((w.length > 1 || /\d/.test(w)) && !SOFT[w]) mine[w] = 1; }); });
+    (list || []).forEach(function (g, i) {
+      var score = 0, gk = keysOf(bareId(g.id), keysOf(g.name, [])), j;
+      for (j = 0; j < gk.length; j++) if (keys.indexOf(gk[j]) >= 0) { score = 10; break; }
+      var own = words(g.name).filter(function (w) { return !SOFT[w]; }), inside = own.length > 0;
+      words(g.name + ' ' + bareId(g.id)).forEach(function (w, k, all) { if (mine[w] && all.indexOf(w) === k) score += /\d/.test(w) ? 0.5 : 1; });
+      /* "RTL" is wholly inside "RTL Klub"; "RTL Kettő" is not. */
+      own.forEach(function (w) { if (!mine[w]) inside = false; });
+      if (inside && score) score += 0.5;
+      if (score >= 1) out.push({ g: g, s: score, i: i });
+    });
+    return out.sort(function (a, b) { return b.s - a.s || a.i - b.i; }).slice(0, 12).map(function (x) { return x.g; });
+  }
+
+  var FrameEPG = window.FrameEPG = { suggest: suggest, between: between, pick: pick, load: load, at: at, noNative: false, _keys: channelKeys, _time: xtime, _gunzip: gunzip, _scan: scan, _Matcher: Matcher };
 }());
