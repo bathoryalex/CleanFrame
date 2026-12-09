@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.63.0';
+  var APP_VERSION = '0.63.1';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2508,9 +2508,15 @@
   var lt = { phase: '', url: '', detail: '', pair: null, err: '', added: null, st: '', why: '', panel: false, col: 'channels', g: 0, i: 0, pg: 0, now: -1, banner: 0, bannerTimer: null, keys: false };
   var LT_ROWS = 11, LIVE_KEYS = { chup: 1, chdown: 1, guide: 1 }, ltCache = { at: -1, lang: '', groups: null };
   function liveOn() { return !!(FI && FI.connected()); }
-  function livetvErrShort(err) { return err === 'format' ? T('not an M3U playlist') : err === 'empty' ? T('no channels') : err; }
+  /* What the server sent instead, e.g. "a web page · text/html · 3 KB": no content, so nothing secret. */
+  function livetvWhat() {
+    var w = FI.what();
+    if (!w) return '';
+    return [T({ empty: 'an empty answer', html: 'a web page', json: 'JSON data', other: 'other data' }[w.kind]), w.type, w.size ? (w.size < 1024 ? w.size + ' B' : Math.round(w.size / 1024) + ' KB') : ''].filter(Boolean).join(' · ');
+  }
+  function livetvErrShort(err) { return err === 'format' ? T('not an M3U playlist: {0}', livetvWhat()) : err === 'empty' ? T('no channels') : err; }
   function livetvErrText(err) {
-    return err === 'format' ? T('This address does not give an M3U playlist.') : err === 'empty' ? T('The playlist has no channels.')
+    return err === 'format' ? T('This address does not give an M3U playlist; it gave {0}.', livetvWhat()) : err === 'empty' ? T('The playlist has no channels.')
       : err === 'offline' ? T('Can’t reach the playlist. Check the connection.') : T('The playlist could not be read ({0}).', err);
   }
   function livetvLine() {
@@ -2712,7 +2718,7 @@
     if (svc === 'livetv') return { st: lt, page: LIVETV_PAGE, title: 'Live TV playlist',
       steps: ['Scan the code with your phone.', 'Paste the address of your M3U playlist, as your TV provider gave it.', 'Send it to the TV.'],
       note: 'Your phone encrypts the address with a key from this QR code before it passes through ntfy.sh, so only this TV can read it. Use only playlists you are entitled to.',
-      done: 'Done. Live TV is among the apps on Home.' };
+      done: 'Done. Live TV is among the apps on Home.', failed: 'The playlist could not be read ({0}). OK shows a new code.' };
     if (svc === 'calendar') return { st: cal, page: CAL_PAGE, title: 'Connect a calendar',
       steps: ['Scan the code with your phone.', 'Copy your calendar’s secret iCal address; the page shows where to find it in Google Calendar and Outlook.', 'Paste it on the page and send it.'],
       note: 'Your phone encrypts the address with a key from this QR code before it passes through ntfy.sh, so only this TV can read it. HomeDeck only reads the calendar.',
@@ -4792,7 +4798,7 @@
     },
     pair: function (t, el) {
       var p = pairInfo(t.mode), st = p.st;
-      var text = { waiting: st.url ? T('Waiting for the phone…') : T('Preparing the sign-in…'), registering: T('Signing in…'), done: T(p.done), failed: T('Sign-in didn’t work ({0}). OK tries again.', st.detail || '?') }[st.phase] || '';
+      var text = { waiting: st.url ? T('Waiting for the phone…') : T('Preparing the sign-in…'), registering: T('Signing in…'), done: T(p.done), failed: T(p.failed || 'Sign-in didn’t work ({0}). OK tries again.', st.detail || '?') }[st.phase] || '';
       var dot = { waiting: 'waiting', registering: 'processing', done: 'done', failed: 'offline' }[st.phase] || 'connecting';
       if (st.url && el.qr._payload !== st.url && window.qrcode) { drawQr(el.qr, st.url); el.qr._payload = st.url; }
       setHTML(el.url, esc(p.page.replace(/^https:\/\//, '').replace(/\/$/, '')));

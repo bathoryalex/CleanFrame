@@ -60,7 +60,7 @@
   function forget() { stop(); state = {}; list = null; persist(); }
 
   /* ---------- the playlist ---------- */
-  var list = null, loading = [], loadErr = '';
+  var list = null, loading = [], loadErr = '', loadWhat = null;
   function attr(line, name) {
     var m = new RegExp('\\b' + name + '="([^"]*)"', 'i').exec(line);
     return m ? m[1].trim() : '';
@@ -69,7 +69,8 @@
      a comment. #EXTGRP gives the group where group-title is missing. */
   function parse(text) {
     var lines = String(text || '').split(/\r?\n/), out = [], groups = [], seen = {}, info = null, grp = '', i, line, name, group, ch, comma;
-    if (!/^\s*(﻿)?#EXTM3U/i.test(text || '')) return null;
+    /* Some servers leave out the #EXTM3U line; channel lines are enough. */
+    if (!/^\s*(\ufeff)?#EXTM3U/i.test(text || '') && !/^#EXTINF/im.test(text || '')) return null;
     for (i = 0; i < lines.length && out.length < MAX_CHANNELS; i++) {
       line = lines[i].trim();
       if (!line) continue;
@@ -102,10 +103,15 @@
     P.request({ url: state.url, timeout: 45000 }, function (r) {
       var got = r.status === 200 ? parse(r.text) : null, waiting = loading;
       loading = [];
-      if (got && got.channels.length) { list = got; loadErr = ''; }
-      else loadErr = r.status !== 200 ? (r.status ? 'HTTP ' + r.status : 'offline') : got ? 'empty' : 'format';
+      if (got && got.channels.length) { list = got; loadErr = ''; loadWhat = null; }
+      else { loadErr = r.status !== 200 ? (r.status ? 'HTTP ' + r.status : 'offline') : got ? 'empty' : 'format'; loadWhat = loadErr === 'format' ? what(r) : null; }
       waiting.forEach(function (fn) { fn(loadErr || null); });
     });
+  }
+  /* What came instead of a playlist, without any of its content: its kind, type and size. */
+  function what(r) {
+    var t = String(r.text || ''), type = String(r.header && r.header('Content-Type') || '').split(';')[0].trim().slice(0, 40);
+    return { kind: !t.trim() ? 'empty' : /^\s*</.test(t) ? 'html' : /^\s*[\[{]/.test(t) ? 'json' : 'other', type: /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : '', size: t.length };
   }
   function channel(n) { return list && list.channels[n] || null; }
   function lastIndex() {
@@ -206,6 +212,7 @@
     host: host, pair: pair, forget: forget, load: load,
     ready: function () { return !!list; },
     error: function () { return loadErr; },
+    what: function () { return loadWhat; },
     loading: function () { return loading.length > 0; },
     channels: function () { return list ? list.channels : []; },
     groups: function () { return list ? list.groups : []; },

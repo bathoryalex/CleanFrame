@@ -1579,6 +1579,26 @@ try {
     await group('connections'); await act('conn.livetv'); await act('livetv.forget'); await nav('right'); await nav('ok');
     check('Forget clears the address and takes the tile off Home', await current.evaluate(() => !localStorage.getItem('cleanframe.iptv.v1')) && !(await state()).committed.home.includes('livetv'));
   });
+  await run('Live TV: what came instead of a playlist is named; a list without its first line still works', async () => {
+    await page();
+    let body = '<!doctype html><html><body>Login</body></html>', type = 'text/html; charset=utf-8';
+    await current.route('http://iptv.example/**', route => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: type, body }));
+    await group('connections'); await act('conn.livetv'); await act('livetv.connect');
+    await current.waitForFunction(() => document.querySelector('.phone-qr') && document.querySelector('.phone-qr')._payload);
+    const url = await current.evaluate(() => document.querySelector('.phone-qr')._payload), k = new URLSearchParams(url.split('#')[1]).get('k');
+    const enc = (keyB64, text) => { const key = Buffer.from(keyB64, 'base64url'), nonce = Buffer.from('0123456789abcdef'), data = Buffer.from(text, 'utf8'), out = Buffer.alloc(data.length);
+      for (let i = 0; i < data.length; i++) { const ctr = Buffer.alloc(4); ctr.writeUInt32BE(Math.floor(i / 32)); out[i] = data[i] ^ createHash('sha256').update(Buffer.concat([key, nonce, ctr])).digest()[i % 32]; }
+      return JSON.stringify({ code: out.toString('base64url'), n: nonce.toString('base64url') }); };
+    current.__tvMsg = enc(k, 'http://iptv.example/get.php?username=u&password=p');
+    await current.waitForFunction(() => /could not be read/.test(document.querySelector('.phone-status').textContent), null, { timeout: 15000 });
+    current.__tvMsg = null;
+    const status = await current.evaluate(() => document.querySelector('.phone-status').textContent);
+    check('A web page instead of a playlist is named with its type and size, and nothing of its content', /not an M3U playlist: a web page · text\/html · 46 B/.test(status) && !/Login|password/.test(status) && !/Sign-in/.test(status), status);
+    body = '#EXTINF:-1 group-title="News",Headless One\nhttp://iptv.example/live/1.ts\n'; type = 'text/plain';
+    await nav('back'); await act('livetv.refresh');
+    await current.waitForFunction(() => /1 channels/.test(document.querySelector('[data-action="livetv.open"]').textContent));
+    check('A list without the #EXTM3U line is read', true);
+  });
   await run('Live TV phone page sends the playlist address encrypted', async () => {
     const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [];
     await phone.route('https://ntfy.sh/**', async route => { posts.push({ url: route.request().url(), body: route.request().postData(), tags: route.request().headers()['tags'] }); await route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }); });
