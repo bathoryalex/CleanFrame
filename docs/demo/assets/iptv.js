@@ -1,0 +1,219 @@
+/* Live TV: the channels of one M3U playlist, played full screen. ES5 only.
+
+   The playlist address often holds a user name and password, so the phone page (docs/livetv/) encrypts
+   it like the calendar address before it passes through ntfy.sh: the 32-byte key travels only in the QR
+   code's URL fragment and the keystream is SHA-256(key | nonce | counter). The TV keeps the address in
+   its own storage and reads the list again when Live TV opens (at most every few hours).
+
+   On the TV the channels play through Samsung's AVPlay (HLS, MPEG-TS and the rest the TV can decode),
+   loaded from $WEBAPIS on first use; where it is missing (a browser), a plain <video> element plays. */
+(function () {
+  'use strict';
+  var P = window.FramePKCE, STORE = 'cleanframe.iptv.v1', MAX_CHANNELS = 20000, STALE = 6 * 3600 * 1000;
+  if (!P) return;
+
+  function okUrl(u) { return typeof u === 'string' && /^https?:\/\/[^\s]+$/i.test(u) && u.length < 2000; }
+  var state = (function () { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { return null; } }()) || {};
+  if (!okUrl(state.url)) state = {};
+  if (!okUrl(state.last)) state.last = '';
+  function persist() {
+    try { if (state.url) localStorage.setItem(STORE, JSON.stringify({ url: state.url, last: state.last || '' })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
+  }
+
+  /* ---------- what the phone sent ---------- */
+  function fromB64url(s) {
+    var b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '===='.slice(s.length % 4 || 4)), a = new Uint8Array(b.length), i;
+    for (i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+    return a;
+  }
+  function keystream(key, nonce, n) {
+    var out = new Uint8Array(n), block, i = 0, j, input = new Uint8Array(key.length + nonce.length + 4), ctr;
+    input.set(key); input.set(nonce, key.length);
+    for (ctr = 0; i < n; ctr++) {
+      input[input.length - 4] = (ctr >>> 24) & 255; input[input.length - 3] = (ctr >>> 16) & 255; input[input.length - 2] = (ctr >>> 8) & 255; input[input.length - 1] = ctr & 255;
+      block = P.sha256(input);
+      for (j = 0; j < 32 && i < n; j++, i++) out[i] = block[j];
+    }
+    return out;
+  }
+  function decrypt(key, msg) {
+    try {
+      var nonce = fromB64url(msg.n || ''), data = fromB64url(msg.code), ks = keystream(key, nonce, data.length), s = '', i;
+      for (i = 0; i < data.length; i++) s += String.fromCharCode(data[i] ^ ks[i]);
+      return decodeURIComponent(escape(s));
+    } catch (e) { return ''; }
+  }
+  /* One playlist: a new address replaces the old one. done(err) after the list was read. */
+  function pair(page, relay, onUrl, onCode, done) {
+    var key = P.randomBytes(32), topic = P.topic('framehome-tv-');
+    onUrl(page + '#t=' + topic + '&k=' + P.b64url(key));
+    return P.listen(relay, topic, function (msg) {
+      var url = String(decrypt(key, msg) || '').trim();
+      if (!okUrl(url)) return false;
+      onCode();
+      if (url !== state.url) { state.url = url; state.last = ''; list = null; }
+      persist();
+      load(true, done);
+      return true;
+    });
+  }
+  function forget() { stop(); state = {}; list = null; persist(); }
+
+  /* ---------- the playlist ---------- */
+  var list = null, loading = [], loadErr = '';
+  function attr(line, name) {
+    var m = new RegExp('\\b' + name + '="([^"]*)"', 'i').exec(line);
+    return m ? m[1].trim() : '';
+  }
+  /* #EXTINF:-1 tvg-logo="…" group-title="…",Name, then the stream's address on the next line that is not
+     a comment. #EXTGRP gives the group where group-title is missing. */
+  function parse(text) {
+    var lines = String(text || '').split(/\r?\n/), out = [], groups = [], seen = {}, info = null, grp = '', i, line, name, group, ch, comma;
+    if (!/^\s*(﻿)?#EXTM3U/i.test(text || '')) return null;
+    for (i = 0; i < lines.length && out.length < MAX_CHANNELS; i++) {
+      line = lines[i].trim();
+      if (!line) continue;
+      if (/^#EXTINF/i.test(line)) {
+        comma = line.indexOf(',', line.lastIndexOf('"') > 0 ? line.lastIndexOf('"') : 0);
+        info = { name: comma >= 0 ? line.slice(comma + 1).trim() : '', logo: attr(line, 'tvg-logo'), group: attr(line, 'group-title'), num: attr(line, 'tvg-chno'), tname: attr(line, 'tvg-name') };
+        grp = '';
+        continue;
+      }
+      if (/^#EXTGRP:/i.test(line)) { grp = line.slice(8).trim(); continue; }
+      if (line.charAt(0) === '#') continue;
+      if (!/^(https?|rtmp|rtsp|udp|rtp):\/\//i.test(line)) { info = null; continue; }
+      name = (info && (info.name || info.tname)) || line.split('/').pop().split('?')[0] || line;
+      group = (info && (info.group || grp)) || '';
+      ch = { n: out.length, name: name.slice(0, 120), group: group.slice(0, 80), logo: info && /^https?:\/\//i.test(info.logo) ? info.logo.slice(0, 1000) : '', num: info && /^\d{1,5}$/.test(info.num) ? +info.num : 0, url: line };
+      out.push(ch);
+      if (!seen.hasOwnProperty('g' + group)) { seen['g' + group] = groups.length; groups.push({ name: group, list: [] }); }
+      groups[seen['g' + group]].list.push(ch.n);
+      info = null; grp = '';
+    }
+    return { channels: out, groups: groups, at: Date.now() };
+  }
+  /* done(err): '' when the list is ready; 'empty' (no channel), 'format' (not M3U), 'HTTP 404', 'offline'. */
+  function load(force, done) {
+    done = done || function () {};
+    if (!state.url) { done('signed out'); return; }
+    if (list && !force && Date.now() - list.at < STALE) { done(null); return; }
+    loading.push(done);
+    if (loading.length > 1) return;
+    P.request({ url: state.url, timeout: 45000 }, function (r) {
+      var got = r.status === 200 ? parse(r.text) : null, waiting = loading;
+      loading = [];
+      if (got && got.channels.length) { list = got; loadErr = ''; }
+      else loadErr = r.status !== 200 ? (r.status ? 'HTTP ' + r.status : 'offline') : got ? 'empty' : 'format';
+      waiting.forEach(function (fn) { fn(loadErr || null); });
+    });
+  }
+  function channel(n) { return list && list.channels[n] || null; }
+  function lastIndex() {
+    var i;
+    if (!list) return -1;
+    for (i = 0; i < list.channels.length; i++) if (list.channels[i].url === state.last) return i;
+    return -1;
+  }
+  function remember(n) { var c = channel(n); if (c && c.url !== state.last) { state.last = c.url; persist(); } }
+  /* The playlist's host only, for Settings: the rest of the address is the secret. */
+  function host() { var m = /^https?:\/\/(?:[^@\/]*@)?([^\/:?#]+)/i.exec(state.url || ''); return m ? m[1] : ''; }
+
+  /* ---------- the player ---------- */
+  var player = { mode: '', video: null, object: null, on: null, url: '', webapis: '' };
+  function av() { return window.webapis && window.webapis.avplay || null; }
+  /* $WEBAPIS is a path the TV's web runtime serves; a browser has no such file. */
+  function loadWebapis(done) {
+    if (av() || !window.tizen || player.webapis === 'failed') { done(); return; }
+    if (player.webapis === 'loading') { player.webapisWait.push(done); return; }
+    var s = document.createElement('script'), finished = false;
+    player.webapis = 'loading'; player.webapisWait = [done];
+    function finish(ok) {
+      if (finished) return;
+      finished = true; player.webapis = ok && av() ? 'ok' : 'failed';
+      player.webapisWait.forEach(function (fn) { fn(); }); player.webapisWait = [];
+    }
+    s.onload = function () { finish(true); };
+    s.onerror = function () { finish(false); };
+    setTimeout(function () { finish(!!av()); }, 4000);
+    s.src = '$WEBAPIS/webapis/webapis.js';
+    document.head.appendChild(s);
+  }
+  function emit(st, detail) { if (player.on) player.on(st, detail || ''); }
+  /* host: the element the picture sits in. The AVPlay picture is drawn under the page, behind an
+     <object type="application/avplayer"> that must exist while it plays; the page above it stays clear. */
+  function play(url, host, on) {
+    player.on = on; player.url = url;
+    loadWebapis(function () {
+      if (player.url !== url) return;
+      var a = av();
+      if (a) playAv(a, url, host); else playVideo(url, host);
+    });
+  }
+  function playAv(a, url, host) {
+    player.mode = 'avplay';
+    if (!player.object) {
+      player.object = document.createElement('object');
+      player.object.setAttribute('type', 'application/avplayer');
+      player.object.className = 'ltv-object';
+    }
+    if (player.object.parentNode !== host) host.appendChild(player.object);
+    try { a.stop(); } catch (e) { /* idle */ }
+    try { a.close(); } catch (e) { /* idle */ }
+    try {
+      a.open(url);
+      a.setDisplayRect(0, 0, 1920, 1080);
+      try { a.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX'); } catch (e) { /* older TVs */ }
+      a.setListener({
+        onbufferingstart: function () { if (player.url === url) emit('buffering'); },
+        onbufferingcomplete: function () { if (player.url === url) emit('playing'); },
+        onstreamcompleted: function () { if (player.url === url) emit('ended'); },
+        onerror: function (e) { if (player.url === url) emit('error', String(e && (e.name || e) || '')); }
+      });
+      emit('loading');
+      a.prepareAsync(function () {
+        if (player.url !== url) return;
+        try { a.play(); emit('playing'); } catch (e) { emit('error', e.name || String(e)); }
+      }, function (e) { if (player.url === url) emit('error', String(e && (e.name || e) || '')); });
+    } catch (e) { emit('error', e.name || String(e)); }
+  }
+  function playVideo(url, host) {
+    var v = player.video;
+    player.mode = 'video';
+    if (!v) {
+      v = player.video = document.createElement('video');
+      v.className = 'ltv-video'; v.setAttribute('playsinline', ''); v.preload = 'auto';
+      v.addEventListener('playing', function () { emit('playing'); });
+      v.addEventListener('waiting', function () { emit('buffering'); });
+      v.addEventListener('ended', function () { emit('ended'); });
+      v.addEventListener('error', function () { if (v.getAttribute('src')) emit('error', v.error ? 'MEDIA_ERR_' + v.error.code : ''); });
+    }
+    if (v.parentNode !== host) host.appendChild(v);
+    emit('loading');
+    v.src = url;
+    try { var p = v.play(); if (p && p.catch) p.catch(function () { /* the error event reports it */ }); } catch (e) { emit('error', String(e)); }
+  }
+  function stop() {
+    var a = av();
+    player.url = ''; player.on = null;
+    if (player.mode === 'avplay' && a) { try { a.stop(); } catch (e) { /* idle */ } try { a.close(); } catch (e) { /* idle */ } }
+    if (player.video) { try { player.video.pause(); } catch (e) { /* idle */ } player.video.removeAttribute('src'); try { player.video.load(); } catch (e) { /* idle */ } }
+    if (player.object && player.object.parentNode) player.object.parentNode.removeChild(player.object);
+    player.mode = '';
+  }
+
+  window.FrameIPTV = {
+    connected: function () { return !!state.url; },
+    host: host, pair: pair, forget: forget, load: load,
+    ready: function () { return !!list; },
+    error: function () { return loadErr; },
+    loading: function () { return loading.length > 0; },
+    channels: function () { return list ? list.channels : []; },
+    groups: function () { return list ? list.groups : []; },
+    loadedAt: function () { return list ? list.at : 0; },
+    channel: channel, lastIndex: lastIndex, remember: remember,
+    play: play, stop: stop, mode: function () { return player.mode; },
+    /* Loads the TV's player while the playlist is read, so the first channel starts sooner. */
+    prepare: function () { loadWebapis(function () {}); },
+    _parse: parse
+  };
+}());

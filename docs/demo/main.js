@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.62.0';
+  var APP_VERSION = '0.63.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -47,6 +47,10 @@
   var SPOTIFY_PAGE = window.FrameFork && window.FrameFork.spotify && window.FrameFork.spotify.page || '', FS = window.FrameSpotify && window.FrameSpotify.configured ? window.FrameSpotify : null;
   var KIFLI_PAGE = window.FrameFork && window.FrameFork.kifli && window.FrameFork.kifli.page || '', FK = window.FrameKifli && window.FrameKifli.configured ? window.FrameKifli : null;
   var BKK_PAGE = window.FrameFork && window.FrameFork.bkkPage || '', FT = window.FrameBKK && BKK_PAGE ? window.FrameBKK : null;
+  /* Live TV (assets/iptv.js): a HomeDeck tile among the apps, not an app on the TV. */
+  var LIVETV_PAGE = window.FrameFork && window.FrameFork.livetvPage || '', FI = window.FrameIPTV && LIVETV_PAGE ? window.FrameIPTV : null;
+  var LIVE_APP = FI ? { id: 'livetv', name: 'Live TV', brand: 'livetv', appId: 'homedeck.livetv', mark: true, internal: true } : null;
+  if (LIVE_APP) APPS.push(LIVE_APP);
   var custom = { urls: null, stamp: 0, phase: 'idle', name: '', busy: false, queued: null, seen: {}, sets: {}, lost: false, percent: 0, stillMsg: null, link: 'idle', detail: '', relay: null };
   function addCustomWall(tone) {
     var w = wall(CUSTOM);
@@ -78,6 +82,7 @@
     groupDelete: { title: 'Delete this group?', line: 'The lights stay in Alexa; only the group is removed.', note: '', actions: [['stay', 'Cancel'], ['groupdel', 'Delete']] },
     calendarOut: { title: 'Disconnect the calendar?', line: 'HomeDeck forgets your calendar address.', note: 'To stop the address working anywhere, reset it in Google Calendar or Outlook.', actions: [['stay', 'Cancel'], ['calendarout', 'Disconnect']] },
     spotifyOut: { title: 'Sign out of Spotify?', line: 'HomeDeck forgets your Spotify sign-in.', note: 'You can also remove its access in your Spotify account settings.', actions: [['stay', 'Cancel'], ['spotifyout', 'Sign out']] },
+    livetvOut: { title: 'Forget the playlist?', line: 'HomeDeck forgets the playlist address and Live TV leaves Home.', note: 'The playlist itself stays with your provider.', actions: [['stay', 'Cancel'], ['livetvout', 'Forget']] },
     bkkOut: { title: 'Forget the BKK departures?', line: 'HomeDeck forgets your FUTÁR API key and the chosen routes.', note: 'The key itself stays valid at opendata.bkk.hu.', actions: [['stay', 'Cancel'], ['bkkout', 'Forget']] },
     kifliOut: { title: 'Sign out of Kifli?', line: 'HomeDeck forgets your Kifli sign-in.', note: 'Your Kifli account and orders are not affected.', actions: [['stay', 'Cancel'], ['kifliout', 'Sign out']] },
     alexaOut: { title: 'Sign out of Alexa?', line: 'HomeDeck forgets your Alexa sign-in.', note: 'You can also remove it from the devices in your Amazon account (named HomeDeck, or Frame Home if you signed in before the rename).', actions: [['stay', 'Cancel'], ['alexaout', 'Sign out']] }
@@ -459,7 +464,7 @@
   function safeId(id) { return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,160}$/.test(id) && ['constructor', 'prototype', '__proto__'].indexOf(id) < 0; }
   function endpointId(id) { return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:#@-]{0,200}$/.test(id); }
   function prefText(v, n) { return typeof v === 'string' ? v.slice(0, n) : ''; }
-  function prefTarget(t) { return t && typeof t === 'object' && (endpointId(t.id) || /^group:g[a-z0-9]{1,16}$/.test(t.id) || /^spotify:(toggle|next|prev)$/.test(t.id) || (t.id === 'frame:home' || t.id === 'frame:weather' || t.id === 'frame:transit' || t.id === 'frame:calendar') || /^app:[A-Za-z0-9][A-Za-z0-9._-]{0,160}$/.test(t.id)) ? { id: t.id, name: prefText(t.name, 80) } : null; }
+  function prefTarget(t) { return t && typeof t === 'object' && (endpointId(t.id) || /^group:g[a-z0-9]{1,16}$/.test(t.id) || /^spotify:(toggle|next|prev)$/.test(t.id) || (t.id === 'frame:home' || t.id === 'frame:weather' || t.id === 'frame:transit' || t.id === 'frame:calendar' || t.id === 'frame:livetv') || /^app:[A-Za-z0-9][A-Za-z0-9._-]{0,160}$/.test(t.id)) ? { id: t.id, name: prefText(t.name, 80) } : null; }
   /* 0.13 kept one sensor and one light; they become the first reading and switch. */
   function cleanReadings(s) {
     var list = Array.isArray(s.alexaReadings) ? s.alexaReadings : endpointId(s.alexaTemp) ? [{ id: s.alexaTemp, key: 'temp', name: s.alexaTempName, label: 'Temperature' }] : [];
@@ -511,7 +516,7 @@
     var s = saved && typeof saved === 'object' ? saved : {}, modern = s.look && typeof s.look === 'object' ? s.look : s;
     var h = [], recent = [], records = Array.isArray(s.appRecords) ? s.appRecords : [];
     records.slice(0, 256).forEach(function (a) {
-      if (!a || !safeId(a.id) || !safeId(a.appId) || typeof a.name !== 'string' || !a.name.trim() || app(a.id)) return;
+      if (!a || !safeId(a.id) || !safeId(a.appId) || typeof a.name !== 'string' || !a.name.trim() || app(a.id) || a.appId === 'homedeck.livetv') return;
       APPS.push({ id: a.id, appId: a.appId, name: a.name.slice(0, 160), brand: MARK_BRANDS.indexOf(a.brand) >= 0 ? a.brand : '', mark: MARK_BRANDS.indexOf(a.brand) >= 0, icon: safeIcon(a.icon) });
     });
     (Array.isArray(s.home) ? s.home : Array.isArray(s.dock) ? s.dock : []).forEach(function (id) {
@@ -684,6 +689,7 @@
     var a = app(id), c;
     if (!a || busy) return;
     if (S.c.home.indexOf(id) >= 0) { c = next(S.c.home.slice(), S.c.recent.slice()); c.lastApp = id; write(c, 'Last app'); }
+    if (a.internal) { openLiveTv(); return; }
     S.press = id; S.lastLaunch = a.name;
     perform(a.name, function (done) { FrameDevice.launchApp(a.appId, done); });
   }
@@ -714,6 +720,7 @@
         a.icon = a.nativeIcon;
         ALPHA.push(id);
       });
+      if (LIVE_APP) ALPHA.push(LIVE_APP.id);
       ALPHA.sort(function (a, b) { return app(a).name.toLowerCase().localeCompare(app(b).name.toLowerCase()); });
       catalog.loaded = true; catalog.error = null; catalog.revision++;
       if (top().id === 'apps' && oldFocus && ALPHA.indexOf(oldFocus) >= 0) top().f.i = ALPHA.indexOf(oldFocus);
@@ -746,7 +753,7 @@
   function openSettings() { push({ id: 'settings', f: { id: S.settingsFocus } }); }
   function openAppearance(group) {
     var axis = { background: 'bg', layout: 'layout', typography: 'font', focus: 'focus', region: 'lang' }[group];
-    var action = S.detailFocus[group] || (axis ? 'choice.' + axis + '.' + S.c[axis] : group === 'rotation' ? 'rotation.' + S.c.mode : group === 'alexa' ? (alexaOn() ? 'alexa.list.readings' : 'alexa.connect') : group === 'spotify' ? (spotifyOn() ? 'choice.spotifyShow.' + S.c.spotifyShow : 'spotify.connect') : group === 'kifli' ? (kifliOn() ? 'choice.kifliShow.' + S.c.kifliShow : 'kifli.connect') : group === 'bkk' ? (bkkOn() ? 'choice.bkkShow.' + S.c.bkkShow : 'bkk.connect') : group === 'connections' ? (FA ? 'conn.alexa' : FS ? 'conn.spotify' : FC ? 'conn.calendar' : 'conn.kifli') : group === 'dateinfo' ? 'choice.holidays.' + S.c.holidays : group === 'calendar' ? (FC && FC.connected() ? 'choice.calShow.' + S.c.calShow : 'calendar.connect') : group === 'system' ? (FB && BACKUP_PAGE ? 'backup.create' : 'system.samsung') : 'wifi.edit.ssid');
+    var action = S.detailFocus[group] || (axis ? 'choice.' + axis + '.' + S.c[axis] : group === 'rotation' ? 'rotation.' + S.c.mode : group === 'alexa' ? (alexaOn() ? 'alexa.list.readings' : 'alexa.connect') : group === 'spotify' ? (spotifyOn() ? 'choice.spotifyShow.' + S.c.spotifyShow : 'spotify.connect') : group === 'kifli' ? (kifliOn() ? 'choice.kifliShow.' + S.c.kifliShow : 'kifli.connect') : group === 'bkk' ? (bkkOn() ? 'choice.bkkShow.' + S.c.bkkShow : 'bkk.connect') : group === 'livetv' ? (liveOn() ? 'livetv.open' : 'livetv.connect') : group === 'connections' ? (FA ? 'conn.alexa' : FS ? 'conn.spotify' : FC ? 'conn.calendar' : 'conn.kifli') : group === 'dateinfo' ? 'choice.holidays.' + S.c.holidays : group === 'calendar' ? (FC && FC.connected() ? 'choice.calShow.' + S.c.calShow : 'calendar.connect') : group === 'system' ? (FB && BACKUP_PAGE ? 'backup.create' : 'system.samsung') : 'wifi.edit.ssid');
     push({ id: 'appearance', group: group, f: { action: action } });
   }
   function openWifiField(field) {
@@ -1201,8 +1208,8 @@
   /* Short page names for the pivot strip (the page titles can be longer). */
   var PIVOT_NAMES = { editor: 'Apps on Home', wifiqr: 'Wi‑Fi QR', region: 'Date and time' };
   function pivotName(id) { return T(PIVOT_NAMES[id] || DETAIL_NAMES[id]); }
-  var METRO_PIVOTS = [['background', 'layout', 'typography'], ['editor', 'wifiqr', 'region'], ['system', 'connections'], ['alexa', 'spotify', 'calendar', 'kifli', 'bkk']];
-  function pivotAvailable(id) { return id === 'connections' ? !!(FA || FS || FC || FK || FT) : id === 'kifli' ? !!FK : id === 'bkk' ? !!FT : id === 'alexa' ? !!FA : id === 'spotify' ? !!FS : id === 'calendar' ? !!FC : true; }
+  var METRO_PIVOTS = [['background', 'layout', 'typography'], ['editor', 'wifiqr', 'region'], ['system', 'connections'], ['alexa', 'spotify', 'calendar', 'kifli', 'bkk', 'livetv']];
+  function pivotAvailable(id) { return id === 'connections' ? !!(FA || FS || FC || FK || FT || FI) : id === 'livetv' ? !!FI : id === 'kifli' ? !!FK : id === 'bkk' ? !!FT : id === 'alexa' ? !!FA : id === 'spotify' ? !!FS : id === 'calendar' ? !!FC : true; }
   function pivotOf(group) { var g = group === 'focus' ? 'typography' : group, out = [g]; METRO_PIVOTS.forEach(function (p) { if (p.indexOf(g) >= 0) out = p.filter(pivotAvailable); }); return out; }
   function pivotTo(t, dir) {
     var here = t.id === 'editor' ? 'editor' : t.group === 'focus' ? 'typography' : t.group, list = pivotOf(here), to = list[list.indexOf(here) + dir], below;
@@ -1248,8 +1255,8 @@
     }
     pivotHead.className = 'pivot-head is-on' + (t.id === 'editor' ? ' has-label' : '');
   }
-  var DETAIL_NAMES = { editor: 'Apps on Home', calendar: 'Calendar', background: 'Background', layout: 'Layout', typography: 'Style', focus: 'Style', rotation: 'Rotation', region: 'Date and time', wifiqr: 'Wifi QR code settings', alexa: 'Alexa', spotify: 'Spotify', kifli: 'Kifli', bkk: 'BKK departures', connections: 'Connections', dateinfo: 'Date details', system: 'System' };
-  var PARENT = { rotation: 'background', alexa: 'connections', spotify: 'connections', kifli: 'connections', bkk: 'connections', calendar: 'connections', dateinfo: 'region' };
+  var DETAIL_NAMES = { editor: 'Apps on Home', calendar: 'Calendar', background: 'Background', layout: 'Layout', typography: 'Style', focus: 'Style', rotation: 'Rotation', region: 'Date and time', wifiqr: 'Wifi QR code settings', alexa: 'Alexa', spotify: 'Spotify', kifli: 'Kifli', bkk: 'BKK departures', livetv: 'Live TV', connections: 'Connections', dateinfo: 'Date details', system: 'System' };
+  var PARENT = { rotation: 'background', alexa: 'connections', spotify: 'connections', kifli: 'connections', bkk: 'connections', livetv: 'connections', calendar: 'connections', dateinfo: 'region' };
   function backLabel(t) { return T(PARENT[t.group] ? DETAIL_NAMES[PARENT[t.group]] : 'Settings'); }
   function choice(axis, value, disabled) {
     return { action: axis === 'mode' ? 'rotation.' + value : axis === 'wifiSec' ? 'wifi.sec.' + value : 'choice.' + axis + '.' + value, axis: axis, value: value, disabled: !!disabled,
@@ -1304,6 +1311,7 @@
     if (t.group === 'connections') return connectionsSections();
     if (t.group === 'kifli') return kifliSections();
     if (t.group === 'bkk') return bkkSections();
+    if (t.group === 'livetv') return livetvSections();
     if (t.group === 'dateinfo') return dateinfoSections();
     if (t.group === 'calendar') return calendarSections();
     if (t.group === 'wifiqr') return [
@@ -1400,6 +1408,11 @@
     else if (item.action === 'bkk.connect' || /^bkk\.route\./.test(item.action)) openPair('bkk');
     else if (item.action === 'bkk.signout') openMessage('bkkOut');
     else if (item.action === 'conn.bkk') openAppearance('bkk');
+    else if (item.action === 'conn.livetv') openAppearance('livetv');
+    else if (item.action === 'livetv.connect') openPair('livetv');
+    else if (item.action === 'livetv.open') openLiveTv();
+    else if (item.action === 'livetv.refresh') livetvRefresh();
+    else if (item.action === 'livetv.forget') openMessage('livetvOut');
     else if (item.action === 'conn.alexa') openAppearance('alexa');
     else if (item.action === 'region.dateinfo') openAppearance('dateinfo');
     else if (item.action === 'calendar.connect') openPair('calendar');
@@ -1501,6 +1514,7 @@
         else if (a === 'spotifyout') spotifyForget();
         else if (a === 'kifliout') kifliForget();
         else if (a === 'bkkout') bkkForget();
+        else if (a === 'livetvout') livetvForget();
         else if (a === 'calendarout') calendarForget();
         else if (a === 'groupdel' && S.deleteGroup) { deleteGroup(S.deleteGroup); S.deleteGroup = null; }
       }
@@ -1539,6 +1553,7 @@
     if (t.id === 'frame:weather') return T('Weather forecast');
     if (t.id === 'frame:transit') return T('BKK departures');
     if (t.id === 'frame:calendar') return T('Calendar month');
+    if (t.id === 'frame:livetv') return T('Live TV');
     if (S.c.alexaNames && S.c.alexaNames[t.id]) return S.c.alexaNames[t.id];
     if (isGroup(t.id)) { var g = groupOf(t.id); return g ? g.name : ''; }
     return t.name || '';
@@ -1654,6 +1669,7 @@
     if (t && t.id === 'frame:weather') { if (top().id !== 'weather') openWeather(); return; }
     if (t && t.id === 'frame:calendar') { if (FC && FC.connected() && top().id !== 'calmonth') openCalMonth(); return; }
     if (t && t.id === 'frame:transit') { if (FT && bkkOn() && top().id !== 'transit') openTransit(); return; }
+    if (t && t.id === 'frame:livetv') { if (FI && top().id !== 'livetv') { goHome(); openLiveTv(); render(); } return; }
     if (!t || !alexaOn() || (isGroup(t.id) && !groupOf(t.id))) { showToast(T('{0} has nothing assigned. Settings → Connections → Remote buttons.', T(COLOUR_NAMES[colour]))); return; }
     toggleTarget(t);
   }
@@ -2243,10 +2259,11 @@
       .concat(FS ? [{ action: 'conn.spotify', label: 'Spotify', description: !spotifyOn() ? T('Not connected') : spot.now ? spot.now.title + (spot.now.artist ? ' · ' + spot.now.artist : '') : T('Connected') }] : [])
       .concat(FC ? [{ action: 'conn.calendar', label: T('Calendar'), description: !FC.connected() ? T('Not connected') : summary(FC.list().map(function (c) { return c.name || T('Calendar {0}', c.index + 1); }), 'Connected') }] : [])
       .concat(FT ? [{ action: 'conn.bkk', label: T('BKK departures'), description: !bkkOn() ? T('Not connected') : summary(FT.picks().map(function (p) { return p.route + ' → ' + p.dir; }), 'Connected') }] : [])
+      .concat(FI ? [{ action: 'conn.livetv', label: T('Live TV'), description: liveOn() ? livetvLine() : T('Not connected') }] : [])
       .concat(FK ? [{ action: 'conn.kifli', label: 'Kifli', description: !kifliOn() ? T('Not connected') : kif.next ? kifliLine(kif.next) : T('No delivery on the way') }] : [])
       .concat([{ action: 'alexa.list.keys', label: T('Remote buttons'), description: summary(SLOTS.filter(function (c) { return S.c.alexaKeys[c]; }).map(function (c) { return slotShort(c) + ': ' + targetName(S.c.alexaKeys[c]); }), 'Colour buttons, CH +, CH −, Guide') }]) }];
   }
-  function connectionsSummary() { var on = []; if (alexaOn()) on.push('Alexa'); if (spotifyOn()) on.push('Spotify'); if (FC && FC.connected()) on.push(T('Calendar')); if (kifliOn()) on.push('Kifli'); if (bkkOn()) on.push('BKK'); return on.length ? on.join(', ') : T('Not connected'); }
+  function connectionsSummary() { var on = []; if (alexaOn()) on.push('Alexa'); if (spotifyOn()) on.push('Spotify'); if (FC && FC.connected()) on.push(T('Calendar')); if (kifliOn()) on.push('Kifli'); if (bkkOn()) on.push('BKK'); if (liveOn()) on.push(T('Live TV')); return on.length ? on.join(', ') : T('Not connected'); }
   function spotifyForget() {
     var keys = {};
     FS.forget(); clearTimeout(spot.timer); spot.timer = null; spot.now = null; spot.err = '';
@@ -2483,6 +2500,171 @@
     point: function (t, z) { if (z === 'act') this.key(t, 'ok'); }
   };
 
+  /* ---------- Live TV ----------
+     The channels of one M3U playlist (assets/iptv.js), full screen. Opening it tunes the channel watched
+     last; CH + and CH − step through the group it was chosen from, OK (or Guide, Up, Down) opens the
+     channel list over the picture and Back leaves. The list has the playlist's groups on the left and their
+     channels on the right; only the rows in view are drawn, so long playlists stay quick. */
+  var lt = { phase: '', url: '', detail: '', pair: null, err: '', added: null, st: '', why: '', panel: false, col: 'channels', g: 0, i: 0, pg: 0, now: -1, banner: 0, bannerTimer: null, keys: false };
+  var LT_ROWS = 11, LIVE_KEYS = { chup: 1, chdown: 1, guide: 1 }, ltCache = { at: -1, lang: '', groups: null };
+  function liveOn() { return !!(FI && FI.connected()); }
+  function livetvErrShort(err) { return err === 'format' ? T('not an M3U playlist') : err === 'empty' ? T('no channels') : err; }
+  function livetvErrText(err) {
+    return err === 'format' ? T('This address does not give an M3U playlist.') : err === 'empty' ? T('The playlist has no channels.')
+      : err === 'offline' ? T('Can’t reach the playlist. Check the connection.') : T('The playlist could not be read ({0}).', err);
+  }
+  function livetvLine() {
+    var n = FI.channels().length;
+    return (n ? T('{0} channels', n) + ' · ' : '') + FI.host();
+  }
+  function livetvSections() {
+    if (!liveOn()) return [{ id: 'livetv-connect', title: T('Live TV'), items: [{ action: 'livetv.connect', label: T('Add a playlist'), description: T('On your phone: the M3U address from your TV provider') }],
+      reason: T('Watch the channels of an M3U playlist full screen. Use only playlists you are entitled to; HomeDeck brings no channels of its own.') }];
+    return [
+      { id: 'livetv-list', title: T('Playlist'), items: [
+        { action: 'livetv.open', label: T('Open Live TV'), description: livetvLine() },
+        { action: 'livetv.refresh', label: T('Read the playlist again'), description: FI.loading() ? T('Reading…') : FI.loadedAt() ? T('Read at {0}', fmtHM(FI.loadedAt())) : FI.error() ? livetvErrText(FI.error()) : T('When Live TV opens') },
+        { action: 'livetv.connect', label: T('Send a new address'), description: T('On your phone. It replaces this one.') }],
+        reason: T('CH + and CH − change the channel, OK opens the channel list and Back returns to Home. A remote button can open Live TV: Connections → Remote buttons.') },
+      { id: 'livetv-account', title: T('Address'), items: [{ action: 'livetv.forget', label: T('Forget the playlist'), description: T('HomeDeck forgets the address') }] }
+    ];
+  }
+  function livetvRefresh() { FI.load(true, function () { render(); }); render(); }
+  /* A new playlist puts the tile on Home (at the end), when there is room. */
+  function livetvAdded() {
+    var c;
+    ltCache.at = -1;
+    if (!LIVE_APP || onHome(LIVE_APP.id) || S.c.home.length >= CAP) return;
+    c = next(S.c.home.concat([LIVE_APP.id]), without(S.c.recent, LIVE_APP.id));
+    write(c, 'Live TV added');
+  }
+  function livetvForget() {
+    var c;
+    ltHalt(); FI.forget(); ltCache.at = -1;
+    if (onHome(LIVE_APP.id) && S.c.home.length > 1) {
+      c = next(without(S.c.home, LIVE_APP.id), without(S.c.recent, LIVE_APP.id));
+      if (c.lastApp === LIVE_APP.id) c.lastApp = c.home[0];
+      write(c, 'Live TV removed');
+    }
+    render();
+  }
+  function ltGroups() {
+    var gs, all;
+    if (ltCache.at !== FI.loadedAt() || ltCache.lang !== S.c.lang) {
+      gs = FI.groups();
+      all = { name: T('All channels'), list: FI.channels().map(function (c) { return c.n; }) };
+      ltCache = { at: FI.loadedAt(), lang: S.c.lang, groups: gs.length > 1 ? [all].concat(gs.map(function (g) { return { name: g.name || T('Other'), list: g.list }; })) : [all] };
+    }
+    return ltCache.groups;
+  }
+  function openLiveTv() {
+    if (!FI) return;
+    if (!FI.connected()) { openPair('livetv'); return; }
+    if (top().id === 'livetv') return;
+    push({ id: 'livetv', f: {} });
+    lt.panel = false; lt.now = -1; lt.g = 0; lt.i = 0; lt.pg = 0; lt.col = 'channels';
+    FI.prepare(); ltLoad(false);
+  }
+  function ltLoad(force) {
+    lt.st = FI.ready() && !force ? 'list' : 'reading'; lt.why = '';
+    FI.load(force, function (err) {
+      if (top().id !== 'livetv') return;
+      if (err) { lt.st = 'failed'; lt.why = err; lt.panel = false; render(); return; }
+      ltStart(); render();
+    });
+  }
+  function ltStart() {
+    var last = FI.lastIndex();
+    lt.st = 'list';
+    if (last >= 0) ltTune(last, 0);
+    else ltOpenPanel();
+  }
+  function ltPos(list, n) { for (var i = 0; i < list.length; i++) if (list[i] === n) return i; return -1; }
+  function ltTune(n, g) {
+    var c = FI.channel(n);
+    if (!c) return;
+    lt.now = n; lt.pg = g; lt.st = 'loading'; lt.why = ''; lt.panel = false;
+    FI.remember(n);
+    ltBanner();
+    FI.play(c.url, ltScreen, function (st, detail) {
+      if (top().id !== 'livetv' || lt.now !== n) return;
+      if (st === lt.st && detail === lt.why) return;
+      lt.st = st; lt.why = detail;
+      if (st === 'playing') ltBanner();
+      render();
+    });
+  }
+  function ltZap(d) {
+    var list = (ltGroups()[lt.pg] || ltGroups()[0]).list, at = ltPos(list, lt.now);
+    if (!list.length) return;
+    ltTune(list[at < 0 ? 0 : (at + d + list.length) % list.length], lt.pg);
+  }
+  function ltBanner() {
+    clearTimeout(lt.bannerTimer);
+    lt.banner = Date.now() + 5000;
+    lt.bannerTimer = setTimeout(function () { lt.bannerTimer = null; if (top().id === 'livetv') render(); }, 5100);
+  }
+  function ltOpenPanel() {
+    var gs = ltGroups(), at;
+    lt.panel = true; lt.col = 'channels';
+    lt.g = lt.now >= 0 && gs[lt.pg] ? lt.pg : 0;
+    at = lt.now >= 0 ? ltPos(gs[lt.g].list, lt.now) : -1;
+    lt.i = at < 0 ? 0 : at;
+    lt.banner = 0;
+  }
+  /* Stops the picture (leaving, the Home button, the app going to the background). */
+  function ltHalt() {
+    if (!FI) return;
+    FI.stop(); lt.now = -1; lt.panel = false; lt.st = '';
+    clearTimeout(lt.bannerTimer); lt.bannerTimer = null; lt.banner = 0;
+  }
+  function ltLeave() { ltHalt(); pop(); }
+  V.livetv = {
+    sheet: false,
+    key: function (t, k) {
+      var gs, list;
+      if (lt.st === 'reading' || (lt.st === 'failed' && lt.now < 0)) {
+        if (k === 'back') ltLeave();
+        else if (k === 'ok' && lt.st === 'failed') ltLoad(true);
+        return;
+      }
+      if (!lt.panel) {
+        if (k === 'back') ltLeave();
+        else if (k === 'chup') ltZap(1);
+        else if (k === 'chdown') ltZap(-1);
+        else if (k === 'ok' || k === 'guide' || k === 'up' || k === 'down') ltOpenPanel();
+        else if (k === 'left' || k === 'right') ltBanner();
+        return;
+      }
+      gs = ltGroups(); lt.g = clamp(lt.g, 0, gs.length - 1); list = gs[lt.g].list;
+      if (k === 'back' || k === 'guide') { if (lt.now >= 0) lt.panel = false; else if (k === 'back') ltLeave(); return; }
+      if (lt.col === 'groups') {
+        if (k === 'up' || k === 'down') { lt.g = clamp(lt.g + (k === 'up' ? -1 : 1), 0, gs.length - 1); lt.i = Math.max(0, ltPos(gs[lt.g].list, lt.now)); }
+        else if (k === 'chup' || k === 'chdown') { lt.g = clamp(lt.g + (k === 'chup' ? -LT_ROWS : LT_ROWS), 0, gs.length - 1); lt.i = Math.max(0, ltPos(gs[lt.g].list, lt.now)); }
+        else if (k === 'right' || k === 'ok') { if (gs[lt.g].list.length) lt.col = 'channels'; }
+        return;
+      }
+      if (k === 'up' || k === 'down') lt.i = clamp(lt.i + (k === 'up' ? -1 : 1), 0, list.length - 1);
+      else if (k === 'chup' || k === 'chdown') lt.i = clamp(lt.i + (k === 'chup' ? -LT_ROWS : LT_ROWS), 0, list.length - 1);
+      else if (k === 'left') { if (gs.length > 1) lt.col = 'groups'; }
+      else if (k === 'ok' && list.length) ltTune(list[lt.i], lt.g);
+    },
+    point: function (t, z, i) {
+      if (z === 'ltgroup') { lt.col = 'groups'; lt.g = i; this.key(t, 'right'); }
+      else if (z === 'ltch') { lt.col = 'channels'; lt.i = i; this.key(t, 'ok'); }
+    }
+  };
+  /* While Live TV is open the channel buttons belong to it, assigned to something else or not. */
+  function syncLiveKeys() {
+    var want = top().id === 'livetv';
+    if (want === lt.keys || !window.tizen || !tizen.tvinputdevice) return;
+    lt.keys = want;
+    Object.keys(LIVE_KEYS).forEach(function (k) {
+      if (slotRegistered[k]) return;
+      try { if (want) tizen.tvinputdevice.registerKey(SLOT_KEYS[k]); else tizen.tvinputdevice.unregisterKey(SLOT_KEYS[k]); } catch (e) { /* not on this remote */ }
+    });
+  }
+
   /* ---------- Calendar month ----------
      OK on the calendar panel (or a remote button) opens a month: the days with a dot per event in the
      calendar's colour, today ringed, and the month's coming events listed beside it. Left and Right turn
@@ -2527,6 +2709,10 @@
 
   /* ---------- Phone sign-in screen, shared by Alexa and Spotify ---------- */
   function pairInfo(svc) {
+    if (svc === 'livetv') return { st: lt, page: LIVETV_PAGE, title: 'Live TV playlist',
+      steps: ['Scan the code with your phone.', 'Paste the address of your M3U playlist, as your TV provider gave it.', 'Send it to the TV.'],
+      note: 'Your phone encrypts the address with a key from this QR code before it passes through ntfy.sh, so only this TV can read it. Use only playlists you are entitled to.',
+      done: 'Done. Live TV is among the apps on Home.' };
     if (svc === 'calendar') return { st: cal, page: CAL_PAGE, title: 'Connect a calendar',
       steps: ['Scan the code with your phone.', 'Copy your calendar’s secret iCal address; the page shows where to find it in Google Calendar and Outlook.', 'Paste it on the page and send it.'],
       note: 'Your phone encrypts the address with a key from this QR code before it passes through ntfy.sh, so only this TV can read it. HomeDeck only reads the calendar.',
@@ -2547,7 +2733,7 @@
   }
   function openPair(svc) {
     var p = pairInfo(svc), st = p.st;
-    if (svc === 'calendar' ? !FC : svc === 'spotify' ? !FS : svc === 'kifli' ? !FK : svc === 'bkk' ? !FT : !FA) return;
+    if (svc === 'calendar' ? !FC : svc === 'spotify' ? !FS : svc === 'kifli' ? !FK : svc === 'bkk' ? !FT : svc === 'livetv' ? !FI : !FA) return;
     if (st.pair) st.pair();
     st.phase = 'waiting'; st.url = ''; st.detail = '';
     if (!(top().id === 'pair' && top().mode === svc)) push({ id: 'pair', mode: svc, f: {} });
@@ -2555,10 +2741,10 @@
     function onCode() { st.phase = 'registering'; render(); }
     function done(err, id) {
       st.pair = null; st.phase = err ? 'failed' : 'done'; st.detail = err || ''; st.err = ''; st.added = err ? null : id || null;
-      if (svc === 'alexa') alexa.list = null; else if (svc === 'calendar') { if (!err) calendarPoll(15 * 60 * 1000); } else if (svc === 'kifli') { if (!err) kifliPoll(true); } else if (svc === 'bkk') { if (!err) { tr.stops = FT.last().stops; tr.at = FT.last().at; tr.err = ''; transitPoll(60000); } } else if (!err) spotifyPoll(true);
+      if (svc === 'livetv') { if (!err) livetvAdded(); } else if (svc === 'alexa') alexa.list = null; else if (svc === 'calendar') { if (!err) calendarPoll(15 * 60 * 1000); } else if (svc === 'kifli') { if (!err) kifliPoll(true); } else if (svc === 'bkk') { if (!err) { tr.stops = FT.last().stops; tr.at = FT.last().at; tr.err = ''; transitPoll(60000); } } else if (!err) spotifyPoll(true);
       render();
     }
-    st.pair = svc === 'calendar' ? FC.pair(CAL_PAGE, RELAY, onUrl, onCode, done) : svc === 'spotify' ? FS.pair(RELAY, onUrl, onCode, done) : svc === 'kifli' ? FK.pair(RELAY, onUrl, onCode, done) : svc === 'bkk' ? FT.pair(BKK_PAGE, RELAY, onUrl, onCode, done) : FA.pair(ALEXA_PAGE, RELAY, onUrl, onCode, done);
+    st.pair = svc === 'livetv' ? FI.pair(LIVETV_PAGE, RELAY, onUrl, onCode, function (err) { done(err ? livetvErrShort(err) : null); }) : svc === 'calendar' ? FC.pair(CAL_PAGE, RELAY, onUrl, onCode, done) : svc === 'spotify' ? FS.pair(RELAY, onUrl, onCode, done) : svc === 'kifli' ? FK.pair(RELAY, onUrl, onCode, done) : svc === 'bkk' ? FT.pair(BKK_PAGE, RELAY, onUrl, onCode, done) : FA.pair(ALEXA_PAGE, RELAY, onUrl, onCode, done);
   }
   function closePair(svc) { var st = pairInfo(svc).st; if (st.pair) { st.pair(); st.pair = null; } pop(); }
   V.pair = {
@@ -2683,7 +2869,7 @@
       .concat([{ id: 'test', label: T('Test the remote buttons'), value: '', forward: true }]);
     else if (t.mode === 'keytarget') {
       var cur = S.c.alexaKeys[t.colour], is = function (id) { return !!cur && cur.id === id; };
-      rows = [{ id: '', label: T('Nothing'), ticked: !cur }, { id: 'h-frame', label: 'HomeDeck', header: true }, { id: 'frame:home', label: T('Home screen'), ticked: is('frame:home'), spotify: true }, { id: 'frame:weather', label: T('Weather forecast'), ticked: is('frame:weather'), spotify: true }].concat(FC ? [{ id: 'frame:calendar', label: T('Calendar month'), ticked: is('frame:calendar'), spotify: true }] : []).concat(FT ? [{ id: 'frame:transit', label: T('BKK departures'), ticked: is('frame:transit'), spotify: true }] : []);
+      rows = [{ id: '', label: T('Nothing'), ticked: !cur }, { id: 'h-frame', label: 'HomeDeck', header: true }, { id: 'frame:home', label: T('Home screen'), ticked: is('frame:home'), spotify: true }, { id: 'frame:weather', label: T('Weather forecast'), ticked: is('frame:weather'), spotify: true }].concat(FC ? [{ id: 'frame:calendar', label: T('Calendar month'), ticked: is('frame:calendar'), spotify: true }] : []).concat(FT ? [{ id: 'frame:transit', label: T('BKK departures'), ticked: is('frame:transit'), spotify: true }] : []).concat(FI ? [{ id: 'frame:livetv', label: T('Live TV'), ticked: is('frame:livetv'), spotify: true }] : []);
       if (spotifyOn()) rows = rows.concat([{ id: 'h-spotify', label: 'Spotify', header: true }]).concat(Object.keys(SPOTIFY_ACTIONS).map(function (id) { return { id: id, label: T(SPOTIFY_ACTIONS[id]), ticked: is(id), spotify: true }; }));
       if (alexaOn()) rows = rows.concat([{ id: 'h-alexa', label: 'Alexa', header: true }]).concat(switchRows(is));
       rows = rows.concat([{ id: 'h-apps', label: T('Apps on the TV'), header: true }]).concat(appTargets().map(function (a) { return { id: 'app:' + a.appId, label: a.name, ticked: is('app:' + a.appId), app: true }; }));
@@ -2750,7 +2936,7 @@
   /* Apps for remote buttons: the Home row first, then everything installed, by name. */
   function appTargets() {
     var seen = {}, out = [];
-    S.c.home.concat(ALPHA).forEach(function (id) { var a = app(id); if (a && a.appId && !seen[a.appId]) { seen[a.appId] = true; out.push(a); } });
+    S.c.home.concat(ALPHA).forEach(function (id) { var a = app(id); if (a && a.appId && !a.internal && !seen[a.appId]) { seen[a.appId] = true; out.push(a); } });
     return out;
   }
   function alexaListOk(t, row) {
@@ -3029,7 +3215,7 @@
      Settings preview shows it and the app is visible; otherwise it is paused or released. */
   var photoVideo = document.getElementById('photoVideo');
   function syncVideo() {
-    var url = custom.urls && custom.urls.video, t = top(), visible = !document.hidden && !V[t.id].sheet && t.id !== 'wifiqr' && t.id !== 'nowplaying',
+    var url = custom.urls && custom.urls.video, t = top(), visible = !document.hidden && !V[t.id].sheet && t.id !== 'wifiqr' && t.id !== 'nowplaying' && t.id !== 'livetv',
       wanted = !!url && S.c.bg === 'photo' && !!S.shown && S.shown.wall === CUSTOM;
     if (!photoVideo) return;
     if (!wanted) {
@@ -3191,7 +3377,8 @@
     if (!adaptive && shown.dockClockInk) stage.style.setProperty('--dock-clock-ink', shown.dockClockInk);
     else stage.style.removeProperty('--dock-clock-ink');
     applyHomeFont();
-    if (!sheet) renderHome(t);
+    if (LIVE_APP) LIVE_APP.name = T('Live TV');
+    if (!sheet && t.id !== 'livetv') renderHome(t);
     renderSheet(t, sheet);
     renderAppearance(t);
     renderPivotHead(t);
@@ -3199,6 +3386,7 @@
     renderNowPlayingOverlay(t);
     renderFocusStatus(t);
     syncVolumeKeys();
+    renderLiveTv(t); syncLiveKeys();
     if (alexaToast) { if (alexa.toast && alexaToast.textContent !== alexa.toast) alexaToast.textContent = alexa.toast; alexaToast.className = 'alexa-toast' + (alexa.toast ? ' is-on' : ''); }
     syncVideo();
   }
@@ -3245,6 +3433,66 @@
     if (wifiQrSsid.textContent !== S.c.wifiSsid) wifiQrSsid.textContent = S.c.wifiSsid;
     wifiQrEl.className = 'wifi-qr-overlay' + (on ? ' is-on' : '');
     wifiQrEl.setAttribute('aria-hidden', on ? 'false' : 'true');
+  }
+  /* Live TV's own layer over everything. With AVPlay the picture is drawn under the page, so the page
+     turns transparent there (html.ltv-av) and only the list, the banner and the status sit on top. */
+  var ltEl = $('liveTv'), ltScreen = $('ltvScreen'), ltStatus = $('ltvStatus'), ltBannerEl = $('ltvBanner'), ltPanel = $('ltvPanel'), ltGroupsEl = $('ltvGroups'), ltChansEl = $('ltvChans'), ltHint = $('ltvHint');
+  function ltLogo(c) { return c && c.logo ? '<img class="ltv-logo" alt="" src="' + esc(c.logo) + '" onerror="this.style.visibility=\'hidden\'">' : '<span class="ltv-logo is-none"></span>'; }
+  function ltNum(c) { return c.num || c.n + 1; }
+  /* Only the rows in view; their HTML changes when the window moves, the focus is a class on top. */
+  function ltWindow(el, len, at, rowHtml) {
+    var first = clamp(at - Math.floor(LT_ROWS / 2), 0, Math.max(0, len - LT_ROWS)), html = '', i, rows, j;
+    for (i = first; i < Math.min(len, first + LT_ROWS); i++) html += rowHtml(i);
+    setHTML(el.list, html);
+    rows = el.list.children;
+    for (j = 0; j < rows.length; j++) rows[j].classList.toggle('is-focus', +rows[j].getAttribute('data-i') === at);
+    el.bar.style.display = len > LT_ROWS ? '' : 'none';
+    if (len > LT_ROWS) { el.thumb.style.height = Math.max(4, LT_ROWS / len * 100) + '%'; el.thumb.style.top = (first / len * 100) + '%'; }
+  }
+  function ltColumn(el) {
+    if (!el._parts) { el.innerHTML = '<p class="ltv-head"></p><div class="ltv-list"></div><div class="ltv-bar"><i></i></div>'; el._parts = { head: el.children[0], list: el.children[1], bar: el.children[2], thumb: el.children[2].firstChild }; }
+    return el._parts;
+  }
+  function renderLiveTv(t) {
+    var on = t.id === 'livetv', av = on && FI && FI.mode() === 'avplay', gs, g, chans, groupsCol, c, msg, hint, showBanner;
+    if (!ltEl) return;
+    document.documentElement.classList.toggle('ltv-av', av);
+    ltEl.className = 'ltv' + (on ? ' is-on' : '') + (av ? ' is-av' : '') + (on && lt.panel ? ' has-panel' : '');
+    ltEl.setAttribute('aria-hidden', on ? 'false' : 'true');
+    if (!on) return;
+    c = lt.now >= 0 ? FI.channel(lt.now) : null;
+    msg = lt.st === 'reading' ? T('Reading the playlist…') : lt.st === 'failed' && !c ? livetvErrText(lt.why) + ' ' + T('OK tries again.')
+      : lt.st === 'error' ? T('This channel does not play right now.') + (lt.why ? ' (' + lt.why + ')' : '') : lt.st === 'ended' ? T('The broadcast stopped.') : lt.st === 'loading' || lt.st === 'buffering' ? T('Tuning…') : '';
+    setHTML(ltStatus, msg ? '<p>' + esc(msg) + '</p>' : '');
+    ltStatus.className = 'ltv-status' + (msg ? ' is-on' : '') + (lt.st === 'loading' || lt.st === 'buffering' || lt.st === 'reading' ? ' is-wait' : '');
+    showBanner = !!c && !lt.panel && (Date.now() < lt.banner || lt.st !== 'playing');
+    setHTML(ltBannerEl, c ? '<span class="ltv-bnum">' + esc(String(ltNum(c))) + '</span>' + ltLogo(c) + '<span class="ltv-bcopy"><b>' + esc(c.name) + '</b><i>' + esc((ltGroups()[lt.pg] || {}).name || '') + '</i></span>' : '');
+    ltBannerEl.className = 'ltv-banner' + (showBanner ? ' is-on' : '');
+    if (lt.panel && FI.ready()) {
+      gs = ltGroups(); lt.g = clamp(lt.g, 0, gs.length - 1); g = gs[lt.g]; lt.i = clamp(lt.i, 0, Math.max(0, g.list.length - 1));
+      groupsCol = gs.length > 1;
+      ltPanel.className = 'ltv-panel' + (groupsCol ? ' has-groups' : '') + ' at-' + lt.col;
+      ltGroupsEl.hidden = !groupsCol;
+      if (groupsCol) {
+        chans = ltColumn(ltGroupsEl);
+        setHTML(chans.head, esc(T('Groups')));
+        ltWindow(chans, gs.length, lt.g, function (i) {
+          return '<div class="ltv-row ltv-grp' + (i === lt.pg && lt.now >= 0 ? ' is-now' : '') + '" data-z="ltgroup" data-i="' + i + '" data-action="livetv.group.' + i + '"><span class="ltv-name">' + esc(gs[i].name) + '</span><span class="ltv-count">' + gs[i].list.length + '</span></div>';
+        });
+      }
+      chans = ltColumn(ltChansEl);
+      setHTML(chans.head, esc(g.name) + '<span>' + esc(g.list.length ? T('{0} of {1}', lt.i + 1, g.list.length) : '') + '</span>');
+      ltWindow(chans, g.list.length, lt.i, function (i) {
+        var ch = FI.channel(g.list[i]);
+        return '<div class="ltv-row' + (ch.n === lt.now ? ' is-now' : '') + '" data-z="ltch" data-i="' + i + '" data-n="' + ch.n + '" data-action="livetv.channel.' + ch.n + '"><span class="ltv-num">' + esc(String(ltNum(ch))) + '</span>' + ltLogo(ch) + '<span class="ltv-name">' + esc(ch.name) + '</span>' + (ch.n === lt.now ? '<span class="ltv-live"></span>' : '') + '</div>';
+      });
+    }
+    hint = lt.panel ? '<span><span class="remote-key">▲ ▼</span>' + esc(T(lt.col === 'groups' ? 'Groups' : 'Channels')) + '</span>' + (ltGroups().length > 1 ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Groups and channels')) + '</span>' : '')
+        + '<span><span class="remote-key">CH ±</span>' + esc(T('Page')) + '</span><span><span class="remote-key">OK</span>' + esc(T(lt.col === 'groups' ? 'Open' : 'Watch')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
+      : showBanner ? '<span><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
+      : lt.st === 'failed' || lt.st === 'reading' ? '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>' : '';
+    setHTML(ltHint, hint);
+    ltHint.className = 'ltv-hint' + (hint ? ' is-on' : '');
   }
   var npOverlay = $('npOverlay'), npBg = $('npBg'), npStage = $('npStage'), npSlots = null;
   function renderNowPlayingOverlay(t) {
@@ -4246,7 +4494,7 @@
       if (r.id === 'editor') return '<span class="mt-apps">' + S.c.home.slice(0, 7).map(function (id) { return app(id) ? smallMark(app(id)) : ''; }).join('') + '</span>';
       if (r.id === 'connections') {
         n = FC && FC.list ? FC.list().length : 0;
-        return '<span class="mt-list">' + [FA ? [T('Alexa'), alexaOn()] : null, FS ? [T('Spotify'), spotifyOn()] : null, FC ? [n > 1 ? T('Calendars · {0}', n) : T('Calendar'), n > 0] : null, FK ? [kifliOn() && kif.next ? 'Kifli · ' + kfWhen(kif.next) : 'Kifli', kifliOn()] : null, FT ? [T('BKK departures'), bkkOn()] : null]
+        return '<span class="mt-list">' + [FA ? [T('Alexa'), alexaOn()] : null, FS ? [T('Spotify'), spotifyOn()] : null, FC ? [n > 1 ? T('Calendars · {0}', n) : T('Calendar'), n > 0] : null, FK ? [kifliOn() && kif.next ? 'Kifli · ' + kfWhen(kif.next) : 'Kifli', kifliOn()] : null, FT ? [T('BKK departures'), bkkOn()] : null, FI ? [T('Live TV'), liveOn()] : null]
           .filter(Boolean).map(function (x) { return '<span class="mt-item' + (x[1] ? ' is-on' : '') + '"><i></i>' + esc(x[0]) + (x[1] ? '' : '<em>' + esc(T('Not connected')) + '</em>') + '</span>'; }).join('') + '</span>';
       }
       return '<span class="mt-icon">' + icon(r.icon) + '</span>';
@@ -4977,7 +5225,7 @@
     return null;
   }
   function activate(action) {
-    var root = isSettingsDetail(top()) ? appearanceEl : sheetEl.hidden ? homeEl : sheetEl, els = root.querySelectorAll('[data-action]'), i;
+    var root = top().id === 'livetv' ? ltEl : isSettingsDetail(top()) ? appearanceEl : sheetEl.hidden ? homeEl : sheetEl, els = root.querySelectorAll('[data-action]'), i;
     if (action === 'appearance.bg' && top().id === 'appearance' && top().group === 'background') action = 'background.wallpaper';
     if (action === 'settings.appearance' && top().id === 'settings') action = 'settings.group.background';
     for (i = 0; i < els.length; i++) if ((renderedAction(els[i]) || els[i].getAttribute('data-drop')) && els[i].getAttribute('data-action') === action) { pointAt(els[i]); return true; }
@@ -5018,6 +5266,7 @@
     if (!k || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     ev.preventDefault();
     if (k === 'ok' || k === 'back' || SLOTS.indexOf(k) >= 0 || MEDIA[k]) { if (ev.repeat || heldKeys[code]) return; heldKeys[code] = true; }
+    if (top().id === 'livetv' && LIVE_KEYS[k]) { press(k); return; }
     if (SLOTS.indexOf(k) >= 0) { if (top().id !== 'wifitype') colourKey(k); return; }
     if (MEDIA[k]) { if (top().id !== 'wifitype') spotifyKey(MEDIA[k]); return; }
     if (VOL_KEYS[k]) { volumeKey(k, ev.repeat || heldKeys[code]); heldKeys[code] = true; return; }
@@ -5029,7 +5278,7 @@
   document.addEventListener('visibilitychange', function () {
     heldKeys = {};
     if (document.hidden) {
-      pauseRotation(); clearTimeout(clockTimer); stopRelay(); syncVideo(); clearTimeout(alexa.timer); alexa.timer = null; clearTimeout(spot.timer); spot.timer = null; clearTimeout(secondTimer); clearTimeout(cal.timer); clearTimeout(kif.timer); kif.timer = null; clearTimeout(tr.timer); tr.timer = null;
+      ltHalt(); pauseRotation(); clearTimeout(clockTimer); stopRelay(); syncVideo(); clearTimeout(alexa.timer); alexa.timer = null; clearTimeout(spot.timer); spot.timer = null; clearTimeout(secondTimer); clearTimeout(cal.timer); clearTimeout(kif.timer); kif.timer = null; clearTimeout(tr.timer); tr.timer = null;
       if (S.hdmiInApp) { S.hdmiInApp = false; if (FrameDevice.hideHdmiView) FrameDevice.hideHdmiView(); }
     }
     else { goHome(); release(); after(); updateClock(); focusStage(); startRelay(); alexaPoll(true); spotifyPoll(true); kifliPoll(true); transitPoll(true); showLegend(6000, true); dateDetails(); }
@@ -5041,6 +5290,7 @@
     var guard = 16, t, before;
     S.gridEdit = null;
     if (top().id === 'remotetest') return;
+    ltHalt();
     while (S.stack.length > 1 && guard--) {
       t = top(); before = S.stack.length;
       try { V[t.id].key(t, 'back'); } catch (e) { /* fall through to a plain pop */ }

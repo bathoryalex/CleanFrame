@@ -36,7 +36,7 @@ async function run(name, fn) {
   if (process.env.CHECK_SECTION && !name.toLowerCase().includes(process.env.CHECK_SECTION.toLowerCase())) return;
   section = name;
   try { await fn(); console.log(name + ': passed'); }
-  catch (error) { if (!report.failures.some(f => f.section === name)) report.failures.push({ section: name, error: error.stack }); console.error(name + ': ' + error.message); }
+  catch (error) { if (!report.failures.some(f => f.section === name)) report.failures.push({ section: name, error: error.stack }); console.error(name + ': ' + error.message + (process.env.CHECK_DEBUG ? '\n' + error.stack : '')); }
   finally { await closePage(); }
 }
 async function closePage() { if (current) { current.__closing = true; await current.close(); current = null; } }
@@ -117,6 +117,7 @@ async function page(options = {}) {
     if (url.includes('/file/')) { const m = list.find(x => url.includes('/file/' + x.id + '.')); return m ? route.fulfill({ contentType: m.type || 'image/jpeg', headers: { 'Access-Control-Allow-Origin': '*' }, body: m.slice ? readFileSync(root + m.image).subarray(m.slice[0], m.slice[1]) : readFileSync(root + m.image) }) : route.fulfill({ status: 404 }); }
     if (url.includes('/framehome-cal-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__calMsg ? JSON.stringify({ id: 'c1', event: 'message', message: current.__calMsg }) + '\n' : '' });
     if (url.includes('/framehome-spotify-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__spotify && current.__spotify.code ? JSON.stringify({ id: 's1', event: 'message', message: JSON.stringify({ code: 'SPcode123' }) }) + '\n' : '' });
+    if (url.includes('/framehome-tv-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__tvMsg ? JSON.stringify({ id: 'v1', event: 'message', message: current.__tvMsg }) + '\n' : '' });
     if (url.includes('/framehome-bkk-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__bkkMsg ? JSON.stringify({ id: 'b1', event: 'message', message: current.__bkkMsg }) + '\n' : '' });
     if (url.includes('/framehome-kifli-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__kifli && current.__kifli.code ? JSON.stringify({ id: 'k1', event: 'message', message: JSON.stringify({ code: 'KFcode123' }) }) + '\n' : '' });
     if (url.includes('/framehome-alexa-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__alexa && current.__alexa.code ? JSON.stringify({ id: 'a1', event: 'message', message: JSON.stringify({ code: 'ANtestCode123', domain: 'com' }) }) + '\n' : '' });
@@ -1476,6 +1477,123 @@ try {
     check('A refused key is explained in Settings', /did not accept|nem fogadta el/.test(await current.evaluate(() => document.body.innerText)));
     await act('bkk.signout'); await nav('right'); await nav('ok');
     check('Forget clears the key and the routes', await current.evaluate(() => { const b = JSON.parse(localStorage.getItem('cleanframe.bkk.v1')); return !b.key && !b.picks.length; }));
+  });
+  await run('Live TV: a playlist from the phone, the tile on Home, channels, groups and the remote', async () => {
+    await page();
+    const AV = `window.__av = { calls: [], listener: null, url: '' };
+      window.webapis = { avplay: {
+        open(u) { __av.calls.push('open ' + u); __av.url = u; },
+        setDisplayRect(...a) { __av.calls.push('rect ' + a.join(',')); },
+        setDisplayMethod(m) { __av.calls.push('method ' + m); },
+        setListener(l) { __av.listener = l; },
+        prepareAsync(ok, fail) { __av.calls.push('prepare'); const u = __av.url; setTimeout(() => /down/.test(u) ? fail({ name: 'PLAYER_ERROR_CONNECTION_FAILED' }) : ok(), 20); },
+        play() { __av.calls.push('play'); },
+        stop() { __av.calls.push('stop'); },
+        close() { __av.calls.push('close'); } } };`;
+    let webapisLoads = 0;
+    await current.route('**/webapis/webapis.js', route => { webapisLoads++; return route.fulfill({ contentType: 'text/javascript', body: AV }); });
+    const lines = ['#EXTM3U x-tvg-url="http://iptv.example/epg.xml"',
+      '#EXTINF:-1 tvg-id="n1" tvg-chno="101" tvg-logo="http://iptv.example/logo/1.png" group-title="News",News One', 'http://iptv.example/live/u/p/1.ts',
+      '#EXTINF:-1 tvg-logo="" group-title="News",News, Two', '#EXTVLCOPT:http-user-agent=Sample', 'http://iptv.example/live/u/p/2.ts',
+      '#EXTINF:-1 group-title="News",Down News', 'http://iptv.example/live/u/p/down.ts'];
+    for (let i = 1; i <= 14; i++) lines.push('#EXTINF:-1 group-title="Sport",Sport ' + i, 'http://iptv.example/live/u/p/s' + i + '.m3u8');
+    lines.push('#EXTINF:-1,Loose music', '#EXTGRP:Music', 'http://iptv.example/live/u/p/m1.ts', '#EXTINF:-1,No group', 'http://iptv.example/live/u/p/x1.ts', 'not a stream line');
+    const playlist = lines.join('\r\n') + '\r\n';
+    let lists = 0;
+    await current.route('http://iptv.example/**', route => { const u = route.request().url();
+      if (u.includes('/get.php')) { lists++; return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'audio/x-mpegurl', body: playlist }); }
+      if (u.includes('/logo/')) return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'image/jpeg', body: readFileSync(root + 'scripts/fixtures/still-red.jpg') });
+      return route.fulfill({ status: 404, body: '' }); });
+    await group('connections');
+    check('Connections lists Live TV, not connected', /Live TV/.test(await current.evaluate(() => document.querySelector('[data-action="conn.livetv"]').textContent)) && /Not connected/.test(await current.evaluate(() => document.querySelector('[data-action="conn.livetv"]').textContent)));
+    await act('conn.livetv'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
+    await act('livetv.connect');
+    await current.waitForFunction(() => document.querySelector('.phone-qr') && document.querySelector('.phone-qr')._payload);
+    const url = await current.evaluate(() => document.querySelector('.phone-qr')._payload), frag = new URLSearchParams(url.split('#')[1]);
+    check('The QR code opens the Live TV page with a channel, a key and the phone pages code', url.startsWith('https://bathoryalex.github.io/CleanFrame/livetv/#t=framehome-tv-') && /^[A-Za-z0-9_-]{43}$/.test(frag.get('k')) && !!frag.get('o'), url);
+    const enc = (keyB64, text) => { const key = Buffer.from(keyB64, 'base64url'), nonce = Buffer.from('0123456789abcdef'), data = Buffer.from(text, 'utf8'), out = Buffer.alloc(data.length);
+      for (let i = 0; i < data.length; i++) { const ctr = Buffer.alloc(4); ctr.writeUInt32BE(Math.floor(i / 32)); out[i] = data[i] ^ createHash('sha256').update(Buffer.concat([key, nonce, ctr])).digest()[i % 32]; }
+      return JSON.stringify({ code: out.toString('base64url'), n: nonce.toString('base64url') }); };
+    const address = 'http://iptv.example/get.php?username=u&password=p&type=m3u_plus&output=ts';
+    current.__tvMsg = enc(frag.get('k'), address);
+    await current.waitForFunction(() => /Done|Kész/.test(document.querySelector('.phone-status').textContent), null, { timeout: 15000 });
+    current.__tvMsg = null;
+    check('The TV keeps the address and reads the playlist once', await current.evaluate(a => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).url === a, address) && lists === 1);
+    await nav('ok');
+    check('The Live TV settings show the channel count and only the host', await current.evaluate(() => { const t = document.querySelector('[data-action="livetv.open"]').textContent; return /19 channels/.test(t) && /iptv\.example/.test(t) && !/password|get\.php/.test(document.body.innerText); }), await current.evaluate(() => [ShoreQA.where().view, document.querySelector('[data-action="livetv.open"]') && document.querySelector('[data-action="livetv.open"]').textContent]));
+    await scene('home');
+    check('The tile joins Home at the end', (await state()).committed.home.at(-1) === 'livetv' && await current.evaluate(() => !!document.querySelector('[data-action="home.app.livetv"] .mark')));
+    await act('home.app.livetv');
+    await current.waitForFunction(() => ShoreQA.where().view === 'livetv' && document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
+    check('Nothing watched yet: the list opens on All channels, with the groups beside it', await current.evaluate(() => {
+      const g = [...document.querySelectorAll('.ltv-groups .ltv-row .ltv-name')].map(e => e.textContent), c = [...document.querySelectorAll('.ltv-chans .ltv-row')];
+      return g.join('|') === 'All channels|News|Sport|Music|Other' && c.length === 11 && /19/.test(document.querySelector('.ltv-chans .ltv-head').textContent)
+        && c[0].querySelector('.ltv-num').textContent === '101' && c[1].querySelector('.ltv-num').textContent === '2' && c[1].querySelector('.ltv-name').textContent === 'News, Two' && c[0].classList.contains('is-focus'); }));
+    check('No picture yet, and the TV’s player is loaded only now', webapisLoads === 1 && await current.evaluate(() => !__av.calls.length));
+    await nav('down', 'ok');
+    await current.waitForFunction(() => __av.calls.includes('play'));
+    check('OK plays the channel through AVPlay, full screen', await current.evaluate(() => __av.calls.join('|') === 'stop|close|open http://iptv.example/live/u/p/2.ts|rect 0,0,1920,1080|method PLAYER_DISPLAY_MODE_LETTER_BOX|prepare|play'), await current.evaluate(() => __av.calls));
+    check('The page is clear over the picture and the list is closed', await current.evaluate(() => document.documentElement.classList.contains('ltv-av') && !document.querySelector('.ltv').classList.contains('has-panel')
+      && getComputedStyle(document.getElementById('stage')).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(document.getElementById('scene')).visibility === 'hidden' && !!document.querySelector('.ltv object[type="application/avplayer"]')));
+    check('A banner names the channel', await current.evaluate(() => document.querySelector('.ltv-banner').classList.contains('is-on') && /News, Two/.test(document.querySelector('.ltv-banner b').textContent)));
+    check('The channel buttons belong to Live TV now', await current.evaluate(() => ['ChannelUp', 'ChannelDown', 'Guide'].every(k => __keys.includes(k))));
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    await current.evaluate(() => { __av.calls = []; });
+    await key(427); await current.waitForFunction(() => /down\.ts/.test(__av.url));
+    await current.waitForFunction(() => /does not play/.test(document.querySelector('.ltv-status').textContent));
+    check('CH + goes to the next channel of All channels; a stream that fails says so', await current.evaluate(() => /PLAYER_ERROR_CONNECTION_FAILED/.test(document.querySelector('.ltv-status').textContent)));
+    await key(428); await key(428);
+    await current.waitForFunction(() => /1\.ts$/.test(__av.url) && __av.calls.filter(c => c === 'play').length >= 1);
+    check('CH − twice goes back past it', await current.evaluate(() => ShoreQA.where().view === 'livetv' && /News One/.test(document.querySelector('.ltv-banner b').textContent)));
+    await key(428);
+    await current.waitForFunction(() => /x1\.ts$/.test(__av.url));
+    check('CH − from the first channel goes round to the last', true);
+    await nav('ok');
+    check('OK opens the list on the channel being watched', await current.evaluate(() => { const f = document.querySelector('.ltv-chans .ltv-row.is-focus'); return !!f && /No group/.test(f.textContent) && f.classList.contains('is-now') && !!f.querySelector('.ltv-live') && /19 \/ 19|19 of 19/.test(document.querySelector('.ltv-chans .ltv-head').textContent); }));
+    await nav('left'); await nav('down', 'down');
+    check('Left goes to the groups; moving there shows that group’s channels', await current.evaluate(() => document.querySelector('.ltv-panel').classList.contains('at-groups') && /Sport/.test(document.querySelector('.ltv-groups .ltv-row.is-focus').textContent)
+      && document.querySelectorAll('.ltv-chans .ltv-row').length === 11 && /Sport 1$/.test(document.querySelector('.ltv-chans .ltv-row .ltv-name').textContent)));
+    await nav('right');
+    await key(428);
+    check('CH − in the list turns a page', await current.evaluate(() => /Sport 12/.test(document.querySelector('.ltv-chans .ltv-row.is-focus').textContent) && /Sport 14/.test([...document.querySelectorAll('.ltv-chans .ltv-row')].at(-1).textContent)));
+    await nav('ok');
+    await current.waitForFunction(() => /s12\.m3u8$/.test(__av.url));
+    await key(427); await key(427); await key(427);
+    await current.waitForFunction(() => /s1\.m3u8$/.test(__av.url));
+    check('CH + then stays in the group it was chosen from, and goes round', await current.evaluate(() => /Sport/.test(document.querySelector('.ltv-banner i').textContent)));
+    await nav('back');
+    check('Back leaves Live TV: the picture stops and the keys go back', (await state()).view === 'home' && await current.evaluate(() => __av.calls.slice(-2).join('|') === 'stop|close' && !document.documentElement.classList.contains('ltv-av') && !__keys.includes('ChannelUp') && !document.querySelector('.ltv').classList.contains('is-on')));
+    await act('home.app.livetv');
+    await current.waitForFunction(() => /s1\.m3u8$/.test(__av.url) && __av.calls.at(-1) === 'play');
+    check('Opening it again tunes the channel watched last, without reading the list again', lists === 1 && await current.evaluate(() => !document.querySelector('.ltv').classList.contains('has-panel') && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).last.endsWith('s1.m3u8')));
+    await current.evaluate(() => __setHidden(true));
+    check('Going to the background stops the picture', await current.evaluate(() => __av.calls.at(-1) === 'close'));
+    await current.evaluate(() => __setHidden(false));
+    check('Coming back lands on Home', (await state()).view === 'home');
+    await current.evaluate(() => { const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    await key(405);
+    await current.waitForFunction(() => ShoreQA.where().view === 'livetv' && window.__av && /s1\.m3u8$/.test(__av.url));
+    check('A remote button set to Live TV opens it, after reading the playlist again at start', lists === 2);
+    await nav('back');
+    await group('connections'); await act('conn.livetv'); await act('livetv.forget'); await nav('right'); await nav('ok');
+    check('Forget clears the address and takes the tile off Home', await current.evaluate(() => !localStorage.getItem('cleanframe.iptv.v1')) && !(await state()).committed.home.includes('livetv'));
+  });
+  await run('Live TV phone page sends the playlist address encrypted', async () => {
+    const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [];
+    await phone.route('https://ntfy.sh/**', async route => { posts.push({ url: route.request().url(), body: route.request().postData(), tags: route.request().headers()['tags'] }); await route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }); });
+    const topic = 'framehome-tv-abcdefghijklmnopqrst', k = Buffer.alloc(32, 9).toString('base64url');
+    try {
+      await phone.goto('file://' + root + 'docs/livetv/index.html#t=' + topic + '&k=' + k);
+      await phone.fill('#paste', 'ftp://nope'); await phone.click('#send');
+      check('Something that is not an http(s) address is refused', /http/.test(await phone.textContent('#status')) && !posts.length);
+      const address = 'http://iptv.example/get.php?username=u&password=p&type=m3u_plus';
+      await phone.fill('#paste', '  ' + address + ' '); await phone.click('#send');
+      await phone.waitForFunction(() => /Sent|Elküldve/.test(document.getElementById('status').textContent));
+      const msg = JSON.parse(posts[0].body), key = Buffer.alloc(32, 9), nonce = Buffer.from(msg.n, 'base64url'), data = Buffer.from(msg.code, 'base64url'), out = Buffer.alloc(data.length);
+      for (let i = 0; i < data.length; i++) { const ctr = Buffer.alloc(4); ctr.writeUInt32BE(Math.floor(i / 32)); out[i] = data[i] ^ createHash('sha256').update(Buffer.concat([key, nonce, ctr])).digest()[i % 32]; }
+      check('Only the encrypted address goes to the TV channel', posts.length === 1 && posts[0].url === 'https://ntfy.sh/' + topic && posts[0].tags === 'frame-home-livetv' && !/password|iptv/.test(posts[0].body) && out.toString('utf8') === address);
+    } finally { await phone.close(); }
   });
   await run('BKK phone page: search a stop, pick routes and send them encrypted', async () => {
     const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [];
