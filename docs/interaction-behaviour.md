@@ -691,3 +691,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 - **Live TV: guide matching.** Matching runs in three stages over the guide's channel list: exact `tvg-id`, then keys, then a new first-word stage: a playlist name of two or more words (before " / " or " (") is also filed under its first word, and a guide channel whose whole id or display name is that word takes it when exactly one channel still free has it (*RTL Klub* ↔ `RTL.hu`; *Sláger FM* does not take `Sláger.TV.hu`, whose whole name is *slagertv*). Stages 1 and 2 decide only when they find a channel, so a later stage can still match the rest. With the Free-TV Hungary list and the HU guide this gives 40 channels (was 35).
 - **Live TV: load ahead and stalls.** `cleanframe.iptv.v1` keeps `buf` (6, 15 or 30; default 6), used for both AVPlay buffering parameters; Settings → Live TV → *Load ahead* cycles it. `FrameIPTV.stalls()` counts buffering starts after the channel first played (AVPlay `onbufferingstart`, `<video>` `waiting`); the banner shows *N stalls* in amber beside the picture size.
 
+## 0.66.1
+
+- **Live TV: the picture's size does not push the programme aside.** The size and bit rate (and the stall count) arrive about 1.5 s after the picture; they were in the group line and widened it, which moved the programme block to the right. They now sit in their own corner at the bottom right of the banner (`.ltv-bmeta`, absolute), and the next-programme line keeps 330 px free on its right for them.
+

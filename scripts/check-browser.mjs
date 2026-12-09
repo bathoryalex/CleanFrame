@@ -1669,7 +1669,10 @@ try {
         out.push(await new Promise(res => FrameEPG._gunzip(b, raw => res(raw ? new TextDecoder().decode(raw) : null)))); }
       FrameEPG.noNative = false; return out; }, [0, 1, 6, 9].map(level => gzipSync(Buffer.from(xml.repeat(60)), { level }).toString('base64')));
     const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    const titleAt = () => current.evaluate(() => { const r = document.querySelector('.ltv-epg-now b').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; });
+    const before = await titleAt();
     await current.waitForFunction(() => document.querySelector('.ltv-banner .ltv-q'));
+    check('The picture size arrives in its own corner: the programme title does not move', same(await titleAt(), before) && await current.evaluate(() => getComputedStyle(document.querySelector('.ltv-bmeta')).position === 'absolute'), [before, await titleAt()]);
     check('The banner names the picture’s size and bit rate, and adaptive streams start at their best quality with a few seconds in hand', await current.evaluate(() => document.querySelector('.ltv-banner .ltv-q').textContent === '720p · 3.0 Mbit/s'
       && __av.props.includes('ADAPTIVE_INFO=STARTBITRATE=HIGHEST') && __av.props.includes('PLAYER_BUFFER_FOR_PLAY:6')), await current.evaluate(() => __av.props));
     await current.evaluate(() => { __av.l.onbufferingstart(); __av.l.onbufferingcomplete(); __av.l.onbufferingstart(); __av.l.onbufferingcomplete(); });
