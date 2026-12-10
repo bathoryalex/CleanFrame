@@ -26,6 +26,8 @@
   <!-- Live TV: an M3U playlist and its channels can be on any server, over http or https. -->
   <access origin="*" subdomains="true"/>
   <access origin="https://raw.githubusercontent.com" subdomains="false"/>
+  <!-- Live TV: clean logos of well-known channels (assets/logo-book.js). -->
+  <access origin="https://upload.wikimedia.org" subdomains="false"/>
   <!-- Keep this name: Apps2Samsung remembers a rename per TV and derives the installed ID from the package name too,
        so a different name lands in a different copy on the TV (0.58.0–0.58.2). -->
   <name>HomeDeck</name>
