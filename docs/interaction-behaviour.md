@@ -705,3 +705,9 @@ Events are one grid, so names, times and titles line up in columns across both d
 ## 0.67.1
 
 - **Live TV: seven rows in the programme table.** The table's row count shared its name with the Home arrangement grid's (`GRID_ROWS`, 5 rows) in the same scope; the later declaration won, so the table showed five channels instead of seven. The table now has its own `LTG_ROWS`.
+
+## 0.68
+
+- **Live TV: glass logo tiles.** The light tile behind logos (#eceae5) is now glass (`--lt-glass`: a white gradient from 24 % to 8 % with a light top edge), so white logos no longer disappear. Each logo URL is measured once, when it first shows: loaded again with `crossOrigin="anonymous"`, drawn at 32 × 20 px, and its alpha-weighted mean luminance taken; below 0.42 the tile gets `.is-dark`, a light frosted pane. A server without CORS taints the canvas, and that logo stays on the dark glass, where a faint light rim (`drop-shadow`) helps dark edges. Initials are light on the glass.
+- **Live TV: glass focus.** The focused channel row, group tab, option, picker row and programme cell no longer turn solid cream with dark text: they are a glass pane (`--lt-focus`) with a 2 px light edge and a soft shadow, and the text stays light, as on the Metro Settings tiles. With the options open, the channel row keeps the glass without the edge, which moves to the option.
+

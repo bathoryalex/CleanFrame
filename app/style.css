@@ -1734,7 +1734,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .stage.top-bar .quiet-utils .u.u-lamp.is-lit.is-focus{background:rgba(255,255,255,.18)}
 /* Live TV (0.63): a layer of its own over everything. With AVPlay the picture is drawn under the page,
    so the page is transparent there and only the list, the banner, the status and the hints are drawn. */
-.ltv{position:absolute;inset:0;z-index:40;background:#000;color:#f6f1e7;visibility:hidden;opacity:0;transition:opacity 220ms linear,visibility 0s linear 220ms}
+.ltv{--lt-glass:linear-gradient(160deg,rgba(255,255,255,.24),rgba(255,255,255,.08) 62%,rgba(255,255,255,.14));--lt-glass-edge:inset 0 1px 0 rgba(255,255,255,.32),inset 0 0 0 1px rgba(255,255,255,.1);--lt-focus:linear-gradient(110deg,rgba(246,241,231,.27),rgba(246,241,231,.11) 70%,rgba(246,241,231,.17));--lt-focus-edge:inset 0 0 0 2px rgba(246,241,231,.78),inset 0 1px 0 rgba(255,255,255,.4),0 14px 34px rgba(0,0,0,.34);position:absolute;inset:0;z-index:40;background:#000;color:#f6f1e7;visibility:hidden;opacity:0;transition:opacity 220ms linear,visibility 0s linear 220ms}
 .ltv.is-on{visibility:visible;opacity:1;transition-delay:0s}
 .ltv.is-av{background:transparent}
 html.ltv-av,html.ltv-av body,html.ltv-av .stage{background:transparent!important}
@@ -1750,9 +1750,12 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-banner{position:absolute;left:96px;right:96px;bottom:118px;height:164px;display:flex;align-items:center;gap:32px;padding:0 44px;box-sizing:border-box;border-radius:34px;background:rgba(14,14,14,.8);opacity:0;transform:translate3d(0,24px,0);transition:opacity 240ms linear,transform 300ms cubic-bezier(.22,1,.28,1)}
 .ltv-banner.is-on{opacity:1;transform:translate3d(0,0,0)}
 .ltv-bnum{flex:none;min-width:72px;text-align:right;font-size:64px;font-weight:300;font-variant-numeric:tabular-nums}
-.ltv-logo{flex:none;position:relative;width:132px;height:88px;box-sizing:border-box;padding:10px 14px;border-radius:16px;background:#eceae5;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);display:flex;align-items:center;justify-content:center;overflow:hidden}
-.ltv-logo img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
-.ltv-ini{display:none;font-size:30px;font-weight:700;letter-spacing:.02em;color:#3a3631;white-space:nowrap}
+.ltv-logo{flex:none;position:relative;width:132px;height:88px;box-sizing:border-box;padding:10px 14px;border-radius:16px;background:var(--lt-glass);box-shadow:var(--lt-glass-edge);display:flex;align-items:center;justify-content:center;overflow:hidden}
+/* A faint light rim keeps dark logos readable on the glass; white ones do not need it and do not show it. */
+.ltv-logo img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;filter:drop-shadow(0 0 1.5px rgba(255,255,255,.45))}
+.ltv-logo.is-dark{background:linear-gradient(160deg,rgba(255,255,255,.92),rgba(246,241,231,.8) 62%,rgba(255,255,255,.86));box-shadow:inset 0 1px 0 #fff,inset 0 0 0 1px rgba(255,255,255,.4)}
+.ltv-logo.is-dark img{filter:none}
+.ltv-ini{display:none;font-size:30px;font-weight:700;letter-spacing:.02em;color:rgba(246,241,231,.88);white-space:nowrap}
 .ltv-logo.is-none .ltv-ini{display:block}
 .ltv-bcopy{display:flex;flex-direction:column;min-width:0;flex:0 1 auto;max-width:640px}
 .ltv-bcopy b{font-size:48px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1775,20 +1778,21 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-tab .ltv-ico{width:24px;height:24px;margin:0}
 .ltv-tab.is-fav .ltv-ico{color:#f3c64d}
 .ltv-tab.is-sel{opacity:1;background:rgba(246,241,231,.2)}
-.ltv-tab.is-focus{background:#f6f1e7;color:#141210}
-.ltv-tab.is-focus.is-fav .ltv-ico{color:#b8860b}
+.ltv-tab.is-focus{opacity:1;background:var(--lt-focus);box-shadow:var(--lt-focus-edge)}
 .ltv-tab.is-now .ltv-name::after{content:'';display:inline-block;width:10px;height:10px;margin-left:10px;border-radius:50%;background:#e5484d;vertical-align:4px}
 .ltv-head{height:52px;display:flex;justify-content:space-between;align-items:baseline;padding:0 22px;font-size:26px;font-weight:600;letter-spacing:.04em;opacity:.72;white-space:nowrap}
 .ltv-head span{font-weight:500;letter-spacing:0;opacity:.8}
 .ltv-list{display:flex;flex-direction:column;gap:6px}
 .ltv-row{height:68px;display:flex;align-items:center;gap:20px;padding:0 22px;border-radius:18px;font-size:30px;opacity:.78}
 .ltv-row.is-focus{opacity:1;background:rgba(246,241,231,.14)}
-.at-channels .ltv-chans .ltv-row.is-focus{background:#f6f1e7;color:#141210}
+.at-channels .ltv-chans .ltv-row.is-focus{background:var(--lt-focus);box-shadow:var(--lt-focus-edge)}
+/* With its options open, the row keeps the glass and the options take the edge. */
+.ltv-panel.has-menu .ltv-chans .ltv-row.is-focus{box-shadow:none}
 .ltv-row.is-now .ltv-name{font-weight:700}
 .ltv-num{flex:none;width:76px;text-align:right;font-size:26px;opacity:.6;font-variant-numeric:tabular-nums}
 .ltv-row .ltv-logo{width:84px;height:54px;padding:6px 9px;border-radius:11px}
 .ltv-row .ltv-ini{font-size:20px}
-.ltv-row.is-focus .ltv-logo{background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.ltv-row.is-focus .ltv-logo:not(.is-dark),.ltg-row.is-focus .ltg-ch .ltv-logo:not(.is-dark){background:linear-gradient(160deg,rgba(255,255,255,.34),rgba(255,255,255,.14) 62%,rgba(255,255,255,.2))}
 .ltv-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ltv-copy{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
 .ltv-copy .ltv-name{flex:none}
@@ -1822,12 +1826,11 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-mark{flex:none;display:flex;width:28px;height:28px;opacity:.7}
 .ltv-mark .ltv-ico{width:28px;height:28px;margin:0}
 .ltv-mark.is-fav{color:#f3c64d;opacity:1}
-.ltv-row.is-focus .ltv-mark.is-fav{color:#b8860b}
 .ltv-menu{position:absolute;z-index:3;width:400px;padding:10px;box-sizing:border-box;border-radius:22px;background:rgba(28,27,25,.97);box-shadow:0 18px 50px rgba(0,0,0,.5);display:none}
 .ltv-menu.is-on{display:block}
 .ltv-mi{display:flex;align-items:center;gap:14px;height:62px;padding:0 18px;border-radius:14px;font-size:27px;opacity:.85}
 .ltv-mi .ltv-ico{width:28px;height:28px;margin:0}
-.ltv-mi.is-focus{background:#f6f1e7;color:#141210;opacity:1}
+.ltv-mi.is-focus{background:var(--lt-focus);box-shadow:var(--lt-focus-edge);opacity:1}
 .ltv-grid{position:absolute;inset:0;z-index:2;display:none;background:linear-gradient(180deg,rgba(8,8,8,.97) 0,rgba(8,8,8,.94) 100%)}
 .ltv-grid.is-on{display:block}
 .ltg-info{position:absolute;left:96px;right:96px;top:48px;height:290px;display:flex;gap:34px;align-items:flex-start}
@@ -1856,7 +1859,7 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltg-cell.is-live{background:rgba(246,241,231,.15)}
 .ltg-cell.is-past{opacity:.5}
 .ltg-cell.is-empty b{font-weight:500;opacity:.6}
-.ltg-cell.is-focus{background:#f6f1e7;color:#141210;opacity:1}
+.ltg-cell.is-focus{background:var(--lt-focus);box-shadow:var(--lt-focus-edge);opacity:1}
 .ltg-now{position:absolute;top:392px;bottom:136px;width:3px;margin-left:-1px;border-radius:2px;background:#e5484d;box-shadow:0 0 12px rgba(229,72,77,.6)}
 .ltg-now::before{content:'';position:absolute;left:-6px;top:-4px;width:15px;height:15px;border-radius:50%;background:#e5484d}
 .ltv.has-grid .ltv-hint{z-index:3}
@@ -1888,7 +1891,6 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltp-tick{flex:none;width:30px;height:30px}
 .ltp-tick .ltv-ico{width:30px;height:30px;margin:0}
 .ltp-row.is-sug b{font-weight:600}
-.ltp-row.is-focus{background:#f6f1e7;color:#141210}
-.ltp-row.is-focus i{opacity:.65}
+.ltp-row.is-focus{background:var(--lt-focus);box-shadow:var(--lt-focus-edge)}
 .ltp-empty,.ltp-note{margin:18px 14px 0;font-size:22px;opacity:.6}
 .ltv.has-pick .ltv-hint{z-index:3}

@@ -1657,8 +1657,10 @@ try {
     check('Of a long list of guide files only the playlist’s own country’s is read', same(asked, ['http://iptv.example/epg/epg_sample_HU1.xml.gz']), asked);
     await current.waitForFunction(() => document.querySelectorAll('.ltv-chans .ltv-logo.is-none').length === 4);
     const r = await rows();
-    check('Every logo sits on the same light tile; without one, or when it does not load, the initials stand in', r[0].img && !r[0].none && !r[0].ini && r[1].ini === 'V3' && r[2].none && r[2].ini === 'ST' && r[3].none && !r[3].img && r[3].ini === 'BL' && r[4].ini === 'NG'
-      && await current.evaluate(() => new Set([...document.querySelectorAll('.ltv-chans .ltv-logo')].map(e => getComputedStyle(e).backgroundColor + getComputedStyle(e).width)).size <= 2 && getComputedStyle(document.querySelector('.ltv-chans .ltv-row:not(.is-focus) .ltv-logo')).backgroundColor === 'rgb(236, 234, 229)'), r);
+    check('Every logo sits on the same glass tile; without one, or when it does not load, the initials stand in', r[0].img && !r[0].none && !r[0].ini && r[1].ini === 'V3' && r[2].none && r[2].ini === 'ST' && r[3].none && !r[3].img && r[3].ini === 'BL' && r[4].ini === 'NG'
+      && await current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-logo')].every(e => /linear-gradient/.test(getComputedStyle(e).backgroundImage)) && new Set([...document.querySelectorAll('.ltv-chans .ltv-logo')].map(e => getComputedStyle(e).width)).size === 1), r);
+    await current.waitForFunction(() => document.querySelector('.ltv-chans .ltv-row .ltv-logo.is-dark img'), null, { timeout: 5000 });
+    check('Logos sit on glass; a dark logo gets a light pane, and the tiles without a logo stay on the dark glass', await current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-logo')].map(e => e.classList.contains('is-dark')).join() === 'true,false,false,false,false'));
     check('Each row says what is on now, or when the next programme starts; guide ids that differ from the playlist’s still match', r[0].prog === 'Evening News & Weather' && r[1].prog === 'Crime Hour' && /^\d{1,2}:\d\d Morning Show$/.test(r[2].prog) && !r[3].prog && !r[4].prog, r);
     check('Programmes of channels not in the list are not kept', await current.evaluate(() => FrameIPTV.guide().state === 'ready' && FrameIPTV.guide().channels === 3));
     await nav('ok');
