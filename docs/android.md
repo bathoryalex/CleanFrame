@@ -29,6 +29,12 @@ the APK; no Android device has been checked yet.
    (Google TV's home screen is answered by HomeDeck). Settings → System in HomeDeck says whether it is on.
 4. Open HomeDeck, Settings → Backup → *Restore from a backup*.
 
+Google Play Protect may refuse a sideloaded app with an accessibility service ("App blocked to protect
+your device"), as it did on a phone. HomeDeck asks for nothing else of note: internet and network state,
+and the apps a launcher can open. Installing it then takes turning off *Scan apps with Play Protect* in
+the Play Store's settings for the install, or `adb install`. A phone is no place to try it: the app is
+made for a remote, and a phone may offer it as its home screen.
+
 An update installs over the last version when it is signed with the same key, so settings stay.
 
 ## Building
