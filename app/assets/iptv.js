@@ -45,12 +45,33 @@
     return out;
   }
   state.names = mapOf(state.names, 40); state.epg = mapOf(state.epg, 160);
+  /* The logo chosen for a channel: a logo address, or '-' for the initials. */
+  state.logo = mapOf(state.logo, 1000);
+  /* Reminders for programmes later on: the channel's address, start, end, title and channel name. */
+  function remindOf(a) {
+    var now = Date.now();
+    return (a instanceof Array ? a : []).filter(function (r) { return r && okUrl(r.u) && typeof r.s === 'number' && typeof r.e === 'number' && r.e > now; }).slice(0, 200)
+      .map(function (r) { return { u: r.u, s: r.s, e: r.e, t: String(r.t || '').slice(0, 160), c: String(r.c || '').slice(0, 120) }; });
+  }
+  state.remind = remindOf(state.remind);
+  /* The group tabs as one arranged them: their order, names of one's own and the hidden ones, by key
+     ('g:' + the playlist's group name, 'own' for one's own channels). */
+  function tabsOf(o) {
+    var out = { order: [], names: {}, hidden: [] }, k, n = 0;
+    function key(x) { return typeof x === 'string' && x.length > 0 && x.length <= 90; }
+    if (!o || typeof o !== 'object') return out;
+    out.order = (o.order instanceof Array ? o.order : []).filter(key).slice(0, 500);
+    out.hidden = (o.hidden instanceof Array ? o.hidden : []).filter(key).slice(0, 500);
+    if (o.names && typeof o.names === 'object') for (k in o.names) if (o.names.hasOwnProperty(k) && key(k) && typeof o.names[k] === 'string' && o.names[k] && n++ < 500) out.names[k] = o.names[k].slice(0, 40);
+    return out;
+  }
+  state.tabs = tabsOf(state.tabs);
   /* Seconds the TV loads ahead before it plays: more rides out a slow server, but tunes slower. */
   var BUFFERS = [6, 15, 30];
   if (BUFFERS.indexOf(state.buf) < 0) state.buf = 6;
   var marksAt = 1;
   function persist() {
-    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 6, names: state.names || {}, epg: state.epg || {} })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
+    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 6, names: state.names || {}, epg: state.epg || {}, logo: state.logo || {}, remind: state.remind || [], tabs: state.tabs })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
   }
   function marked(kind, n) { var c = channel(n); return !!c && (state[kind] || []).indexOf(c.url) >= 0; }
   function toggleMark(kind, n) {
@@ -133,6 +154,8 @@
       state.fav = state.fav.filter(function (u) { return mine[u]; }); state.hide = state.hide.filter(function (u) { return mine[u]; });
       for (k in state.names) if (state.names.hasOwnProperty(k) && !mine[k]) delete state.names[k];
       for (k in state.epg) if (state.epg.hasOwnProperty(k) && !mine[k]) delete state.epg[k];
+      for (k in state.logo) if (state.logo.hasOwnProperty(k) && !mine[k]) delete state.logo[k];
+      state.remind = state.remind.filter(function (r) { return mine[r.u]; });
       marksAt++; base = null; list = null;
     }
     persist();
@@ -289,7 +312,7 @@
     progress(0, entries.length);
     while (next < Math.min(3, entries.length)) one(next++);
   }
-  function forget() { stop(); state = { url: '', own: [], fav: [], hide: [], buf: 6, names: {}, epg: {} }; marksAt++; base = null; list = null; guide.by = null; guide.of = null; guide.state = 'none'; guide.list = []; guide.run++; persist(); }
+  function forget() { stop(); state = { url: '', own: [], fav: [], hide: [], buf: 6, names: {}, epg: {}, logo: {}, remind: [], tabs: tabsOf(null) }; marksAt++; base = null; list = null; guide.by = null; guide.of = null; guide.state = 'none'; guide.list = []; guide.run++; persist(); }
   /* A name of one's own for channel n; '' (or the playlist's own) goes back to the playlist's. */
   function rename(n, name) {
     var c = channel(n);
@@ -301,6 +324,35 @@
     if (!(guide.by && guide.by[n]) && !c.pin && list) guideFor(list, true);
     return true;
   }
+  /* The logo chosen for channel n: '' automatic, a logo address, or '-' for the initials. */
+  function setLogo(n, v) {
+    var c = channel(n);
+    if (!c) return false;
+    if (v === '-' || okUrl(v)) state.logo[c.url] = v; else delete state.logo[c.url];
+    marksAt++; persist();
+    return true;
+  }
+  /* Reminders: one per programme (channel and start). */
+  function reminders() { var now = Date.now(); return state.remind.filter(function (r) { return r.e > now; }); }
+  function remindAt(n, s) { var c = channel(n), i; if (c) for (i = 0; i < state.remind.length; i++) if (state.remind[i].u === c.url && state.remind[i].s === s) return i; return -1; }
+  function toggleRemind(n, p) {
+    var c = channel(n), at;
+    if (!c || !p) return false;
+    state.remind = remindOf(state.remind);
+    at = remindAt(n, p.s);
+    if (at >= 0) state.remind.splice(at, 1);
+    else state.remind.push({ u: c.url, s: p.s, e: p.e, t: String(p.t || '').slice(0, 160), c: c.name.slice(0, 120) });
+    state.remind.sort(function (a, b) { return a.s - b.s; });
+    marksAt++; persist();
+    return at < 0;
+  }
+  function dropRemind(r) {
+    var before = state.remind.length;
+    state.remind = state.remind.filter(function (x) { return !(x.u === r.u && x.s === r.s); });
+    if (state.remind.length !== before) { marksAt++; persist(); }
+  }
+  function byUrl(u) { var i, a = list ? list.channels : []; for (i = 0; i < a.length; i++) if (a[i].url === u) return i; return -1; }
+  function setTabs(o) { state.tabs = tabsOf(o); marksAt++; persist(); }
   /* Pairs channel n with guide channel id by hand; '' is automatic again, '-' no guide at all. */
   function pairGuide(n, id) {
     var c = channel(n);
@@ -586,6 +638,9 @@
     prepare: function () { loadWebapis(function () {}); },
     onAir: onAir, schedule: schedule, hasGuide: function (n) { return !!(guide.by && guide.by[n]); },
     rename: rename, renamed: function (n) { var c = channel(n); return !!c && c.name !== c.orig; },
+    logo: function (n) { var c = channel(n); return c ? state.logo[c.url] || '' : ''; }, setLogo: setLogo,
+    reminders: reminders, toggleRemind: toggleRemind, dropRemind: dropRemind, reminded: function (n, s) { return remindAt(n, s) >= 0; }, byUrl: byUrl,
+    tabs: function () { return tabsOf(state.tabs); }, setTabs: setTabs,
     pairGuide: pairGuide, pairedGuide: function (n) { var c = channel(n); return c ? c.pin || '' : ''; },
     guideChannels: function () { return guide.list; },
     guide: function () { return { state: guide.state, why: guide.why, files: list ? list.epg.length : 0, channels: guide.by ? Object.keys(guide.by).length : 0 }; },

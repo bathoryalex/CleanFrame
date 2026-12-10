@@ -1903,3 +1903,24 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltr-acts{position:absolute;left:140px;top:896px;margin:0;display:flex;gap:18px}
 .ltr-acts .btn{width:auto;min-width:280px;justify-content:center;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
 .ltr-acts .btn.is-focus{background:var(--solid);color:var(--solid-ink);box-shadow:none}
+/* Live TV: tabs arranged by hand, logos chosen by hand, reminders (0.71) */
+.ltv-tab.is-moving{opacity:1;background:var(--solid,#f6f1e7);color:var(--solid-ink,#141414);box-shadow:none}
+.ltv-tab .ltv-arrow{font-size:20px;opacity:.7}
+.ltp-card.is-logos .ltp-row{height:84px}
+.ltp-row .ltv-logo{width:108px;height:68px;padding:8px 12px;border-radius:13px}
+.ltp-row .ltv-logo .ltv-ini{font-size:24px}
+.ltg-cell b .ltv-ico{width:22px;height:22px;margin:0 8px -3px 0}
+.ltg-live.is-remind{display:inline-flex;align-items:center;gap:6px;background:rgba(246,241,231,.9);color:#141414}
+.ltg-live.is-remind .ltv-ico{width:20px;height:20px;margin:0}
+.ltv-alert{position:absolute;z-index:6;right:96px;top:56px;width:760px;display:none}
+.ltv-alert.is-on{display:block;animation:lta-in 320ms cubic-bezier(.22,1,.28,1)}
+@keyframes lta-in{from{opacity:0;transform:translate3d(0,-24px,0)}to{opacity:1;transform:none}}
+.lta-card{box-sizing:border-box;padding:28px 30px 26px;border-radius:30px;background:rgba(24,23,21,.96);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 24px 60px rgba(0,0,0,.55)}
+.lta-head{display:flex;align-items:center;gap:24px}
+.lta-copy{flex:1;min-width:0}
+.lta-copy p{margin:0;display:flex;align-items:center;gap:10px;font-size:23px;opacity:.75}
+.lta-copy p .ltv-ico{flex:none;width:26px;height:26px;margin:0;color:#f3c64d}
+.lta-copy h2{margin:6px 0 0;font-size:36px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lta-acts{display:flex;gap:16px;margin-top:22px}
+.lta-btn{display:inline-flex;align-items:center;gap:12px;height:60px;padding:0 24px;border-radius:30px;font-size:25px;background:rgba(246,241,231,.1)}
+.lta-btn.is-focus{background:#f6f1e7;color:#141414}
