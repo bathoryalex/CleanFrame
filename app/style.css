@@ -1894,3 +1894,12 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltp-row.is-focus{background:var(--lt-focus);box-shadow:var(--lt-focus-edge)}
 .ltp-empty,.ltp-note{margin:18px 14px 0;font-size:22px;opacity:.6}
 .ltv.has-pick .ltv-hint{z-index:3}
+/* Live TV: review of what the phone sent (0.70) */
+.ltr-pick .alexa-value{max-width:60%}
+.ltr-dot{flex:none;width:14px;height:14px;border-radius:50%;background:#7fd18b;box-shadow:0 0 0 4px rgba(127,209,139,.16)}
+.ltr-row.is-off .ltr-dot{background:#e9a35b;box-shadow:0 0 0 4px rgba(233,163,91,.16)}
+.ltr-row.is-off .alexa-name{opacity:.72}
+.ltr-pick .alexa-after{top:826px}
+.ltr-acts{position:absolute;left:140px;top:896px;margin:0;display:flex;gap:18px}
+.ltr-acts .btn{width:auto;min-width:280px;justify-content:center;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.ltr-acts .btn.is-focus{background:var(--solid);color:var(--solid-ink);box-shadow:none}

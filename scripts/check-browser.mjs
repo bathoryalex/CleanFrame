@@ -119,7 +119,7 @@ async function page(options = {}) {
     if (url.includes('/file/')) { const m = list.find(x => url.includes('/file/' + x.id + '.')); return m ? route.fulfill({ contentType: m.type || 'image/jpeg', headers: { 'Access-Control-Allow-Origin': '*' }, body: m.slice ? readFileSync(root + m.image).subarray(m.slice[0], m.slice[1]) : readFileSync(root + m.image) }) : route.fulfill({ status: 404 }); }
     if (url.includes('/framehome-cal-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__calMsg ? JSON.stringify({ id: 'c1', event: 'message', message: current.__calMsg }) + '\n' : '' });
     if (url.includes('/framehome-spotify-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__spotify && current.__spotify.code ? JSON.stringify({ id: 's1', event: 'message', message: JSON.stringify({ code: 'SPcode123' }) }) + '\n' : '' });
-    if (url.includes('/framehome-tv-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__tvMsg ? JSON.stringify({ id: 'v1', event: 'message', message: current.__tvMsg }) + '\n' : '' });
+    if (url.includes('/framehome-tv-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: [].concat(current.__tvMsg || []).map((m, i) => JSON.stringify({ id: 'v' + (i + 1), event: 'message', message: m }) + '\n').join('') });
     if (url.includes('/framehome-bkk-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__bkkMsg ? JSON.stringify({ id: 'b1', event: 'message', message: current.__bkkMsg }) + '\n' : '' });
     if (url.includes('/framehome-kifli-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__kifli && current.__kifli.code ? JSON.stringify({ id: 'k1', event: 'message', message: JSON.stringify({ code: 'KFcode123' }) }) + '\n' : '' });
     if (url.includes('/framehome-alexa-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__alexa && current.__alexa.code ? JSON.stringify({ id: 'a1', event: 'message', message: JSON.stringify({ code: 'ANtestCode123', domain: 'com' }) }) + '\n' : '' });
@@ -1590,6 +1590,70 @@ try {
     await group('connections'); await act('conn.livetv'); await act('livetv.forget'); await nav('right'); await nav('ok');
     check('Forget clears the address and takes the tile off Home', await current.evaluate(() => !localStorage.getItem('cleanframe.iptv.v1')) && !(await state()).committed.home.includes('livetv'));
   });
+  await run('Live TV: several addresses from the phone are checked; only the chosen ones are kept, beside the playlist', async () => {
+    await page();
+    const H = { 'Access-Control-Allow-Origin': '*' }, hls = '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\nseg1.ts\n#EXTINF:6.0,\nseg2.ts\n';
+    const playlist = '#EXTM3U\n#EXTINF:-1 group-title="News",Harbour News\nhttp://iptv.example/live/hn.m3u8\n#EXTINF:-1 group-title="News",City 24\nhttp://iptv.example/live/c24.m3u8\n';
+    const asked = [];
+    await current.route('http://iptv.example/**', route => { const u = route.request().url();
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'audio/x-mpegurl', body: playlist });
+      return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: hls }); });
+    await current.route('http://src.example/**', route => { const u = route.request().url(); asked.push(u.replace('http://src.example', ''));
+      if (u.endsWith('/one/index.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720\n\nhd/chunks.m3u8\n' });
+      if (u.endsWith('/one/hd/chunks.m3u8') || u.endsWith('/two.m3u8') || u.endsWith('/c24.m3u8') || u.endsWith('/c24b.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: hls });
+      if (u.endsWith('/ts1.ts')) return route.fulfill({ headers: H, contentType: 'video/mp2t', body: Buffer.alloc(188 * 50, 0x47) });
+      if (u.endsWith('/page')) return route.fulfill({ headers: H, contentType: 'text/html', body: '<!doctype html><title>x</title>' });
+      return route.fulfill({ status: 404, headers: H, body: '' }); });
+    current.__expectedFailures.push('src.example/dead.m3u8');
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: 'window.webapis = { avplay: { open() {}, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener() {}, setStreamingProperty() {}, setBufferingParam() {}, play() {}, pause() {}, stop() {}, close() {} } };' }));
+    await current.evaluate(() => localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://iptv.example/list.m3u8', last: '' })));
+    await current.reload(); await ready();
+    await current.evaluate(() => new Promise(ok => FrameIPTV.load(true, ok)));
+    await group('connections'); await act('conn.livetv');
+    check('Settings offer adding from the phone, not only replacing', await current.evaluate(() => /Add from the phone/.test(document.querySelector('[data-action="livetv.connect"]').textContent) && /checks them first/.test(document.querySelector('[data-action="livetv.connect"]').textContent)));
+    await act('livetv.connect');
+    await current.waitForFunction(() => document.querySelector('.phone-qr') && document.querySelector('.phone-qr')._payload);
+    const url = await current.evaluate(() => document.querySelector('.phone-qr')._payload), k = new URLSearchParams(url.split('#')[1]).get('k');
+    const enc = (keyB64, text, extra) => { const key = Buffer.from(keyB64, 'base64url'), nonce = Buffer.from(createHash('sha256').update(text).digest().subarray(0, 16)), data = Buffer.from(text, 'utf8'), out = Buffer.alloc(data.length);
+      for (let i = 0; i < data.length; i++) { const ctr = Buffer.alloc(4); ctr.writeUInt32BE(Math.floor(i / 32)); out[i] = data[i] ^ createHash('sha256').update(Buffer.concat([key, nonce, ctr])).digest()[i % 32]; }
+      return JSON.stringify(Object.assign({ code: out.toString('base64url'), n: nonce.toString('base64url') }, extra || {})); };
+    const text = ['Sample One: http://src.example/one/index.m3u8', 'Sample Two - http://src.example/two.m3u8', 'http://src.example/dead.m3u8', 'Nature Ádám', 'http://src.example/c24.m3u8',
+      'City 24 HD: http://src.example/c24b.m3u8', 'http://iptv.example/live/hn.m3u8', 'Web: http://src.example/page', 'Ts One: http://src.example/ts1.ts'].join('\n');
+    const half = text.indexOf('\n', text.length >> 1);
+    current.__tvMsg = [enc(k, text.slice(half), { p: 1, of: 2, id: 'abcd1234' })];
+    await current.waitForTimeout(5000);
+    check('One part alone is not enough: the TV waits for the rest', await current.evaluate(() => ShoreQA.where().view === 'pair' && !/Checking/.test(document.querySelector('.phone-status').textContent)));
+    current.__tvMsg = [enc(k, text.slice(half), { p: 1, of: 2, id: 'abcd1234' }), enc(k, text.slice(0, half), { p: 0, of: 2, id: 'abcd1234' })];
+    await current.waitForFunction(() => ShoreQA.where().view === 'ltreview' && document.querySelectorAll('.ltr-row').length, null, { timeout: 20000 });
+    current.__tvMsg = null;
+    const rows = () => current.evaluate(() => [...document.querySelectorAll('.ltr-row')].map(r => ({ name: r.querySelector('.alexa-name').textContent, value: r.querySelector('.alexa-value').textContent, keep: r.classList.contains('is-applied'), on: r.classList.contains('is-on') })));
+    let r = await rows();
+    check('The parts come together: every address is listed with its name (given, from the line above, or from the address)', same(r.map(x => x.name), ['Sample One', 'Sample Two', 'dead', 'Nature Ádám', 'City 24 HD', 'hn', 'Web']), r);
+    check('Which are on air: a master list followed to its variant, a list of segments; a missing one and a web page are not', r[0].on && r[1].on && !r[2].on && /Not on air now \(HTTP 404\)/.test(r[2].value) && r[6].value === 'Not on air now (a web page)' && /src\.example\/one\/hd\/chunks\.m3u8/.test(asked.map(a => 'src.example' + a).join(' ')), r);
+    check('Already there: the same name in the playlist, or the same address', /^On air · already in the playlist: City 24$/.test(r[4].value) && /already in the list as Harbour News/.test(r[5].value), r);
+    check('Ticked to begin with: only what is on air and new', same(r.map(x => x.keep), [true, true, false, true, false, false, false]), r);
+    await nav('down'); await nav('ok');
+    for (let i = 0; i < 10; i++) await nav('down');
+    r = await rows();
+    check('The list scrolls to the last address, a stream whose answer is a picture (MPEG-TS)', r.at(-1).name === 'Ts One' && r.at(-1).on && r.at(-1).keep && await current.evaluate(() => /^Keep 3$/.test(document.querySelector('.ltr-acts .btn.is-focus').textContent)), r);
+    await nav('ok');
+    await current.waitForFunction(() => ShoreQA.where().view === 'pair' && /Done/.test(document.querySelector('.phone-status').textContent));
+    const kept = await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')));
+    check('Only the ticked ones are kept as one’s own channels; the playlist stays', kept.url === 'http://iptv.example/list.m3u8' && same(kept.own.map(o => o.name), ['Sample One', 'Nature Ádám', 'Ts One']), kept);
+    await nav('ok');
+    await act('livetv.open');
+    await current.waitForFunction(() => ShoreQA.where().view === 'livetv' && document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
+    check('One’s own channels are their own group after the playlist’s', await current.evaluate(() => [...document.querySelectorAll('.ltv-tabs .ltv-tab .ltv-name')].map(e => e.textContent).join('|') === 'All channels|News|My channels'
+      && document.querySelectorAll('.ltv-chans .ltv-row').length === 5));
+    await nav('left'); await nav('right', 'right'); await nav('down');
+    check('The My channels tab shows them', await current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent).join('|') === 'Sample One|Nature Ádám|Ts One'));
+    await nav('down', 'right');
+    check('A channel of one’s own can be removed from its options', await current.evaluate(() => [...document.querySelectorAll('.ltv-mi')].some(e => /Remove this channel/.test(e.textContent))));
+    for (let i = 0; i < 4; i++) await nav('down');
+    await nav('ok');
+    check('Removing it forgets it and leaves the others', await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).own.map(o => o.name).join('|') === 'Sample One|Ts One'
+      && [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent).join('|') === 'Sample One|Ts One'));
+  });
   await run('Live TV: what came instead of a playlist is named; a list without its first line still works', async () => {
     await page();
     let body = '<!doctype html><html><body>Login</body></html>', type = 'text/html; charset=utf-8';
@@ -1678,6 +1742,14 @@ try {
       && await current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-logo')].every(e => /linear-gradient/.test(getComputedStyle(e).backgroundImage)) && new Set([...document.querySelectorAll('.ltv-chans .ltv-logo')].map(e => getComputedStyle(e).width)).size === 1), r);
     await current.waitForFunction(() => /^data:image\/png/.test(document.querySelector('.ltv-chans .ltv-row:nth-child(5) .ltv-logo img').getAttribute('src')), null, { timeout: 5000 });
     check('Every tile stays on the glass: a red picture logo, black lettering turned light, and the tiles without a logo', await current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-logo')].map(e => e.classList.contains('is-dark')).join() === 'false,false,false,false,false'));
+    check('A well-known channel of a Hungarian list shows its Commons logo, with the playlist’s own kept as the fallback', await current.evaluate(() => { const img = document.querySelector('.ltv-chans .ltv-row .ltv-logo img');
+      return img.getAttribute('data-logo') === 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/55/M1_HD_Logo.svg/330px-M1_HD_Logo.svg.png' && img.getAttribute('data-own') === 'http://iptv.example/logo/1.png'; })
+      && current.__commons.some(u => /M1_HD_Logo/.test(u)));
+    check('The Commons book matches by name keys, encodes the file name, and only for Hungarian lists', await current.evaluate(() => /\/6\/62\/RTL_Kett%C5%91_2024\.svg\/330px-RTL_Kett%C5%91_2024\.svg\.png$/.test(FrameLogoBook.find({ name: 'RTL Kettő HD', orig: 'RTL Kettő HD', country: 'HU' }))
+      && /Film%2B\.svg/.test(FrameLogoBook.find({ name: 'Film+', orig: 'Film+', country: '' })) && FrameLogoBook.find({ name: 'M1', orig: 'M1', country: 'DE' }) === '' && FrameLogoBook.find({ name: 'Sample TV', orig: 'Sample TV' }) === ''));
+    check('When the Commons logo does not load, the playlist’s own takes its place', await current.evaluate(() => { const t = document.createElement('span'), img = document.createElement('img'); t.className = 'ltv-logo'; t.appendChild(img);
+      img.setAttribute('data-logo', 'https://upload.wikimedia.org/x.png'); img.setAttribute('data-own', 'http://iptv.example/logo/1.png'); ltLogoFailed(img); const a = img.getAttribute('src') === 'http://iptv.example/logo/1.png' && !img.hasAttribute('data-own');
+      ltLogoFailed(img); return a && /is-none/.test(t.className) && !t.querySelector('img'); }));
     check('A logo with a white background shows without it, from the same tile', await current.evaluate(() => { const t = document.querySelector('.ltv-chans .ltv-row:nth-child(5) .ltv-logo');
       return !t.classList.contains('is-dark') && t.querySelector('img').getAttribute('data-logo') === 'http://iptv.example/logo/ink.svg'; }));
     const plain = createServer((q, res) => { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); res.end(logoSvg['nocors.svg']); });

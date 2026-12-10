@@ -9,7 +9,7 @@
    loaded from $WEBAPIS on first use; where it is missing (a browser), a plain <video> element plays. */
 (function () {
   'use strict';
-  var P = window.FramePKCE, STORE = 'cleanframe.iptv.v1', MAX_CHANNELS = 20000, STALE = 6 * 3600 * 1000;
+  var P = window.FramePKCE, STORE = 'cleanframe.iptv.v1', MAX_CHANNELS = 20000, MAX_OWN = 500, STALE = 6 * 3600 * 1000;
   if (!P) return;
 
   function okUrl(u) { return typeof u === 'string' && /^https?:\/\/[^\s]+$/i.test(u) && u.length < 2000; }
@@ -20,8 +20,20 @@
     return m ? 'https://raw.githubusercontent.com/' + m[1] + '/' + m[2] + '/' + m[3] : u;
   }
   var state = (function () { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { return null; } }()) || {};
-  if (!okUrl(state.url)) state = {};
+  if (!okUrl(state.url)) state.url = '';
   else state.url = rawUrl(state.url);
+  /* Channels of one's own: single stream addresses sent from the phone, kept beside the playlist. */
+  function ownOf(a) {
+    var out = [], seen = {};
+    (a instanceof Array ? a : []).forEach(function (c) {
+      if (!c || !okUrl(c.url) || seen[c.url] || out.length >= MAX_OWN) return;
+      seen[c.url] = 1;
+      out.push({ url: c.url, name: String(c.name || '').slice(0, 120) || nameFromUrl(c.url), logo: okUrl(c.logo) ? c.logo : '' });
+    });
+    return out;
+  }
+  state.own = ownOf(state.own);
+  if (!state.url && !state.own.length) state = { own: [] };
   if (!okUrl(state.last)) state.last = '';
   /* Favourites and hidden channels, by their stream address. */
   function marksOf(a) { return (a instanceof Array ? a : []).filter(okUrl).slice(0, 5000); }
@@ -38,7 +50,7 @@
   if (BUFFERS.indexOf(state.buf) < 0) state.buf = 6;
   var marksAt = 1;
   function persist() {
-    try { if (state.url) localStorage.setItem(STORE, JSON.stringify({ url: state.url, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 6, names: state.names || {}, epg: state.epg || {} })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
+    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 6, names: state.names || {}, epg: state.epg || {} })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
   }
   function marked(kind, n) { var c = channel(n); return !!c && (state[kind] || []).indexOf(c.url) >= 0; }
   function toggleMark(kind, n) {
@@ -74,21 +86,210 @@
       return decodeURIComponent(escape(s));
     } catch (e) { return ''; }
   }
-  /* One playlist: a new address replaces the old one. done(err) after the list was read. */
-  function pair(page, relay, onUrl, onCode, done) {
-    var key = P.randomBytes(32), topic = P.topic('framehome-tv-');
+  /* What the phone sends: one address, or many lines (a playlist and/or single channels), encrypted
+     in parts of at most 700 bytes ({code, n, p, of, id}) because a relay message is small. A single
+     playlist address replaces the playlist as before. Anything else is checked first and shown for
+     review: more.progress(done, all) while the TV checks, then more.review(r), where r.items are the
+     results and r.save(items) keeps the chosen ones. done(err) when the list is ready ('cancelled'
+     when nothing was kept). */
+  function pair(page, relay, onUrl, onCode, done, more) {
+    var key = P.randomBytes(32), topic = P.topic('framehome-tv-'), parts = {};
+    more = more || {};
     onUrl(page + '#t=' + topic + '&k=' + P.b64url(key));
     return P.listen(relay, topic, function (msg) {
-      var url = rawUrl(String(decrypt(key, msg) || '').trim());
-      if (!okUrl(url)) return false;
-      onCode();
-      if (url !== state.url) { state.url = url; state.last = ''; state.fav = []; state.hide = []; state.names = {}; state.epg = {}; marksAt++; list = null; }
-      persist();
-      load(true, done);
-      return true;
+      var text = String(decrypt(key, msg) || ''), of = +msg.of, id = String(msg.id || ''), got, i;
+      if (of > 1) {
+        if (of > 80 || !/^[A-Za-z0-9_-]{4,40}$/.test(id) || !(msg.p >= 0 && msg.p < of) || !text) return false;
+        got = parts[id] = parts[id] || [];
+        got[msg.p] = text;
+        for (i = 0; i < of; i++) if (typeof got[i] !== 'string') return false;
+        text = got.join('');
+      }
+      return received(text, onCode, done, more);
     });
   }
-  function forget() { stop(); state = { fav: [], hide: [], buf: 6, names: {}, epg: {} }; marksAt++; list = null; guide.by = null; guide.of = null; guide.state = 'none'; guide.list = []; guide.run++; persist(); }
+  function received(text, onCode, done, more) {
+    var entries = readPaste(text), one = entries.length === 1 && !entries[0].named ? entries[0] : null;
+    if (!entries.length) return false;
+    onCode();
+    check(entries, more.progress || function () {}, function (items) {
+      var it = one && items[0];
+      /* One playlist address: as before, it replaces the playlist at once. */
+      if (it && it.kind === 'list') { adopt(it.url, it.text); done(null); return; }
+      /* The first address that is not a stream: set up as the playlist, so what went wrong shows as before.
+         With a playlist already there, a failed address is only shown for review and replaces nothing. */
+      if (it && !it.ok && !it.stream && !state.url) { setPlaylist(it.url); load(true, done); return; }
+      if (!more.review) { save(items.filter(function (x) { return x.keep; })); done(null); return; }
+      more.review({ items: items, save: function (keep) { save(keep); done(keep.length ? null : 'cancelled'); } });
+    });
+    return true;
+  }
+  function setPlaylist(url) {
+    var mine = {}, k;
+    if (url !== state.url) {
+      /* The new playlist starts clean; one's own channels keep their marks and names. */
+      state.own.forEach(function (o) { mine[o.url] = 1; });
+      state.url = url; state.last = mine[state.last] ? state.last : '';
+      state.fav = state.fav.filter(function (u) { return mine[u]; }); state.hide = state.hide.filter(function (u) { return mine[u]; });
+      for (k in state.names) if (state.names.hasOwnProperty(k) && !mine[k]) delete state.names[k];
+      for (k in state.epg) if (state.epg.hasOwnProperty(k) && !mine[k]) delete state.epg[k];
+      marksAt++; base = null; list = null;
+    }
+    persist();
+  }
+  /* A playlist already read while it was checked: no second download. */
+  function adopt(url, text) {
+    var got = parse(text);
+    setPlaylist(url);
+    if (got && got.channels.length) { base = got; loadErr = ''; loadWhat = null; compose(); guideFor(list); }
+    else load(true, function () {});
+  }
+  /* Keeps the chosen results: the first playlist replaces the playlist, streams join one's own channels. */
+  function save(keep) {
+    var have = {}, list1 = null, added = 0;
+    state.own.forEach(function (c) { have[c.url] = 1; });
+    keep.forEach(function (it) {
+      if (it.kind === 'list') { if (!list1) list1 = it; return; }
+      if (have[it.url] || state.own.length >= MAX_OWN) return;
+      have[it.url] = 1; added++;
+      state.own.push({ url: it.url, name: it.name.slice(0, 120), logo: it.logo || '' });
+    });
+    if (list1) adopt(list1.url, list1.text);
+    if (added) { marksAt++; persist(); if (list || !state.url) compose(); if (list) guideFor(list); }
+  }
+  /* Forgets one channel of one's own (by its address). */
+  function removeOwn(n) {
+    var c = channel(n), before = state.own.length;
+    if (!c || !c.own) return false;
+    state.own = state.own.filter(function (x) { return x.url !== c.url; });
+    if (state.own.length === before) return false;
+    marksAt++; persist(); compose();
+    if (list && list.epg.length) guideFor(list);
+    return true;
+  }
+
+  /* ---------- reading what was pasted ---------- */
+  var STREAM = /(?:https?|rtmp|rtsp):\/\/[^\s"'<>]+/i;
+  /* A name from the address when none was given: the last part of its path, unless it is a generic
+     file name (index.m3u8, playlist.m3u8, …), then the host. */
+  function nameFromUrl(u) {
+    var m = /^[a-z]+:\/\/(?:[^@\/]*@)?([^\/:?#]+)[^?#]*?\/([^\/?#]*)(?:[?#]|$)/i.exec(u || ''), file = m ? m[2].replace(/\.[a-z0-9]{2,5}$/i, '') : '';
+    try { file = decodeURIComponent(file); } catch (e) { /* as it is */ }
+    if (!file || /^(index|playlist|master|stream|live|chunklist|mono|tracks?-?v?\d*|main|video|hls|manifest|\d+)$/i.test(file) || file.length > 40) return m ? m[1] : 'Stream';
+    return cleanName(file.replace(/[_+]+/g, ' '));
+  }
+  /* -> [{url, name, logo, named}]: from M3U lines (#EXTINF), or from plain lines: an address alone, or
+     with a name before it ("Name: https://…", "Name - https://…"), or under a line that names it. */
+  function readPaste(text) {
+    var out = [], seen = {}, t = String(text || ''), lines, pending = '', got, i, line, m, before;
+    function add(url, name, logo) {
+      url = rawUrl(url.replace(/[),.;]+$/, ''));
+      if (!okUrl(url) && !/^(rtmp|rtsp):\/\//i.test(url) || seen[url] || out.length >= 300) return;
+      seen[url] = 1;
+      out.push({ url: url, name: (cleanName(name) || nameFromUrl(url)).slice(0, 120), logo: logo || '', named: !!cleanName(name) });
+    }
+    if (/^#EXTINF/im.test(t) && !/#EXT-X-/i.test(t)) {
+      got = parse(t);
+      if (got) got.channels.forEach(function (c) { add(c.url, c.orig, c.logo); });
+      return out;
+    }
+    lines = t.split(/\r?\n/);
+    for (i = 0; i < lines.length; i++) {
+      line = lines[i].trim();
+      if (!line || line.charAt(0) === '#') continue;
+      m = STREAM.exec(line);
+      if (!m) { pending = line.length <= 60 ? line : ''; continue; }
+      before = line.slice(0, m.index).replace(/[\s:|=,;\-–—>"'\t]+$/, '').replace(/^["'\s]+/, '');
+      add(m[0], before || pending, '');
+      pending = '';
+    }
+    return out;
+  }
+
+  /* ---------- the mini check ---------- */
+  /* Reads an address for at most 10 seconds. A picture stream (video/…, MPEG-TS) is not downloaded:
+     its answer is enough. -> {status, type, text} */
+  function probe(url, done) {
+    var x = new XMLHttpRequest(), finished = false;
+    function finish(r) { if (finished) return; finished = true; try { x.abort(); } catch (e) { /* done */ } done(r); }
+    function type() { try { return String(x.getResponseHeader('Content-Type') || '').toLowerCase(); } catch (e) { return ''; } }
+    try {
+      x.open('GET', url, true);
+      x.timeout = 10000;
+      x.onreadystatechange = function () {
+        var ty;
+        if (x.readyState === 2 || x.readyState === 3) {
+          ty = type();
+          if (x.status === 200 && /^(video\/|audio\/|application\/octet-stream)/.test(ty) && !/mpegurl/.test(ty)) finish({ status: 200, type: ty, text: '', media: true });
+          else if (x.readyState === 3 && (x.responseText || '').length > 4 * 1024 * 1024) finish({ status: x.status, type: ty, text: x.responseText.slice(0, 4 * 1024 * 1024) });
+        }
+      };
+      x.onload = function () { finish({ status: x.status, type: type(), text: x.responseText || '' }); };
+      x.onerror = x.ontimeout = function () { finish({ status: 0, type: '', text: '' }); };
+      x.send(null);
+    } catch (e) { finish({ status: 0, type: '', text: '' }); }
+  }
+  function resolve(baseUrl, rel) {
+    var m;
+    if (/^[a-z]+:\/\//i.test(rel)) return rel;
+    m = /^([a-z]+:\/\/[^\/?#]+)([^?#]*)/i.exec(baseUrl);
+    if (!m) return rel;
+    if (rel.charAt(0) === '/') return rel.charAt(1) === '/' ? baseUrl.split(':')[0] + ':' + rel : m[1] + rel;
+    return m[1] + m[2].replace(/[^\/]*$/, '') + rel;
+  }
+  /* -> {ok, stream, why}: a live HLS stream lists its segments; a master list is followed to its first
+     variant. */
+  function judge(url, r, depth, done) {
+    var t = r.text, v;
+    if (r.media) { done({ ok: true, stream: true, why: '' }); return; }
+    if (r.status !== 200) { done({ ok: false, stream: false, why: r.status ? 'HTTP ' + r.status : 'offline' }); return; }
+    if (/<MPD[\s>]/.test(t)) { done({ ok: true, stream: true, why: '' }); return; }
+    if (/^\s*</.test(t)) { done({ ok: false, stream: false, why: 'page' }); return; }
+    if (/#EXT-X-STREAM-INF/i.test(t)) {
+      v = /#EXT-X-STREAM-INF[^\n]*\r?\n(?:#[^\n]*\r?\n|\s*\r?\n)*([^#\s][^\r\n]*)/i.exec(t);
+      if (!v || depth > 1) { done({ ok: false, stream: true, why: 'empty' }); return; }
+      probe(resolve(url, v[1].trim()), function (r2) { judge(resolve(url, v[1].trim()), r2, depth + 1, function (j) { done({ ok: j.ok, stream: true, why: j.why }); }); });
+      return;
+    }
+    if (/#EXT-X-/i.test(t)) { done({ ok: /#EXTINF/i.test(t), stream: true, why: /#EXTINF/i.test(t) ? '' : 'empty' }); return; }
+    done({ ok: false, stream: false, why: t.trim() ? 'format' : 'empty' });
+  }
+  /* What is already there, by address and by name (the guide's name keys: "RTL Klub HD" = "RTL Klub"). */
+  function known() {
+    var E = window.FrameEPG, byUrl = {}, byKey = {};
+    (list ? list.channels : []).forEach(function (c) {
+      byUrl[c.url] = c;
+      if (E && E._keys) E._keys({ id: '', tname: c.tname, name: c.orig, orig: c.orig }).forEach(function (k) { if (!byKey.hasOwnProperty(k)) byKey[k] = c; });
+    });
+    return { url: byUrl, key: byKey };
+  }
+  /* Checks the entries three at a time. -> items [{url, name, logo, kind, ok, why, count, text, same,
+     sameBy, keep}] in the order sent; same is the channel already there with that address or name. */
+  function check(entries, progress, done) {
+    var E = window.FrameEPG, have = known(), items = [], next = 0, left = entries.length, finished = 0;
+    function one(i) {
+      var e = entries[i];
+      probe(e.url, function (r) {
+        var got = !r.media && r.status === 200 && !/#EXT-X-/i.test(r.text) ? parse(r.text) : null;
+        function out(j) {
+          var it = { url: e.url, name: e.name, logo: e.logo, kind: got && got.channels.length ? 'list' : 'stream', ok: !!(got && got.channels.length) || j.ok, stream: j.stream, why: got ? (got.channels.length ? '' : 'empty') : j.why,
+            count: got ? got.channels.length : 0, text: got && got.channels.length ? r.text : '', same: null, sameBy: '' }, ks, k;
+          if (it.kind === 'stream') {
+            if (have.url[e.url]) { it.same = have.url[e.url]; it.sameBy = 'url'; }
+            else if (E && E._keys) { ks = E._keys({ id: '', tname: '', name: e.name, orig: e.name }); for (k = 0; k < ks.length; k++) if (have.key.hasOwnProperty(ks[k])) { it.same = have.key[ks[k]]; it.sameBy = 'name'; break; } }
+          }
+          it.keep = it.ok && !it.same;
+          items[i] = it; finished++; progress(finished, entries.length);
+          if (next < entries.length) one(next++);
+          if (--left === 0) done(items);
+        }
+        if (got) out({ ok: true, stream: false, why: '' }); else judge(e.url, r, 0, out);
+      });
+    }
+    progress(0, entries.length);
+    while (next < Math.min(3, entries.length)) one(next++);
+  }
+  function forget() { stop(); state = { url: '', own: [], fav: [], hide: [], buf: 6, names: {}, epg: {} }; marksAt++; base = null; list = null; guide.by = null; guide.of = null; guide.state = 'none'; guide.list = []; guide.run++; persist(); }
   /* A name of one's own for channel n; '' (or the playlist's own) goes back to the playlist's. */
   function rename(n, name) {
     var c = channel(n);
@@ -112,7 +313,7 @@
   }
 
   /* ---------- the playlist ---------- */
-  var list = null, loading = [], loadErr = '', loadWhat = null;
+  var base = null, list = null, loading = [], loadErr = '', loadWhat = null;
   function attr(line, name) {
     var m = new RegExp('(?:^|[\\s,:])' + name + '="([^"]*)"', 'i').exec(line);
     return m ? m[1].trim() : '';
@@ -159,18 +360,38 @@
     }
     return { channels: out, groups: groups, at: Date.now(), epg: epg };
   }
+  /* The channels on screen: the playlist's, then one's own channels as their own group. */
+  function compose() {
+    var b = base || { channels: [], groups: [], at: Date.now(), epg: [] }, out = b.channels.slice(), groups = b.groups.slice(), mine = [];
+    state.own.forEach(function (o) {
+      if (out.length >= MAX_CHANNELS + MAX_OWN) return;
+      var name = o.name || nameFromUrl(o.url), c = { n: out.length, name: (state.names[o.url] || name).slice(0, 120), orig: name, pin: state.epg[o.url] || '', group: '', logo: o.logo || '', num: 0, url: o.url, id: '', tname: '', country: '', own: true };
+      out.push(c); mine.push(c.n);
+    });
+    if (mine.length) groups.push({ name: '', own: true, list: mine });
+    list = { channels: out, groups: groups, at: Date.now(), read: b.at, epg: b.epg };
+    return list;
+  }
   /* done(err): '' when the list is ready; 'empty' (no channel), 'format' (not M3U), 'HTTP 404', 'offline'. */
   function load(force, done) {
     done = done || function () {};
-    if (!state.url) { done('signed out'); return; }
-    if (list && !force && Date.now() - list.at < STALE) { done(null); return; }
+    if (!state.url) {
+      if (!state.own.length) { done('signed out'); return; }
+      if (!list) compose();
+      done(null); return;
+    }
+    if (list && base && !force && Date.now() - base.at < STALE) { done(null); return; }
     loading.push(done);
     if (loading.length > 1) return;
     P.request({ url: state.url, timeout: 45000 }, function (r) {
       var got = r.status === 200 ? parse(r.text) : null, waiting = loading;
       loading = [];
-      if (got && got.channels.length) { list = got; loadErr = ''; loadWhat = null; guideFor(list); }
-      else { loadErr = r.status !== 200 ? (r.status ? 'HTTP ' + r.status : 'offline') : got ? 'empty' : 'format'; loadWhat = loadErr === 'format' ? what(r) : null; }
+      if (got && got.channels.length) { base = got; loadErr = ''; loadWhat = null; compose(); guideFor(list); }
+      else {
+        loadErr = r.status !== 200 ? (r.status ? 'HTTP ' + r.status : 'offline') : got ? 'empty' : 'format'; loadWhat = loadErr === 'format' ? what(r) : null;
+        /* One's own channels still play when the playlist cannot be read. */
+        if (state.own.length && !list) compose();
+      }
       waiting.forEach(function (fn) { fn(loadErr || null); });
     });
   }
@@ -339,7 +560,10 @@
   }
 
   window.FrameIPTV = {
-    connected: function () { return !!state.url; },
+    connected: function () { return !!(state.url || state.own.length); },
+    hasPlaylist: function () { return !!state.url; },
+    ownCount: function () { return state.own.length; },
+    removeOwn: removeOwn,
     host: host, pair: pair, forget: forget, load: load,
     ready: function () { return !!list; },
     error: function () { return loadErr; },
@@ -348,6 +572,7 @@
     channels: function () { return list ? list.channels : []; },
     groups: function () { return list ? list.groups : []; },
     loadedAt: function () { return list ? list.at : 0; },
+    readAt: function () { return list && base ? base.at : 0; },
     channel: channel, lastIndex: lastIndex, remember: remember,
     play: play, stop: stop, pause: pause, resume: resume, info: info, mode: function () { return player.mode; },
     isFav: function (n) { return marked('fav', n); }, isHidden: function (n) { return marked('hide', n); },
@@ -365,6 +590,6 @@
     guideChannels: function () { return guide.list; },
     guide: function () { return { state: guide.state, why: guide.why, files: list ? list.epg.length : 0, channels: guide.by ? Object.keys(guide.by).length : 0 }; },
     onGuide: function (fn) { guide.on.push(fn); },
-    _parse: parse, _clean: cleanName
+    _parse: parse, _clean: cleanName, _paste: readPaste, _check: check, _received: received
   };
 }());

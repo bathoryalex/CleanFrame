@@ -37,7 +37,7 @@
   button.soft { background: var(--track); color: var(--ink); min-height: 44px; font-size: 15px; }
   button.send { background: var(--accent); color: var(--accent-ink); }
   button:disabled { opacity: .45; cursor: default; }
-  textarea { width: 100%; min-height: 96px; border-radius: 14px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: 14px/1.4 ui-monospace, Menlo, monospace; padding: 12px; resize: vertical; }
+  textarea { width: 100%; min-height: 168px; border-radius: 14px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: 14px/1.4 ui-monospace, Menlo, monospace; padding: 12px; resize: vertical; }
   .status { font-size: 15px; min-height: 22px; }
   .status.ok { color: var(--ok); } .status.warn { color: var(--warn); }
   .missing { display: none; }
@@ -52,17 +52,18 @@
   </header>
 
   <section class="card">
-    <h2><span class="step">1</span><span data-t="s1">Find your playlist address</span></h2>
-    <p data-t="where">Your TV provider gives it as an M3U (or M3U8) link, usually in its customer portal or in the welcome e-mail. It starts with http:// or https://.</p>
+    <h2><span class="step">1</span><span data-t="s1">Find your addresses</span></h2>
+    <p data-t="where">A playlist: your TV provider gives it as an M3U (or M3U8) link, usually in its customer portal or in the welcome e-mail. Or the addresses of single channels, such as a broadcaster’s own stream. They start with http:// or https://.</p>
     <p class="note" data-t="s1note">Treat it like a password: it often holds your user name and password. Use only playlists you are entitled to; HomeDeck brings no channels of its own.</p>
   </section>
 
   <section class="card">
     <h2><span class="step">2</span><span data-t="s2">Paste it and send it to the TV</span></h2>
-    <textarea id="paste" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/playlist.m3u"></textarea>
+    <textarea id="paste" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/playlist.m3u&#10;Channel name: https://…/live.m3u8"></textarea>
+    <p class="note" data-t="lines">One address per line. A name before an address (Name: https://…) is kept as the channel’s name.</p>
     <button class="send" id="send" type="button" disabled data-t="send">Send to TV</button>
     <p class="status" id="status" aria-live="polite"></p>
-    <p class="note" data-t="replace">A new address replaces the one the TV has.</p>
+    <p class="note" data-t="replace">A single playlist address replaces the one the TV has. Anything else is checked by the TV first: it shows which channels are on air now and which are already there, and keeps only what you choose.</p>
   </section>
 
   <p class="missing" data-t="missing">Open this page by scanning the QR code on the TV.</p>
@@ -70,16 +71,18 @@
 <script>
 (function () {
   'use strict';
-  var EN = { bad: 'This does not look like a playlist address. It starts with http:// or https://.', sending: 'Encrypting and sending…', sent: 'Sent. Look at the TV.', failed: 'Could not reach the relay. Try again.', nocrypto: 'This browser cannot encrypt. Open the page in Chrome or Safari.' };
+  var EN = { sendingPart: 'Sending {0} of {1}…', bad: 'This does not look like an address. It starts with http:// or https://.', sending: 'Encrypting and sending…', sent: 'Sent. Look at the TV.', failed: 'Could not reach the relay. Try again.', nocrypto: 'This browser cannot encrypt. Open the page in Chrome or Safari.' };
   var TEXT = {
     hu: {
       title: 'Élő TV a HomeDecken', subtitle: 'A HomeDeck egy M3U-lista csatornáit játssza le. A lista címét ez a telefon titkosítja, így csak a TV-d tudja elolvasni.',
-      s1: 'Keresd meg a listád címét',
-      where: 'A TV-szolgáltatód adja M3U (vagy M3U8) hivatkozásként, általában az ügyfélportálon vagy az üdvözlő e-mailben. http://-vel vagy https://-sel kezdődik.',
+      s1: 'Keresd meg a címeket',
+      where: 'Lejátszási lista: a TV-szolgáltatód adja M3U (vagy M3U8) hivatkozásként, általában az ügyfélportálon vagy az üdvözlő e-mailben. Vagy egyes csatornák címei, például egy műsorszolgáltató saját adása. http://-vel vagy https://-sel kezdődnek.',
+      lines: 'Soronként egy cím. A cím előtti név (Név: https://…) lesz a csatorna neve.',
       s1note: 'Úgy kezeld, mint egy jelszót: gyakran benne van a felhasználóneved és a jelszavad. Csak olyan listát használj, amelyhez jogod van; a HomeDeck nem hoz saját csatornát.',
       s2: 'Illeszd be, és küldd el a TV-nek', send: 'Küldés a TV-re', missing: 'Ezt az oldalt a TV-n lévő QR-kód beolvasásával nyisd meg.',
-      replace: 'Az új cím felváltja azt, ami a TV-n van.',
-      bad: 'Ez nem úgy néz ki, mint egy lista címe. http://-vel vagy https://-sel kezdődik.', sending: 'Titkosítás és küldés…', sent: 'Elküldve. Nézd a TV-t.', failed: 'Nem értem el a továbbítót. Próbáld újra.', nocrypto: 'Ez a böngésző nem tud titkosítani. Nyisd meg az oldalt Chrome-ban vagy Safariban.'
+      replace: 'Egyetlen listacím felváltja azt, ami a TV-n van. Minden mást a TV előbb ellenőriz: megmutatja, melyik csatorna ad most adást és melyik van már meg, és csak azt tartja meg, amit kiválasztasz.',
+      sendingPart: 'Küldés: {0} / {1}…',
+      bad: 'Ez nem úgy néz ki, mint egy cím. http://-vel vagy https://-sel kezdődik.', sending: 'Titkosítás és küldés…', sent: 'Elküldve. Nézd a TV-t.', failed: 'Nem értem el a továbbítót. Próbáld újra.', nocrypto: 'Ez a böngésző nem tud titkosítani. Nyisd meg az oldalt Chrome-ban vagy Safariban.'
     }
   };
   var lang = /^hu\b/i.test(navigator.language || '') ? 'hu' : 'en';
@@ -110,19 +113,46 @@
       return { code: b64url(out), n: b64url(nonce) };
     });
   }
+  function post(msg, done) {
+    var x = new XMLHttpRequest();
+    x.open('POST', 'https://ntfy.sh/' + frag.t, true);
+    x.setRequestHeader('Tags', 'frame-home-livetv');
+    x.onload = function () { done(x.status >= 200 && x.status < 300); };
+    x.onerror = function () { done(false); };
+    x.send(JSON.stringify(msg));
+  }
+  /* A relay message is small: a longer text goes in parts of at most 700 bytes, each encrypted on its
+     own, which the TV puts together again. */
+  function partsOf(text) {
+    var out = [], cur = '', size = 0, total = new TextEncoder().encode(text).length, limit = Math.ceil(total / Math.ceil(total / 700)) + 4, i, c, n;
+    /* Parts of about the same size, so none is too short for the relay check (at least a few bytes). */
+    limit = Math.min(700, limit);
+    for (i = 0; i < text.length; i++) {
+      c = text.charAt(i);
+      if (/[\ud800-\udbff]/.test(c) && i + 1 < text.length) c += text.charAt(++i);
+      n = new TextEncoder().encode(c).length;
+      if (size + n > limit) { out.push(cur); cur = ''; size = 0; }
+      cur += c; size += n;
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
   send.addEventListener('click', function () {
-    var url = paste.value.trim();
-    if (!/^https?:\/\/\S+$/i.test(url) || url.length >= 2000) { say(t('bad'), 'warn'); return; }
+    var text = paste.value.replace(/\r\n?/g, '\n').trim(), parts, id;
+    if (!/(?:https?|rtmp|rtsp):\/\/\S/i.test(text) || text.length > 40000) { say(t('bad'), 'warn'); return; }
     if (!window.crypto || !crypto.subtle) { say(t('nocrypto'), 'warn'); return; }
     send.disabled = true; say(t('sending'));
-    encrypt(url).then(function (msg) {
-      var x = new XMLHttpRequest();
-      x.open('POST', 'https://ntfy.sh/' + frag.t, true);
-      x.setRequestHeader('Tags', 'frame-home-livetv');
-      x.onload = function () { if (x.status >= 200 && x.status < 300) say(t('sent'), 'ok'); else { send.disabled = false; say(t('failed'), 'warn'); } };
-      x.onerror = function () { send.disabled = false; say(t('failed'), 'warn'); };
-      x.send(JSON.stringify(msg));
-    }, function () { send.disabled = false; say(t('nocrypto'), 'warn'); });
+    parts = partsOf(text);
+    if (parts.length > 80) { send.disabled = false; say(t('bad'), 'warn'); return; }
+    id = b64url(crypto.getRandomValues(new Uint8Array(9)));
+    (function next(i) {
+      if (i >= parts.length) { say(t('sent'), 'ok'); return; }
+      if (parts.length > 1) say(t('sendingPart').replace('{0}', i + 1).replace('{1}', parts.length));
+      encrypt(parts[i]).then(function (msg) {
+        if (parts.length > 1) { msg.p = i; msg.of = parts.length; msg.id = id; }
+        post(msg, function (ok) { if (ok) next(i + 1); else { send.disabled = false; say(t('failed'), 'warn'); } });
+      }, function () { send.disabled = false; say(t('nocrypto'), 'warn'); });
+    }(0));
   });
 }());
 </script>

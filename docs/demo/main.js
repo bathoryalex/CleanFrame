@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.69.0';
+  var APP_VERSION = '0.70.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2539,11 +2539,11 @@
     return [
       { id: 'livetv-list', title: T('Playlist'), items: [
         { action: 'livetv.open', label: T('Open Live TV'), description: livetvLine() },
-        { action: 'livetv.refresh', label: T('Read the playlist again'), description: FI.loading() ? T('Reading…') : FI.loadedAt() ? T('Read at {0}', fmtHM(FI.loadedAt())) : FI.error() ? livetvErrText(FI.error()) : T('When Live TV opens') },
+        FI.hasPlaylist() ? { action: 'livetv.refresh', label: T('Read the playlist again'), description: FI.loading() ? T('Reading…') : FI.readAt() ? T('Read at {0}', fmtHM(FI.readAt())) : FI.error() ? livetvErrText(FI.error()) : T('When Live TV opens') } : null,
         { action: 'livetv.buffer', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later. OK changes it.') },
-        { action: 'livetv.connect', label: T('Send a new address'), description: T('On your phone. It replaces this one.') }],
+        { action: 'livetv.connect', label: T('Add from the phone'), description: T('A new playlist, or single channels. The TV checks them first.') }].filter(Boolean),
         reason: T('CH + and CH − change the channel, OK opens the channel list and Back returns to Home. A remote button can open Live TV: Connections → Remote buttons.') },
-      { id: 'livetv-account', title: T('Address'), items: [{ action: 'livetv.forget', label: T('Forget the playlist'), description: T('HomeDeck forgets the address') }] }
+      { id: 'livetv-account', title: T('Address'), items: [{ action: 'livetv.forget', label: T(FI.hasPlaylist() ? 'Forget the playlist' : 'Forget my channels'), description: FI.ownCount() ? T('HomeDeck forgets the address and your {0} own channels', FI.ownCount()) : T('HomeDeck forgets the address') }] }
     ];
   }
   function livetvRefresh() { FI.load(true, function () { render(); }); render(); }
@@ -2576,7 +2576,7 @@
       out.push({ key: 'all', name: T('All channels'), list: shown });
       if (gs.length > 1) gs.forEach(function (g) {
         var list = hid.length ? g.list.filter(function (n) { return !FI.isHidden(n); }) : g.list;
-        if (list.length) out.push({ key: 'g:' + g.name, name: g.name || T('Other'), list: list });
+        if (list.length) out.push({ key: g.own ? 'own' : 'g:' + g.name, name: g.own ? T('My channels') : g.name || T('Other'), list: list });
       });
       if (hid.length) out.push({ key: 'hidden', name: T('Hidden'), list: hid });
       ltCache = { at: FI.loadedAt(), lang: S.c.lang, marks: FI.marksAt(), groups: out };
@@ -2741,6 +2741,7 @@
     var out = [{ id: 'fav', label: T(FI.isFav(n) ? 'Remove from favourites' : 'Add to favourites') }, { id: 'hide', label: T(FI.isHidden(n) ? 'Show in the list again' : 'Hide from the list') },
       { id: 'name', label: T('Rename') }];
     if (FI.guide().files) out.push({ id: 'epg', label: T('Programme guide…') });
+    if ((FI.channel(n) || {}).own) out.push({ id: 'remove', label: T('Remove this channel') });
     return out;
   }
   function ltMenuKey(k, n) {
@@ -2749,8 +2750,21 @@
     else if (k === 'back' || k === 'left') lt.menu = null;
     else if (k === 'ok') {
       id = (items[lt.menu.i] || items[0]).id; lt.menu = null;
-      if (id === 'name') ltRename(n); else if (id === 'epg') ltOpenPick(n); else ltMark(id, n);
+      if (id === 'name') ltRename(n); else if (id === 'epg') ltOpenPick(n); else if (id === 'remove') ltRemoveOwn(n); else ltMark(id, n);
     }
+  }
+  /* A channel of one's own leaves the list; the one playing stops when it is the one removed. Channels
+     after it move up by one. */
+  function ltRemoveOwn(n) {
+    var key = (ltGroups()[lt.g] || {}).key;
+    if (lt.now === n) { ltHalt(); lt.now = -1; lt.st = 'list'; }
+    if (!FI.removeOwn(n)) return;
+    if (lt.now > n) lt.now--;
+    ltCache.at = -1;
+    lt.g = ltGroupAt(key); if (lt.g < 0) lt.g = ltAll();
+    lt.pg = clamp(lt.pg, 0, ltGroups().length - 1);
+    lt.i = clamp(lt.i, 0, Math.max(0, ltGroups()[lt.g].list.length - 1));
+    if (!FI.connected()) { ltClose(); livetvForget(); }
   }
   /* The name is typed with the on-screen keyboard. The channel stops meanwhile (the keyboard is not Live
      TV's) and plays again, with the list where it was, when the keyboard closes. */
@@ -2912,8 +2926,8 @@
   /* ---------- Phone sign-in screen, shared by Alexa and Spotify ---------- */
   function pairInfo(svc) {
     if (svc === 'livetv') return { st: lt, page: LIVETV_PAGE, title: 'Live TV playlist',
-      steps: ['Scan the code with your phone.', 'Paste the address of your M3U playlist, as your TV provider gave it.', 'Send it to the TV.'],
-      note: 'Your phone encrypts the address with a key from this QR code before it passes through ntfy.sh, so only this TV can read it. Use only playlists you are entitled to.',
+      steps: ['Scan the code with your phone.', 'Paste your M3U playlist address, or the addresses of single channels, one per line.', 'Send them to the TV. It checks which ones are on air, and you choose what to keep.'],
+      note: 'Your phone encrypts the addresses with a key from this QR code before they pass through ntfy.sh, so only this TV can read them. Use only sources you are entitled to.',
       done: 'Done. Live TV is among the apps on Home.', failed: 'The playlist could not be read ({0}). OK shows a new code.' };
     if (svc === 'calendar') return { st: cal, page: CAL_PAGE, title: 'Connect a calendar',
       steps: ['Scan the code with your phone.', 'Copy your calendar’s secret iCal address; the page shows where to find it in Google Calendar and Outlook.', 'Paste it on the page and send it.'],
@@ -2946,7 +2960,9 @@
       if (svc === 'livetv') { if (!err) livetvAdded(); } else if (svc === 'alexa') alexa.list = null; else if (svc === 'calendar') { if (!err) calendarPoll(15 * 60 * 1000); } else if (svc === 'kifli') { if (!err) kifliPoll(true); } else if (svc === 'bkk') { if (!err) { tr.stops = FT.last().stops; tr.at = FT.last().at; tr.err = ''; transitPoll(60000); } } else if (!err) spotifyPoll(true);
       render();
     }
-    st.pair = svc === 'livetv' ? FI.pair(LIVETV_PAGE, RELAY, onUrl, onCode, function (err) { done(err ? livetvErrShort(err) : null); }) : svc === 'calendar' ? FC.pair(CAL_PAGE, RELAY, onUrl, onCode, done) : svc === 'spotify' ? FS.pair(RELAY, onUrl, onCode, done) : svc === 'kifli' ? FK.pair(RELAY, onUrl, onCode, done) : svc === 'bkk' ? FT.pair(BKK_PAGE, RELAY, onUrl, onCode, done) : FA.pair(ALEXA_PAGE, RELAY, onUrl, onCode, done);
+    st.prog = null;
+    st.pair = svc === 'livetv' ? FI.pair(LIVETV_PAGE, RELAY, onUrl, onCode, function (err) { done(err ? livetvErrShort(err) : null); },
+      { progress: function (n, all) { st.prog = all > 1 || n < all ? [n, all] : null; render(); }, review: function (r) { st.prog = null; push({ id: 'ltreview', r: r, top: 0, f: { zone: 'list', i: 0, a: 0 } }); render(); } }) : svc === 'calendar' ? FC.pair(CAL_PAGE, RELAY, onUrl, onCode, done) : svc === 'spotify' ? FS.pair(RELAY, onUrl, onCode, done) : svc === 'kifli' ? FK.pair(RELAY, onUrl, onCode, done) : svc === 'bkk' ? FT.pair(BKK_PAGE, RELAY, onUrl, onCode, done) : FA.pair(ALEXA_PAGE, RELAY, onUrl, onCode, done);
   }
   function closePair(svc) { var st = pairInfo(svc).st; if (st.pair) { st.pair(); st.pair = null; } pop(); }
   V.pair = {
@@ -3284,6 +3300,46 @@
     rt.registered = []; slotRegistered = {}; volKeysOn = false;
     syncSlotKeys();
     pop();
+  }
+  /* Live TV: what the phone sent, checked. Each row says whether it is on air now, and whether that
+     channel is already there (same address, or the same name in the playlist or among one's own).
+     OK ticks or unticks a row; the ones on air and new are ticked to begin with. Save keeps the ticked
+     ones; Don't save (or Back) keeps nothing. */
+  var LTR_VISIBLE = 7;
+  V.ltreview = {
+    sheet: true,
+    key: function (t, k) {
+      var items = t.r.items, f = t.f;
+      if (k === 'back') { ltReviewEnd(t, false); return; }
+      if (f.zone === 'acts') {
+        if (k === 'left' || k === 'right') f.a = k === 'left' ? 0 : 1;
+        else if (k === 'up' && items.length) { f.zone = 'list'; f.i = items.length - 1; }
+        else if (k === 'ok') ltReviewEnd(t, f.a === 0);
+        return;
+      }
+      if (k === 'up') f.i = Math.max(0, f.i - 1);
+      else if (k === 'down') { if (f.i < items.length - 1) f.i++; else { f.zone = 'acts'; f.a = 0; } }
+      else if (k === 'ok' && items[f.i]) items[f.i].keep = !items[f.i].keep;
+    },
+    point: function (t, z, i) {
+      if (z === 'pick') { t.f.zone = 'list'; t.f.i = i; this.key(t, 'ok'); }
+      else if (z === 'act') { t.f.zone = 'acts'; t.f.a = i; this.key(t, 'ok'); }
+    }
+  };
+  function ltReviewEnd(t, keep) {
+    var chosen = keep ? t.r.items.filter(function (x) { return x.keep; }) : [];
+    pop();
+    t.r.save(chosen);
+    if (!chosen.length) closePair('livetv');
+  }
+  function ltReviewWhy(why) {
+    return why === 'offline' ? T('no answer') : why === 'page' ? T('a web page') : why === 'empty' ? T('empty') : why === 'format' ? T('not a stream') : why || '?';
+  }
+  function ltReviewValue(it) {
+    var where;
+    if (it.kind === 'list') return T('Playlist, {0} channels', it.count) + (FI.hasPlaylist() ? ' · ' + T('replaces the current one') : '');
+    where = it.same ? (it.sameBy === 'url' ? T('already in the list as {0}', it.same.name) : it.same.own ? T('already among your channels: {0}', it.same.name) : T('already in the playlist: {0}', it.same.name)) : '';
+    return (it.ok ? T('On air') : T('Not on air now ({0})', ltReviewWhy(it.why))) + (where ? ' · ' + where : '');
   }
   V.remotetest = { sheet: true, key: function () { /* handled in the keydown listener */ } };
   ['keydown', 'keyup'].forEach(function (type) {
@@ -3641,15 +3697,22 @@
   /* Live TV's own layer over everything. With AVPlay the picture is drawn under the page, so the page
      turns transparent there (html.ltv-av) and only the list, the banner and the status sit on top. */
   var ltEl = $('liveTv'), ltScreen = $('ltvScreen'), ltStatus = $('ltvStatus'), ltBannerEl = $('ltvBanner'), ltPanel = $('ltvPanel'), ltGroupsEl = $('ltvGroups'), ltChansEl = $('ltvChans'), ltHint = $('ltvHint');
-  /* Every logo sits on the same glass tile; without one (or when it does not load), the channel's
-     initials stand in. Each logo is looked at once (assets/channel-logo.js): a flat white or black
+  /* Every logo sits on the same glass tile; a well-known channel's comes from the Commons book
+     (assets/logo-book.js) before the playlist's own. Without one (or when it does not load), the
+     channel's initials stand in. Each logo is looked at once (assets/channel-logo.js): a flat white or black
      background is made transparent, black lettering turns light, a dark coloured logo gets a light pane.
      Until then, and when the logo's server does not allow it (no CORS), the logo shows as it is. */
   function ltLogo(c) {
-    var url = c && c.logo || '', got = url && window.FrameLogo ? FrameLogo.process(url, ltLogoReady) : null;
-    return '<span class="ltv-logo' + (url ? '' : ' is-none') + (got && got.dark ? ' is-dark' : '') + '">' + (url ? '<img alt="" data-logo="' + esc(url) + '" src="' + esc(got && got.src || url) + '" onerror="this.parentNode.className+=\' is-none\';this.parentNode.removeChild(this)">' : '')
+    var own = c && c.logo || '', book = window.FrameLogoBook ? FrameLogoBook.find(c) : '', url = book || own, got = url && window.FrameLogo ? FrameLogo.process(url, ltLogoReady) : null;
+    return '<span class="ltv-logo' + (url ? '' : ' is-none') + (got && got.dark ? ' is-dark' : '') + '">' + (url ? '<img alt="" data-logo="' + esc(url) + '"' + (book && own ? ' data-own="' + esc(own) + '"' : '') + ' src="' + esc(got && got.src || url) + '" onerror="ltLogoFailed(this)">' : '')
       + '<span class="ltv-ini">' + esc(ltInitials(c && c.name || '')) + '</span></span>';
   }
+  /* A Commons logo that does not load falls back to the playlist's own; without one, the initials. */
+  window.ltLogoFailed = function (el) {
+    var own = el.getAttribute('data-own');
+    if (own) { el.removeAttribute('data-own'); el.setAttribute('data-logo', own); el.setAttribute('src', own); return; }
+    el.parentNode.className += ' is-none'; el.parentNode.removeChild(el);
+  };
   function ltLogoReady(got, url) {
     Array.prototype.forEach.call(document.querySelectorAll('.ltv-logo img[data-logo]'), function (el) {
       var tile = el.parentNode;
@@ -5040,6 +5103,11 @@
         + '<p class="kf-k wxs-h">' + esc(T('Next days')) + '</p><div class="wxs-days" data-slot="days"></div>'
         + '<p class="wxs-src">' + esc(T('Forecast: Open-Meteo')) + '</p></div><div class="kf-hint"><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span></div>';
     },
+    ltreview: function () {
+      return '<div class="alexa-pick ltr-pick"><h2 class="s-title">' + T('What you sent') + '</h2><p class="s-sub" data-slot="sub"></p><div class="alexa-list" data-slot="list"></div>'
+        + '<div class="row-cue alexa-before" data-slot="before" aria-hidden="true">' + icon('up') + '</div><div class="row-cue alexa-after" data-slot="after" aria-hidden="true">' + icon('down') + '</div>'
+        + '<div class="phone-acts ltr-acts" data-slot="acts"></div></div>';
+    },
     alexalist: function () {
       return '<div class="alexa-pick"><h2 class="s-title" data-slot="title"></h2><p class="s-sub" data-slot="sub"></p><div class="alexa-list" data-slot="list"></div>'
         + '<div class="row-cue alexa-before" data-slot="before" aria-hidden="true">' + icon('up') + '</div><div class="row-cue alexa-after" data-slot="after" aria-hidden="true">' + icon('down') + '</div></div>';
@@ -5167,7 +5235,7 @@
     },
     pair: function (t, el) {
       var p = pairInfo(t.mode), st = p.st;
-      var text = { waiting: st.url ? T('Waiting for the phone…') : T('Preparing the sign-in…'), registering: T('Signing in…'), done: T(p.done), failed: T(p.failed || 'Sign-in didn’t work ({0}). OK tries again.', st.detail || '?') }[st.phase] || '';
+      var text = { waiting: st.url ? T('Waiting for the phone…') : T('Preparing the sign-in…'), registering: t.mode === 'livetv' ? (st.prog ? T('Checking the addresses: {0} of {1}…', st.prog[0], st.prog[1]) : T('Reading…')) : T('Signing in…'), done: T(p.done), failed: T(p.failed || 'Sign-in didn’t work ({0}). OK tries again.', st.detail || '?') }[st.phase] || '';
       var dot = { waiting: 'waiting', registering: 'processing', done: 'done', failed: 'offline' }[st.phase] || 'connecting';
       if (st.url && el.qr._payload !== st.url && window.qrcode) { drawQr(el.qr, st.url); el.qr._payload = st.url; }
       setHTML(el.url, esc(p.page.replace(/^https:\/\//, '').replace(/\/$/, '')));
@@ -5368,6 +5436,28 @@
       el.factpanel.className = 'np-factpanel' + (panel ? ' is-open' : '');
       setHTML(el.factpanel, info && info.text ? '<p class="np-fp-tag">' + esc(T('From Wikipedia')) + '</p><h3 class="np-fp-title">' + esc(info.title || (n && n.title) || '') + '</h3>'
         + '<p class="np-fp-text">' + esc(info.more || info.text) + '</p><p class="np-fp-foot">' + esc(T('Wikipedia, CC BY-SA 4.0 · Back closes')) + '</p>' : '');
+    },
+    ltreview: function (t, el) {
+      var items = t.r.items, f = t.f, html = '', on = 0, off = 0, kept = 0, i, it;
+      items.forEach(function (x) { if (x.ok) on++; else off++; if (x.keep) kept++; });
+      setHTML(el.sub, esc(T('{0} on air, {1} not on air now.', on, off) + ' ' + T('OK ticks or unticks; only the ticked ones are kept.')));
+      f.i = clamp(f.i, 0, Math.max(0, items.length - 1));
+      if (f.i < t.top) t.top = f.i;
+      if (f.i > t.top + LTR_VISIBLE - 1) t.top = f.i - LTR_VISIBLE + 1;
+      t.top = clamp(t.top, 0, Math.max(0, items.length - LTR_VISIBLE));
+      for (i = t.top; i < Math.min(items.length, t.top + LTR_VISIBLE); i++) {
+        it = items[i];
+        html += '<button type="button" tabindex="-1" class="alexa-row ltr-row' + (f.zone === 'list' && i === f.i ? ' is-focus' : '') + (it.keep ? ' is-applied' : '') + (it.ok ? ' is-on' : ' is-off') + (it.same ? ' is-same' : '')
+          + '" data-z="pick" data-i="' + i + '" data-action="ltreview.item.' + i + '" role="checkbox" aria-checked="' + !!it.keep + '">'
+          + '<span class="alexa-tick" aria-hidden="true">' + (it.keep ? icon('check') : '') + '</span><span class="ltr-dot" aria-hidden="true"></span>'
+          + '<span class="alexa-name">' + esc(it.name) + '</span><span class="alexa-value">' + esc(ltReviewValue(it)) + '</span></button>';
+      }
+      setHTML(el.list, html);
+      el.before.className = 'row-cue alexa-before' + (t.top > 0 ? ' is-on' : '');
+      el.after.className = 'row-cue alexa-after' + (t.top + LTR_VISIBLE < items.length ? ' is-on' : '');
+      setHTML(el.acts, [kept ? T('Keep {0}', kept) : T('Keep none'), T('Don’t save')].map(function (label, a) {
+        return '<button type="button" tabindex="-1" class="btn' + (f.zone === 'acts' && f.a === a ? ' is-focus' : '') + '" data-z="act" data-i="' + a + '" data-action="ltreview.' + (a ? 'cancel' : 'save') + '"><span>' + esc(label) + '</span></button>';
+      }).join(''));
     },
     alexalist: function (t, el) {
       var rows = alexaRows(t), words = alexaListText(t), html = '', i, r, sub;
