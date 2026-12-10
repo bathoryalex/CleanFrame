@@ -1924,3 +1924,6 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .lta-acts{display:flex;gap:16px;margin-top:22px}
 .lta-btn{display:inline-flex;align-items:center;gap:12px;height:60px;padding:0 24px;border-radius:30px;font-size:25px;background:rgba(246,241,231,.1)}
 .lta-btn.is-focus{background:#f6f1e7;color:#141414}
+/* Live TV: groups of one's own (0.72) */
+.ltp-row.is-new b{font-weight:600}
+.ltp-row.is-new .ltp-tick{opacity:.8}

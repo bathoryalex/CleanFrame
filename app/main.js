@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.71.0';
+  var APP_VERSION = '0.72.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -1413,6 +1413,7 @@
     else if (item.action === 'livetv.open') openLiveTv();
     else if (item.action === 'livetv.refresh') livetvRefresh();
     else if (item.action === 'livetv.buffer') { FI.nextBuffer(); render(); }
+    else if (item.action === 'livetv.sort') { FI.nextSort(); ltCache.at = -1; render(); }
     else if (item.action === 'livetv.tabs') { FI.setTabs(null); ltCache.at = -1; render(); }
     else if (item.action === 'livetv.forget') openMessage('livetvOut');
     else if (item.action === 'conn.alexa') openAppearance('alexa');
@@ -2543,6 +2544,7 @@
         FI.hasPlaylist() ? { action: 'livetv.refresh', label: T('Read the playlist again'), description: FI.loading() ? T('Reading…') : FI.readAt() ? T('Read at {0}', fmtHM(FI.readAt())) : FI.error() ? livetvErrText(FI.error()) : T('When Live TV opens') } : null,
         { action: 'livetv.buffer', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later. OK changes it.') },
         { action: 'livetv.connect', label: T('Add from the phone'), description: T('A new playlist, or single channels. The TV checks them first.') },
+        { action: 'livetv.sort', label: T('Channel order: {0}', ltSortName()), description: T('In every group. OK changes it.') },
         livetvTabsItem()].filter(Boolean),
         reason: T('CH + and CH − change the channel, OK opens the channel list and Back returns to Home. A remote button can open Live TV: Connections → Remote buttons.') },
       { id: 'livetv-account', title: T('Address'), items: [{ action: 'livetv.forget', label: T(FI.hasPlaylist() ? 'Forget the playlist' : 'Forget my channels'), description: FI.ownCount() ? T('HomeDeck forgets the address and your {0} own channels', FI.ownCount()) : T('HomeDeck forgets the address') }] }
@@ -2584,7 +2586,12 @@
       out = fav.length ? [{ key: 'fav', name: T('Favourites'), list: fav }] : [];
       out.push({ key: 'all', name: T('All channels'), list: shown });
       tabs = FI.tabs();
-      if (gs.length > 1) gs.forEach(function (g, at) {
+      /* Groups of one's own first, before the playlist's. */
+      FI.sets().forEach(function (x, at) {
+        var list = hid.length ? x.list.filter(function (n) { return !FI.isHidden(n); }) : x.list, key = 'set:' + x.id;
+        if (list.length && tabs.hidden.indexOf(key) < 0) mine.push({ key: key, name: x.name, base: x.name, list: list, custom: true, set: x.id, at: at - 1000, rank: tabs.order.indexOf(key) });
+      });
+      if (gs.length > 1 || mine.length) gs.forEach(function (g, at) {
         var list = hid.length ? g.list.filter(function (n) { return !FI.isHidden(n); }) : g.list, key = g.own ? 'own' : 'g:' + g.name, base = g.own ? T('My channels') : g.name || T('Other');
         if (list.length && tabs.hidden.indexOf(key) < 0) mine.push({ key: key, name: tabs.names[key] || base, base: base, list: list, custom: true, at: at, rank: tabs.order.indexOf(key) });
       });
@@ -2592,10 +2599,23 @@
       mine.sort(function (a, b) { return (a.rank < 0) - (b.rank < 0) || (a.rank >= 0 ? a.rank - b.rank : a.at - b.at); });
       out = out.concat(mine);
       if (hid.length) out.push({ key: 'hidden', name: T('Hidden'), list: hid });
+      if (FI.sort() !== 'list') out.forEach(function (g) { g.list = ltSorted(g.list); });
       ltCache = { at: FI.loadedAt(), lang: S.c.lang, marks: FI.marksAt(), groups: out };
     }
     return ltCache.groups;
   }
+  /* The channels by number (tvg-chno, or the place in the list) or by name, as Settings or a tab's
+     options set it; the playlist's own order otherwise. */
+  var ltCollate = (function () { try { 'a'.localeCompare('b', 'hu'); return function (a, b) { return a.localeCompare(b, 'hu', { sensitivity: 'base', numeric: true }); }; } catch (e) { return function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0; }; } }());
+  function ltSorted(list) {
+    var mode = FI.sort(), out = list.slice();
+    out.sort(function (a, b) {
+      var ca = FI.channel(a), cb = FI.channel(b);
+      return (mode === 'num' ? ltNum(ca) - ltNum(cb) : ltCollate(ca.name, cb.name)) || a - b;
+    });
+    return out;
+  }
+  function ltSortName() { return T({ list: 'As in the playlist', num: 'By number', abc: 'A to Z' }[FI.sort()]); }
   function ltGroupAt(key) { var gs = ltGroups(), i; for (i = 0; i < gs.length; i++) if (gs[i].key === key) return i; return -1; }
   function ltAll() { return Math.max(0, ltGroupAt('all')); }
   /* Marking a channel changes the groups: the focus and the group being watched follow by key. */
@@ -2698,6 +2718,7 @@
   function ltLeave() { ltHalt(); pop(); }
   /* The guide arrives after the list; the programme lines move on with the clock. */
   if (FI) FI.onGuide(function () { render(); });
+  if (FI && FI.onFound) FI.onFound(function () { if (top().id === 'livetv') render(); });
   setInterval(function () { if (!document.hidden && top().id === 'livetv' && (lt.panel || lt.grid || Date.now() < lt.banner || lt.st !== 'playing')) render(); }, 30000);
   V.livetv = {
     sheet: false,
@@ -2733,7 +2754,7 @@
       /* The groups are tabs above the channels: Left and Right (or CH ±) change the group at once. */
       if (lt.col === 'tabs') {
         if (k === 'left' || k === 'right' || k === 'chup' || k === 'chdown') { lt.g = clamp(lt.g + (k === 'left' || k === 'chdown' ? -1 : 1), 0, gs.length - 1); lt.i = Math.max(0, ltPos(gs[lt.g].list, lt.now)); }
-        else if (k === 'ok' && gs[lt.g].custom) lt.menu = { i: 0, tab: true };
+        else if (k === 'ok') lt.menu = { i: 0, tab: true };
         else if (k === 'down' || k === 'ok') { if (gs[lt.g].list.length) lt.col = 'channels'; }
         return;
       }
@@ -2760,6 +2781,7 @@
       { id: 'name', label: T('Rename') }];
     if (FI.guide().files) out.push({ id: 'epg', label: T('Programme guide…') });
     if (ltLogoOpts(n).length > 2) out.push({ id: 'logo', label: T('Logo…') });
+    out.push({ id: 'sets', label: T('Add to a group…') });
     if ((FI.channel(n) || {}).own) out.push({ id: 'remove', label: T('Remove this channel') });
     return out;
   }
@@ -2769,7 +2791,7 @@
     else if (k === 'back' || k === 'left') lt.menu = null;
     else if (k === 'ok') {
       id = (items[lt.menu.i] || items[0]).id; lt.menu = null;
-      if (id === 'name') ltRename(n); else if (id === 'epg') ltOpenPick(n); else if (id === 'logo') ltOpenLogoPick(n); else if (id === 'remove') ltRemoveOwn(n); else ltMark(id, n);
+      if (id === 'name') ltRename(n); else if (id === 'epg') ltOpenPick(n); else if (id === 'logo') ltOpenLogoPick(n); else if (id === 'sets') ltOpenSetPick(n); else if (id === 'remove') ltRemoveOwn(n); else ltMark(id, n);
     }
   }
   /* A channel of one's own leaves the list; the one playing stops when it is the one removed. Channels
@@ -2806,8 +2828,10 @@
      along the row (Left and Right, then OK), hiding it, and showing the hidden ones again. Favourites,
      All channels and Hidden stay where they are. */
   function ltTabItems() {
-    var out = [{ id: 'name', label: T('Rename') }, { id: 'move', label: T('Move') }, { id: 'hide', label: T('Hide this group') }], hidden = FI.tabs().hidden.length;
+    var g = ltGroups()[lt.g] || {}, out = [], hidden = FI.tabs().hidden.length;
+    if (g.custom) out.push({ id: 'name', label: T('Rename') }, { id: 'move', label: T('Move') }, g.set ? { id: 'drop', label: T('Delete this group') } : { id: 'hide', label: T('Hide this group') });
     if (hidden) out.push({ id: 'unhide', label: T(hidden === 1 ? 'Show {0} hidden group' : 'Show {0} hidden groups', hidden) });
+    out.push({ id: 'sort', label: T('Order: {0}', ltSortName()) });
     return out;
   }
   function ltTabMenuKey(k) {
@@ -2817,8 +2841,10 @@
     else if (k === 'ok') {
       id = (items[lt.menu.i] || items[0]).id; lt.menu = null;
       tabs = FI.tabs();
+      if (id === 'sort') { ltResort(); lt.menu = { i: items.length - 1, tab: true }; return; }
       if (id === 'name') ltRenameTab(g);
       else if (id === 'move') lt.moving = true;
+      else if (id === 'drop') { FI.dropSet(g.set); ltTabsChanged(''); }
       else if (id === 'hide') { tabs.hidden.push(g.key); FI.setTabs(tabs); ltTabsChanged(''); }
       else if (id === 'unhide') { tabs.hidden = []; FI.setTabs(tabs); ltTabsChanged(g.key); }
     }
@@ -2844,9 +2870,16 @@
     FI.setTabs(tabs);
     ltTabsChanged(g.key);
   }
+  /* The next order; the focus stays on the channel it was on, the menu open on the same item. */
+  function ltResort() {
+    var gs = ltGroups(), n = (gs[lt.g] || { list: [] }).list[lt.i];
+    FI.nextSort(); ltCache.at = -1; gs = ltGroups();
+    lt.i = Math.max(0, ltPos(gs[lt.g].list, n));
+  }
   function ltRenameTab(g) {
     lt.back = { n: lt.now, pg: lt.pg, g: lt.g, i: lt.i, col: 'tabs' };
     ltHalt();
+    if (g.set) { push({ id: 'wifitype', field: 'ltset', target: g.set, draft: g.name.slice(0, LT_NAME_MAX), chars: NAME_CHARS, max: LT_NAME_MAX, f: { zone: 'char', ci: 0, ai: 0 } }); return; }
     push({ id: 'wifitype', field: 'lttab', target: g.key, base: g.base, draft: g.name.slice(0, LT_NAME_MAX), chars: NAME_CHARS, max: LT_NAME_MAX, f: { zone: 'char', ci: 0, ai: 0 } });
   }
   function ltSaveTabName(t) {
@@ -2861,11 +2894,46 @@
   function ltLogoOpts(n) {
     var c = FI.channel(n), book = window.FrameLogoBook && FrameLogoBook.candidates ? FrameLogoBook.candidates(c) : [], opts;
     if (!c) return [];
-    opts = [{ id: '', name: T('Automatic'), note: book.length ? 'Wikimedia Commons' : c.logo ? T('From the playlist') : T('The channel’s initials') }];
+    opts = [{ id: '', name: T('Automatic'), note: book.length ? 'Wikimedia Commons' : c.logo ? T('From the playlist') : FI.found(n) ? 'iptv-org' : T('The channel’s initials') }];
     book.forEach(function (b) { if (b.url !== c.logo) opts.push({ id: b.url, name: b.title, note: 'Wikimedia Commons' }); });
+    if (!c.logo && FI.found(n)) opts.push({ id: FI.found(n), name: T('From the open database'), note: 'iptv-org' });
     if (c.logo) opts.push({ id: c.logo, name: T('The playlist’s logo'), note: (/^https?:\/\/(?:[^@\/]*@)?([^\/:?#]+)/i.exec(c.logo) || ['', ''])[1] });
     opts.push({ id: '-', name: T('No logo'), note: T('The channel’s initials') });
     return opts;
+  }
+  /* ---------- groups of one's own ----------
+     Add to a group… lists them, ticked where the channel is; OK adds or takes it out (the list stays
+     open), New group… names one with the keyboard and puts the channel in it. */
+  function ltSetOpts() {
+    return FI.sets().map(function (x) { return { id: x.id, name: x.name, note: T(x.list.length === 1 ? '{0} channel' : '{0} channels', x.list.length) }; }).concat([{ id: '+', name: T('New group…'), note: '' }]);
+  }
+  function ltOpenSetPick(n) { lt.pick = { n: n, kind: 'sets', opts: ltSetOpts(), i: 0 }; }
+  function ltSetPickKey(k) {
+    var p = lt.pick, o = p.opts[p.i], kg = (ltGroups()[lt.g] || {}).key, kp = (ltGroups()[lt.pg] || {}).key, gs;
+    if (k !== 'ok' || !o) return;
+    if (o.id === '+') { lt.pick = null; ltNewSet(p.n); return; }
+    FI.toggleInSet(o.id, p.n);
+    p.opts = ltSetOpts();
+    /* The focus and the group being watched follow their tabs. */
+    ltCache.at = -1; gs = ltGroups();
+    lt.pg = ltGroupAt(kp); if (lt.pg < 0) lt.pg = ltAll();
+    lt.g = ltGroupAt(kg); if (lt.g < 0) lt.g = ltAll();
+    lt.i = Math.max(0, ltPos(gs[lt.g].list, p.n));
+  }
+  function ltNewSet(n) {
+    lt.back = { n: lt.now, pg: lt.pg, g: lt.g, i: lt.i, col: 'channels' };
+    ltHalt();
+    push({ id: 'wifitype', field: 'ltset', target: '', channel: n, draft: '', chars: NAME_CHARS, max: LT_NAME_MAX, f: { zone: 'char', ci: 0, ai: 0 } });
+  }
+  /* Saving a new group opens it, on the channel that started it. */
+  function ltSaveSet(t) {
+    var id, at;
+    if (t.target) { FI.renameSet(t.target, t.draft); ltCache.at = -1; return true; }
+    id = FI.addSet(t.draft, t.channel);
+    if (!id) return false;
+    ltCache.at = -1;
+    if (lt.back) { at = ltGroupAt('set:' + id); if (at >= 0) { lt.back.g = at; lt.back.i = Math.max(0, ltPos(ltGroups()[at].list, t.channel)); } }
+    return true;
   }
   function ltOpenLogoPick(n) {
     var opts = ltLogoOpts(n), cur = FI.logo(n), i;
@@ -2891,6 +2959,7 @@
     else if (k === 'up' || k === 'down') p.i = clamp(p.i + (k === 'up' ? -1 : 1), 0, max);
     else if (k === 'chup' || k === 'chdown') p.i = clamp(p.i + (k === 'chup' ? -PICK_ROWS : PICK_ROWS), 0, max);
     else if (p.kind === 'logo') { if (k === 'ok') { FI.setLogo(p.n, p.opts[p.i].id); lt.pick = null; } }
+    else if (p.kind === 'sets') ltSetPickKey(k);
     else if (k === 'right') {
       l = ltLetter(p.opts[p.i]);
       for (i = p.i + 1; i <= max && (!ltLetter(p.opts[i]) || ltLetter(p.opts[i]) === l); i++);
@@ -3707,6 +3776,7 @@
         else if (f.ai === 1 && t.field === 'calname') { FC.rename(t.target, t.draft); pop(); }
         else if (f.ai === 1 && t.field === 'ltname') { FI.rename(t.target, t.draft); pop(); }
         else if (f.ai === 1 && t.field === 'lttab') { ltSaveTabName(t); pop(); }
+        else if (f.ai === 1 && t.field === 'ltset') { if (ltSaveSet(t)) pop(); }
         else if (f.ai === 1 && t.field === 'bkpass') { commitBkPass(t); }
         else if (f.ai === 1) { if (saveWifiDraft(t.field, t.draft)) pop(); }
         else pop();
@@ -3850,6 +3920,8 @@
     /* One chosen by hand (Logo… in the channel's options) comes first; '-' is the initials. */
     if (pick === '-') return ltTile('', '', c);
     if (pick) return ltTile(pick, pick !== own ? own : '', c);
+    /* Without a logo of its own, the one found in iptv-org's database (assets/logo-db.js). */
+    if (!book && !own && c) own = FI.found(c.n);
     return ltTile(book || own, book && own ? own : '', c);
   }
   function ltTile(url, own, c) {
@@ -3916,6 +3988,10 @@
     name: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     epg: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 9h4M14 9h3M7 13h7M17 13h0M7 16.5h3M13 16.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     tick: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    plus: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    sets: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2.5h5.5A2.5 2.5 0 0 1 20 10v6.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+    sort: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M13 6h8M13 11h6M13 16h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    drop: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     bell: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     logo: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6.5 16l4-4.5 3 3 2-2 2.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     move: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M3 12h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -3978,7 +4054,7 @@
       : lt.pick ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Letters')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.menu ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.panel && lt.moving ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Move the group')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Done')) + '</span>'
-      : lt.panel && lt.col === 'tabs' ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Groups')) + '</span>' + ((ltGroups()[lt.g] || {}).custom ? '<span><span class="remote-key">OK</span>' + esc(T('Group options')) + '</span>' : '') + '<span><span class="remote-key">▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
+      : lt.panel && lt.col === 'tabs' ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Groups')) + '</span>' + '<span><span class="remote-key">OK</span>' + esc(T('Group options')) + '</span>' + '<span><span class="remote-key">▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
       : lt.panel ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span>' + (ltGroups().length > 1 ? '<span><span class="remote-key">◀</span>' + esc(T('Groups')) + '</span>' : '') + '<span><span class="remote-key">▶</span>' + esc(T('Options')) + '</span>'
         + '<span><span class="remote-key">OK</span>' + esc(T('Watch')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
       : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
@@ -4029,6 +4105,7 @@
     if (!ltPickEl) return;
     if (!p) { if (ltPickEl._on) { ltPickEl._on = false; ltPickEl.className = 'ltv-pick'; setHTML(ltPickEl, ''); } return; }
     if (p.kind === 'logo') { ltRenderLogoPick(p); return; }
+    if (p.kind === 'sets') { ltRenderSetPick(p); return; }
     c = FI.channel(p.n); cur = FI.pairedGuide(p.n);
     p.i = clamp(p.i, 0, p.opts.length - 1);
     first = clamp(p.i - Math.floor(PICK_ROWS / 2), 0, Math.max(0, p.opts.length - PICK_ROWS));
@@ -4044,12 +4121,26 @@
     ltPickEl._on = true;
     ltPickEl.className = 'ltv-pick is-on';
   }
+  function ltRenderSetPick(p) {
+    var c = FI.channel(p.n), first, html = '', i, o;
+    p.i = clamp(p.i, 0, p.opts.length - 1);
+    first = clamp(p.i - Math.floor(PICK_ROWS / 2), 0, Math.max(0, p.opts.length - PICK_ROWS));
+    for (i = first; i < Math.min(p.opts.length, first + PICK_ROWS); i++) {
+      o = p.opts[i];
+      html += '<div class="ltp-row' + (i === p.i ? ' is-focus' : '') + (o.id === '+' ? ' is-new' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.pick.' + i + '"><span class="ltp-tick">' + (o.id !== '+' && FI.inSet(o.id, p.n) ? LT_ICON.tick : o.id === '+' ? LT_ICON.plus : '') + '</span>'
+        + '<b>' + esc(o.name) + '</b>' + (o.note ? '<i>' + esc(o.note) + '</i>' : '') + '</div>';
+    }
+    setHTML(ltPickEl, '<div class="ltp-card"><div class="ltp-head">' + ltLogo(c) + '<div><p>' + esc(T('Groups of your own')) + '</p><h2>' + esc(c.name) + '</h2></div></div>'
+      + '<div class="ltp-list">' + html + '</div><p class="ltp-note">' + esc(T('OK puts the channel in a group or takes it out; it stays in its own group too.')) + '</p></div>');
+    ltPickEl._on = true;
+    ltPickEl.className = 'ltv-pick is-on';
+  }
   /* Each choice with its logo, as the channel list would show it. */
   function ltRenderLogoPick(p) {
     var c = FI.channel(p.n), cur = FI.logo(p.n), first, html = '', i, o, auto;
     p.i = clamp(p.i, 0, p.opts.length - 1);
     first = clamp(p.i - Math.floor(LOGO_ROWS / 2), 0, Math.max(0, p.opts.length - LOGO_ROWS));
-    auto = (window.FrameLogoBook ? FrameLogoBook.find(c) : '') || c.logo || '';
+    auto = (window.FrameLogoBook ? FrameLogoBook.find(c) : '') || c.logo || FI.found(p.n) || '';
     for (i = first; i < Math.min(p.opts.length, first + LOGO_ROWS); i++) {
       o = p.opts[i];
       html += '<div class="ltp-row is-logo' + (i === p.i ? ' is-focus' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.pick.' + i + '"><span class="ltp-tick">' + (o.id === cur ? LT_ICON.tick : '') + '</span>'
@@ -4134,6 +4225,7 @@
     if (t.field === 'swname') return t.draft || T('Name on Home');
     if (t.field === 'ltname') return t.draft || T('The playlist’s name: {0}', (FI.channel(t.target) || {}).orig || '');
     if (t.field === 'lttab') return t.draft || T('The playlist’s name: {0}', t.base || '');
+    if (t.field === 'ltset') return t.draft || T('For example: Kids');
     if (t.field === 'calname') return t.draft || T('For example: Ági');
     return t.draft || T('Network name');
   }
@@ -5668,7 +5760,7 @@
     },
     wifitype: function (t, el) {
       var f = t.f, chars = '', acts = [T('Delete last'), T('Save'), T('Cancel')], i;
-      setHTML(el.title, T(t.field === 'ssid' ? 'Network name' : t.field === 'group' ? 'Group name' : t.field === 'swname' ? 'Name on Home' : t.field === 'calname' ? 'Calendar name' : t.field === 'ltname' ? 'Channel name' : t.field === 'lttab' ? 'Group name' : t.field === 'bkpass' ? (t.bkmode === 'import' ? 'Pass-phrase of this backup' : 'Pass-phrase for this backup') : 'Password'));
+      setHTML(el.title, T(t.field === 'ssid' ? 'Network name' : t.field === 'group' ? 'Group name' : t.field === 'swname' ? 'Name on Home' : t.field === 'calname' ? 'Calendar name' : t.field === 'ltname' ? 'Channel name' : t.field === 'lttab' || t.field === 'ltset' ? 'Group name' : t.field === 'bkpass' ? (t.bkmode === 'import' ? 'Pass-phrase of this backup' : 'Pass-phrase for this backup') : 'Password'));
       setHTML(el.value, esc(wifiDraftDisplay(t)));
       var set = t.chars || WIFI_CHARS;
       for (i = 0; i < set.length; i++) chars += '<button type="button" tabindex="-1" class="btn' + (f.zone === 'char' && f.ci === i ? ' is-focus' : '') + '" data-z="char" data-i="' + i + '" data-action="wifi.char.' + i + '"' + (set.charAt(i) === ' ' ? ' aria-label="' + T('Space') + '"' : '') + '>' + (set.charAt(i) === ' ' ? '␣' : esc(set.charAt(i))) + '</button>';

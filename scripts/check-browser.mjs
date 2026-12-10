@@ -274,6 +274,18 @@ async function page(options = {}) {
   current.__commons = [];
   await current.route('https://upload.wikimedia.org/**', route => { current.__commons.push(route.request().url());
     return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="330" height="150"><rect x="20" y="20" width="290" height="110" rx="20" fill="#2b6cd8"/><rect x="60" y="60" width="210" height="30" fill="#fff"/></svg>' }); });
+  // Live TV's open logo database (iptv-org): a few entries, so checks never leave the machine. Kids Corner
+  // is found in its own country; Film Night is in two other countries, so it is not guessed.
+  current.__iptvorg = 0;
+  await current.route('https://iptv-org.github.io/**', route => { current.__iptvorg++;
+    return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body: JSON.stringify([
+      { channel: 'KidsCorner.hu', feed: null, in_use: true, tags: [], width: 300, height: 200, format: 'PNG', url: 'https://logos.example/kids-old.png' },
+      { channel: 'KidsCorner.hu', feed: null, in_use: true, tags: [], width: 600, height: 400, format: 'PNG', url: 'https://logos.example/kids.png' },
+      { channel: 'KidsCorner.hu', feed: 'HD', in_use: true, tags: [], width: 900, height: 600, format: 'PNG', url: 'https://logos.example/kids-hd.png' },
+      { channel: 'FilmNight.us', feed: null, in_use: true, tags: [], width: 300, height: 200, format: 'PNG', url: 'https://logos.example/fn-us.png' },
+      { channel: 'FilmNight.gb', feed: null, in_use: true, tags: [], width: 300, height: 200, format: 'PNG', url: 'https://logos.example/fn-gb.png' }]) }); });
+  await current.route('https://logos.example/**', route => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><circle cx="150" cy="100" r="80" fill="#f0a020"/></svg>' }));
   // The weather caption is optional; answer it locally so checks never leave the machine.
   // Weather: the current hour and 48 more, six days; dry unless a check sets __wx.rainIn (hours from now).
   current.__wx = { rainIn: null, base: null };
@@ -1815,7 +1827,7 @@ try {
     await current.waitForFunction(() => !document.querySelector('.ltv-status').classList.contains('is-on'), null, { timeout: 5000 });
     await current.evaluate(() => { __av.delay = 10; });
     await nav('ok'); await nav('right');
-    check('Right in the channel list offers favourite, hide, a name of one’s own and the programme guide for that channel', await current.evaluate(() => document.querySelector('.ltv-menu').classList.contains('is-on') && [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent).join('|') === 'Add to favourites|Hide from the list|Rename|Programme guide…'));
+    check('Right in the channel list offers favourite, hide, a name of one’s own and the programme guide for that channel', await current.evaluate(() => document.querySelector('.ltv-menu').classList.contains('is-on') && [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent).join('|') === 'Add to favourites|Hide from the list|Rename|Programme guide…|Add to a group…'));
     await current.screenshot({ path: out + 'livetv-options.jpg', quality: 90 });
     await nav('ok');
     const names = () => current.evaluate(() => ({ groups: [...document.querySelectorAll('.ltv-tabs:not([hidden]) .ltv-tab .ltv-name')].map(e => e.textContent), chans: [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent), fav: [...document.querySelectorAll('.ltv-chans .ltv-row')].filter(r => r.querySelector('.ltv-mark.is-fav')).map(r => r.querySelector('.ltv-name').textContent) }));
@@ -1965,9 +1977,9 @@ try {
     check('On a group of the playlist, OK offers its options', same(await tabs(), ['All channels', 'News*', 'Films', 'Kids']) && /Group options/.test(await current.evaluate(() => document.querySelector('.ltv-hint').textContent)));
     await nav('left');
     await nav('ok');
-    check('All channels has no options: OK goes down to the channels', !(await menu()).length && await current.evaluate(() => document.querySelector('.ltv-panel').classList.contains('at-channels')));
-    await nav('up', 'right', 'ok');
-    check('The group’s options: rename, move and hide', same(await menu(), ['Rename*', 'Move', 'Hide this group']), await menu());
+    check('All channels has only the order in its options; Down goes to the channels', same(await menu(), ['Order: As in the playlist*']), await menu());
+    await nav('back', 'right', 'ok');
+    check('The group’s options: rename, move and hide', same(await menu(), ['Rename*', 'Move', 'Hide this group', 'Order: As in the playlist']), await menu());
     await nav('down', 'ok');
     check('Move: the tab is marked and the hints say how', same(await tabs(), ['All channels', 'News*~', 'Films', 'Kids']) && /Move the group/.test(await current.evaluate(() => document.querySelector('.ltv-hint').textContent)), await tabs());
     await nav('right');
@@ -1992,7 +2004,7 @@ try {
     check('Hide this group: its tab goes, its channels stay in All channels', same(await tabs(), ['All channels', 'Films', 'HÍREK*']) && same((await saved()).tabs.hidden, ['g:Kids'])
       && await current.evaluate(() => FrameIPTV.channels().length === 4), await tabs());
     await nav('ok');
-    check('The options then offer the hidden group back', same(await menu(), ['Rename*', 'Move', 'Hide this group', 'Show 1 hidden group']), await menu());
+    check('The options then offer the hidden group back', same(await menu(), ['Rename*', 'Move', 'Hide this group', 'Show 1 hidden group', 'Order: As in the playlist']), await menu());
     await nav('back');
     /* Settings: the groups as the playlist has them again. */
     await nav('back');
@@ -2022,7 +2034,7 @@ try {
     await nav('right', 'down', 'down', 'down', 'down', 'ok');
     check('The choice is ticked when the list opens again', (await pick()).rows[2] === 'RTL Klub (2017)*✓', await pick());
     await nav('down', 'down', 'down', 'down', 'ok');
-    check('No logo: the initials', await current.evaluate(() => document.querySelector('.ltv-chans .ltv-row .ltv-logo').classList.contains('is-none') && !document.querySelector('.ltv-chans .ltv-row .ltv-logo img')));
+    check('No logo: the initials', await current.evaluate(() => document.querySelector('.ltv-chans .ltv-row .ltv-logo').classList.contains('is-none') && !document.querySelector('.ltv-chans .ltv-row:first-child .ltv-logo img')));
     await nav('right', 'down', 'down', 'down', 'down', 'ok', 'up', 'ok');
     check('The playlist’s own logo', (await logoNow()) === 'http://iptv.example/logo/rtl.svg', await logoNow());
     await nav('right', 'down', 'down', 'down', 'down', 'ok', 'up', 'up', 'up', 'up', 'up', 'up', 'ok');
@@ -2056,6 +2068,89 @@ try {
     await current.waitForFunction(() => document.querySelector('.ltv-alert.is-on') && /Late News/.test(document.querySelector('.ltv-alert').textContent), null, { timeout: 20000 });
     await nav('back');
     check('Back lets it go: the channel plays on and the reminder is done', await current.evaluate(() => !document.querySelector('.ltv-alert.is-on') && /kc\.m3u8$/.test(__av.url) && !FrameIPTV.reminders().some(r => r.t === 'Late News')));
+  });
+  await run('Live TV: groups of one’s own, the channels by number or name, and logos from the open database', async () => {
+    await page();
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', calls: [] };
+      window.webapis = { avplay: { open(u) { __av.url = u; }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
+        setStreamingProperty() {}, setBufferingParam() {}, play() {}, pause() {}, stop() {}, close() {}, getCurrentStreamInfo() { return []; } } };` }));
+    const playlist = ['#EXTM3U',
+      '#EXTINF:-1 tvg-chno="3" tvg-country="HU" tvg-logo="http://iptv.example/logo/rtl.svg" group-title="News",RTL Klub HD', 'http://iptv.example/live/rtl.m3u8',
+      '#EXTINF:-1 tvg-chno="1" tvg-country="HU" group-title="News",Harbour News', 'http://iptv.example/live/hn.m3u8',
+      '#EXTINF:-1 tvg-chno="4" tvg-country="HU" group-title="Films",Film Night', 'http://iptv.example/live/fn.m3u8',
+      '#EXTINF:-1 tvg-chno="2" tvg-country="HU" group-title="Kids",Kids Corner', 'http://iptv.example/live/kc.m3u8'].join('\n') + '\n';
+    const H = { 'Access-Control-Allow-Origin': '*' };
+    await current.route('http://iptv.example/**', route => { const u = route.request().url();
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: playlist });
+      if (u.endsWith('/logo/rtl.svg')) return route.fulfill({ headers: H, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="20" y="20" width="160" height="60" fill="#e01020"/></svg>' });
+      return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\ns.ts\n' }); });
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://iptv.example/list.m3u8', last: '' }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    await key(405);
+    await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
+    const tabs = () => current.evaluate(() => [...document.querySelectorAll('.ltv-tab')].map(t => t.querySelector('.ltv-name').textContent + (t.classList.contains('is-sel') ? '*' : '')));
+    const names = () => current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-row')].map(r => r.querySelector('.ltv-name').textContent + (r.classList.contains('is-focus') ? '*' : '')));
+    const menu = () => current.evaluate(() => [...document.querySelectorAll('.ltv-menu.is-on .ltv-mi')].map(m => m.textContent + (m.classList.contains('is-focus') ? '*' : '')));
+    const saved = () => current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')));
+    /* Logos from the open database, for channels without one. */
+    await current.waitForFunction(() => document.querySelector('.ltv-chans .ltv-row:nth-child(4) .ltv-logo img'), null, { timeout: 12000 });
+    const found = await current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-row')].map(r => { const i = r.querySelector('.ltv-logo img'); return i ? i.getAttribute('data-logo') : ''; }));
+    check('A channel without a logo gets the one the open database has for it: its own, in use, the widest; a name the database has only abroad is not guessed', found[3] === 'https://logos.example/kids.png' && found[1] === '' && found[2] === '' && current.__iptvorg === 1, found);
+    check('What was found is kept, so the database is not read again', await current.evaluate(() => { const s = JSON.parse(localStorage.getItem('cleanframe.iptv.v1')); return s.found['http://iptv.example/live/kc.m3u8'] === 'https://logos.example/kids.png' && s.found['http://iptv.example/live/fn.m3u8'] === '-' && !s.found['http://iptv.example/live/rtl.m3u8'] && s.foundAt > 0; }));
+    check('The matching: by guide id, then by name in the playlist’s country', await current.evaluate(() => { const ix = FrameLogoDB._index([{ channel: 'BudapestEuropaTelevizio.hu', url: 'https://x.example/b.png' }, { channel: 'Sport1.hu', url: 'https://x.example/s-hu.png' }, { channel: 'Sport1.cz', url: 'https://x.example/s-cz.png' }]);
+      return FrameLogoDB._match({ name: 'Budapest Európa TV' }, ix, ['HU']) === 'https://x.example/b.png' && FrameLogoDB._match({ name: 'Sport 1' }, ix, ['CZ', 'HU']) === 'https://x.example/s-cz.png'
+        && FrameLogoDB._match({ name: 'Sport 1' }, ix, []) === '' && FrameLogoDB._match({ name: 'Other', id: 'sport1.HU' }, ix, []) === 'https://x.example/s-hu.png'; }));
+    /* The order: OK on any tab. */
+    await nav('up');
+    await nav('ok');
+    check('OK on All channels offers the order', same(await menu(), ['Order: As in the playlist*']), await menu());
+    await nav('ok');
+    check('By number: tvg-chno first', same((await menu()), ['Order: By number*']) && same((await names()).map(x => x.replace('*', '')), ['Harbour News', 'Kids Corner', 'RTL Klub HD', 'Film Night']), await names());
+    await nav('ok');
+    check('A to Z, and the TV remembers it', same((await menu()), ['Order: A to Z*']) && same((await names()).map(x => x.replace('*', '')), ['Film Night', 'Harbour News', 'Kids Corner', 'RTL Klub HD']) && (await saved()).sort === 'abc', await names());
+    check('The focus stays on the channel it was on (RTL Klub, first in the playlist)', await current.evaluate(() => document.querySelector('.ltv-chans .ltv-row:nth-child(4)').classList.contains('is-focus')));
+    await nav('back', 'down', 'up');
+    check('The order holds in the list', same(await names(), ['Film Night', 'Harbour News', 'Kids Corner*', 'RTL Klub HD']), await names());
+    /* A group of one's own. */
+    await nav('right');
+    check('Add to a group… in the channel’s options, and Logo… with the database’s logo', (await menu()).includes('Add to a group…') && (await menu()).includes('Logo…'), await menu());
+    await nav('down', 'down', 'down', 'ok');
+    const lp = await current.evaluate(() => [...document.querySelectorAll('.ltv-pick.is-on .ltp-row')].map(r => r.querySelector('b').textContent + '|' + (r.querySelector('i') || {}).textContent));
+    check('…which offers it: from the open database', lp.includes('From the open database|iptv-org') && lp[0] === 'Automatic|iptv-org', lp);
+    await nav('back', 'right', 'down', 'down', 'down', 'down', 'ok');
+    const sp = () => current.evaluate(() => ({ head: (document.querySelector('.ltv-pick.is-on .ltp-head p') || {}).textContent, rows: [...document.querySelectorAll('.ltv-pick.is-on .ltp-row')].map(r => r.querySelector('b').textContent + (r.querySelector('i') ? ' (' + r.querySelector('i').textContent + ')' : '') + (r.querySelector('.ltp-tick .ltv-ico path[d^="M5 12.5"]') ? '✓' : '') + (r.classList.contains('is-focus') ? '*' : '')) }));
+    check('With no group yet, the list offers a new one', same((await sp()).rows, ['New group…*']) && (await sp()).head === 'Groups of your own', await sp());
+    await nav('ok');
+    const typing = await current.evaluate(() => ({ view: ShoreQA.where().view, text: document.body.innerText }));
+    check('New group… asks for its name', typing.view === 'wifitype' && /Group name/.test(typing.text) && /For example: Kids/.test(typing.text), typing.view);
+    const NAME_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÖŐÚÜŰ';
+    let ci = 0; const keys = ['up', ...Array(90).fill('left')];
+    for (const ch of 'GYEREK') { const t = NAME_CHARS.indexOf(ch); keys.push(...Array(Math.abs(t - ci)).fill(t > ci ? 'right' : 'left'), 'ok'); ci = t; }
+    await nav(...keys);
+    await nav(...Array(10).fill('down'), 'right', 'ok');
+    await current.waitForFunction(() => ShoreQA.where().view === 'livetv' && document.querySelector('.ltv.has-panel .ltv-tab'));
+    check('Saved: the new group comes first among the groups, open, with the channel in it', same(await tabs(), ['All channels', 'GYEREK*', 'News', 'Films', 'Kids']) && same(await names(), ['Kids Corner*'])
+      && same((await saved()).sets.map(x => x.name + ':' + x.list.join()), ['GYEREK:http://iptv.example/live/kc.m3u8']), [await tabs(), await names()]);
+    await nav('up', 'left', 'down');
+    await nav('right', 'down', 'down', 'down', 'ok');
+    check('Another channel: the group is listed with its count, unticked', same((await sp()).rows, ['GYEREK (1 channel)*', 'New group…']), await sp());
+    await nav('ok');
+    check('OK puts the channel in, and the list stays open', same((await sp()).rows, ['GYEREK (2 channels)✓*', 'New group…']), await sp());
+    await nav('back');
+    check('The group’s tab counts both, in the chosen order', await current.evaluate(() => [...document.querySelectorAll('.ltv-tab')][1].textContent === 'GYEREK2') && (await saved()).sets[0].list.length === 2);
+    await nav('up', 'right', 'ok');
+    check('The group’s own options: rename, move, delete and the order', same(await menu(), ['Rename*', 'Move', 'Delete this group', 'Order: A to Z']), await menu());
+    await nav('down', 'down', 'ok');
+    check('Delete this group: the tab goes, the channels stay', same((await tabs()).map(x => x.replace('*', '')), ['All channels', 'News', 'Films', 'Kids']) && !(await saved()).sets.length
+      && await current.evaluate(() => FrameIPTV.channels().length === 4));
+    await nav('back');
+    await current.waitForFunction(() => ShoreQA.where().view !== 'livetv');
+    await group('connections'); await act('conn.livetv');
+    check('Settings name the order too', await current.evaluate(() => /Channel order: A to Z/.test(document.querySelector('[data-action="livetv.sort"]').textContent)));
+    await act('livetv.sort');
+    check('…and change it', (await saved()).sort === 'list' && await current.evaluate(() => /Channel order: As in the playlist/.test(document.querySelector('[data-action="livetv.sort"]').textContent)));
   });
   await run('Live TV phone page sends the playlist address encrypted', async () => {
     const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [];
