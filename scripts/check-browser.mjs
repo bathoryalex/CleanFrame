@@ -1584,8 +1584,8 @@ try {
     await key(427); await key(427); await key(427);
     await current.waitForFunction(() => /s1\.m3u8$/.test(__av.url));
     check('CH + then stays in the group it was chosen from, and goes round', await current.evaluate(() => /Sport/.test(document.querySelector('.ltv-banner i').textContent)));
-    await nav('back');
-    check('Back leaves Live TV: the picture stops and the keys go back', (await state()).view === 'home' && await current.evaluate(() => __av.calls.slice(-2).join('|') === 'stop|close' && !document.documentElement.classList.contains('ltv-av') && !__keys.includes('ChannelUp') && !document.querySelector('.ltv').classList.contains('is-on')));
+    await nav('back', 'back');
+    check('Two quick Backs leave Live TV: the picture stops and the keys go back', (await state()).view === 'home' && await current.evaluate(() => __av.calls.slice(-2).join('|') === 'stop|close' && !document.documentElement.classList.contains('ltv-av') && !__keys.includes('ChannelUp') && !document.querySelector('.ltv').classList.contains('is-on')));
     await act('home.app.livetv');
     await current.waitForFunction(() => /s1\.m3u8$/.test(__av.url) && __av.calls.at(-1) === 'play');
     check('Opening it again tunes the channel watched last, without reading the list again', lists === 1 && await current.evaluate(() => !document.querySelector('.ltv').classList.contains('has-panel') && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).last.endsWith('s1.m3u8')));
@@ -2303,6 +2303,53 @@ try {
     await current.waitForFunction(() => /hn\.m3u8$/.test(__av.url));
     await current.waitForTimeout(1800);
     check('A TV channel never shows it', !(await radio()).on);
+  });
+  await run('Live TV: Back goes to the channel watched before, two quick presses go Home', async () => {
+    await page();
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', opens: [] };
+      window.webapis = { avplay: { open(u) { __av.url = u; __av.opens.push(u.split('/').pop()); }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
+        setStreamingProperty() {}, setBufferingParam() {}, play() {}, pause() {}, stop() {}, close() {}, getCurrentStreamInfo() { return []; } } };` }));
+    const playlist = ['#EXTM3U', '#EXTINF:-1 tvg-country="HU" group-title="News",Harbour News', 'http://iptv.example/live/hn.m3u8',
+      '#EXTINF:-1 tvg-country="HU" group-title="News",City Report', 'http://iptv.example/live/cr.m3u8',
+      '#EXTINF:-1 tvg-country="HU" group-title="Films",Film Night', 'http://iptv.example/live/fn.m3u8'].join('\n') + '\n';
+    const H = { 'Access-Control-Allow-Origin': '*' };
+    await current.route('http://iptv.example/**', route => route.request().url().endsWith('/list.m3u8') ? route.fulfill({ headers: H, contentType: 'text/plain', body: playlist })
+      : route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\ns.ts\n' }));
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://iptv.example/list.m3u8', last: '' }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    const hint = () => current.evaluate(() => document.querySelector('.ltv-hint').textContent);
+    const where = () => current.evaluate(() => ShoreQA.where().view);
+    await key(405);
+    await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
+    await nav('ok');
+    await current.waitForFunction(() => /hn\.m3u8$/.test(__av.url) && document.querySelector('.ltv-banner.is-on'));
+    check('Nothing watched before: the hints say Back goes Home', /BACKHome/.test(await hint()) && !/2× BACK/.test(await hint()), await hint());
+    await key(427);
+    await current.waitForFunction(() => /cr\.m3u8$/.test(__av.url));
+    check('After CH +, the hints name the channel before for Back, and two presses for Home', /BACKHarbour News/.test(await hint()) && /2× BACKHome/.test(await hint()), await hint());
+    await nav('back');
+    check('One Back waits a moment for a second press', await where() === 'livetv' && /cr\.m3u8$/.test(await current.evaluate(() => __av.url)));
+    await current.waitForFunction(() => /hn\.m3u8$/.test(__av.url));
+    check('…then plays the channel before, and the hints offer the other one back', await where() === 'livetv' && /BACKCity Report/.test(await hint()), await hint());
+    await nav('back');
+    await current.waitForFunction(() => /cr\.m3u8$/.test(__av.url));
+    check('Back again: the two channels in turn', await current.evaluate(() => __av.opens.join('|') === 'hn.m3u8|cr.m3u8|hn.m3u8|cr.m3u8'), await current.evaluate(() => __av.opens));
+    await current.evaluate(() => { __av.opens = []; });
+    await nav('back', 'back');
+    await current.waitForFunction(() => ShoreQA.where().view !== 'livetv');
+    await current.waitForTimeout(700);
+    check('Two quick presses go Home, and no channel is changed on the way', await where() !== 'livetv' && await current.evaluate(() => !__av.opens.length && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).last === 'http://iptv.example/live/cr.m3u8'),
+      [await where(), await current.evaluate(() => [__av.opens, JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).last])]);
+    await key(405);
+    await current.waitForFunction(() => ShoreQA.where().view === 'livetv' && /cr\.m3u8$/.test(__av.url));
+    check('Back in Live TV, the pair is remembered: Back names the channel before', /BACKHarbour News/.test(await hint()), await hint());
+    await nav('ok');
+    await current.waitForFunction(() => document.querySelector('.ltv.has-panel'));
+    await nav('back');
+    await current.waitForTimeout(700);
+    check('In the channel list Back only closes the list, as before', await where() === 'livetv' && await current.evaluate(() => !document.querySelector('.ltv.has-panel') && /cr\.m3u8$/.test(__av.url)));
   });
   await run('Live TV phone page sends the playlist address encrypted', async () => {
     const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [];

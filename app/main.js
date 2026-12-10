@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.75.1';
+  var APP_VERSION = '0.76.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2509,7 +2509,7 @@
      channel list over the picture and Back leaves. The list has the playlist's groups on the left and their
      channels on the right; only the rows in view are drawn, so long playlists stay quick. */
   var lt = { phase: '', url: '', detail: '', pair: null, err: '', added: null, st: '', why: '', panel: false, col: 'channels', g: 0, i: 0, pg: 0, now: -1, banner: 0, bannerTimer: null, keys: false,
-    menu: null, grid: null, paused: 0, pauseTimer: null, resumed: 0, tunedAt: 0, slowTimer: null, info: null, pick: null, back: null, hold: null, moving: false, alert: null, audio: null, radio: false, song: '', songFor: -1 };
+    menu: null, grid: null, paused: 0, pauseTimer: null, resumed: 0, tunedAt: 0, slowTimer: null, info: null, pick: null, back: null, hold: null, moving: false, alert: null, audio: null, radio: false, song: '', songFor: -1, prev: '', prevG: 0, backTimer: null };
   var LT_ROWS = 11, LIVE_KEYS = { chup: 1, chdown: 1, guide: 1, playpause: 1, play: 1, pause: 1, info: 1 }, LIVE_MEDIA = { playpause: 'MediaPlayPause', play: 'MediaPlay', pause: 'MediaPause', info: 'Info' }, ltCache = { at: -1, lang: '', marks: -1, groups: null };
   var LOGO_ROWS = 7, LTG_ROWS = 7, GRID_SPAN = 150 * 60000, GRID_STEP = 30 * 60000, GRID_W = 1372, PICK_ROWS = 9, LT_NAME_MAX = 40;
   function liveOn() { return !!(FI && FI.connected()); }
@@ -2653,8 +2653,10 @@
   }
   function ltPos(list, n) { for (var i = 0; i < list.length; i++) if (list[i] === n) return i; return -1; }
   function ltTune(n, g) {
-    var c = FI.channel(n);
+    var c = FI.channel(n), was = lt.now >= 0 ? FI.channel(lt.now) : null;
     if (!c) return;
+    if (was && was.url !== c.url) { lt.prev = was.url; lt.prevG = lt.pg; }
+    ltBackCancel();
     lt.now = n; lt.pg = g; lt.st = 'loading'; lt.why = ''; lt.panel = false; lt.menu = null; lt.grid = null; lt.pick = null; lt.info = null; lt.audio = null; lt.tunedAt = Date.now(); lt.radio = FI.radioGuess(n); ltSongStop();
     ltUnpause();
     FI.remember(n);
@@ -2800,7 +2802,27 @@
     clearTimeout(lt.bannerTimer); lt.bannerTimer = null; lt.banner = 0;
     clearTimeout(lt.slowTimer); lt.slowTimer = null; ltUnpause(); lt.resumed = 0;
   }
-  function ltLeave() { ltHalt(); pop(); }
+  function ltLeave() { ltBackCancel(); ltHalt(); pop(); }
+  /* ---------- Back: the channel before, or Home ----------
+     While watching, Back goes to the channel watched before (and Back again, a moment later, comes
+     back: two channels in turn); two quick presses go Home. So one press waits LT_TWICE ms for a
+     second before it changes the channel. Without a channel before, Back goes Home at once. */
+  var LT_TWICE = 500;
+  function ltPrev() { var n = lt.prev ? FI.byUrl(lt.prev) : -1; return n >= 0 && n !== lt.now && FI.channel(n) ? n : -1; }
+  function ltBackCancel() { clearTimeout(lt.backTimer); lt.backTimer = null; }
+  function ltBackKey() {
+    var n = ltPrev();
+    if (lt.backTimer) { ltLeave(); return; }
+    if (n < 0) { ltLeave(); return; }
+    lt.backTimer = setTimeout(function () {
+      var g;
+      lt.backTimer = null;
+      if (top().id !== 'livetv' || lt.panel || lt.grid || lt.pick || n !== ltPrev()) return;
+      g = clamp(lt.prevG, 0, ltGroups().length - 1);
+      if (ltPos(ltGroups()[g].list, n) < 0) g = ltAll();
+      ltTune(n, g); render();
+    }, LT_TWICE);
+  }
   /* The guide arrives after the list; the programme lines move on with the clock. */
   if (FI) FI.onGuide(function () { render(); });
   if (FI && FI.onFound) FI.onFound(function () { if (top().id === 'livetv') render(); });
@@ -2809,6 +2831,8 @@
     sheet: false,
     key: function (t, k) {
       var gs, list;
+      /* Any other key while Back waits for a second press: the channel before is not wanted. */
+      if (k !== 'back') ltBackCancel();
       if (lt.st === 'reading' || (lt.st === 'failed' && lt.now < 0)) {
         if (k === 'back') ltLeave();
         else if (k === 'ok' && lt.st === 'failed') ltLoad(true);
@@ -2825,7 +2849,7 @@
       }
       if (!lt.panel) {
         if (lt.paused && k === 'ok') { ltResume(); return; }
-        if (k === 'back') ltLeave();
+        if (k === 'back') ltBackKey();
         else if (k === 'chup') ltZap(1);
         else if (k === 'chdown') ltZap(-1);
         else if (k === 'ok' || k === 'up' || k === 'down') ltOpenPanel();
@@ -4168,7 +4192,7 @@
       : lt.panel ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span>' + (ltGroups().length > 1 ? '<span><span class="remote-key">◀</span>' + esc(T('Groups')) + '</span>' : '') + '<span><span class="remote-key">▶</span>' + esc(T('Options')) + '</span>'
         + '<span><span class="remote-key">OK</span>' + esc(T('Watch')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
       : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
-      : showBanner ? '<span><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
+      : showBanner ? '<span><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span>' + (ltPrev() >= 0 ? '<span><span class="remote-key">BACK</span>' + esc(FI.channel(ltPrev()).name) + '</span><span><span class="remote-key">2× BACK</span>' + esc(T('Home')) + '</span>' : '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
       : lt.st === 'failed' || lt.st === 'reading' ? '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>' : '';
     setHTML(ltHint, hint);
     ltHint.className = 'ltv-hint' + (hint ? ' is-on' : '');
