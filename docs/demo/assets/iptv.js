@@ -84,13 +84,15 @@
   /* Logos found in iptv-org's database for channels without one (assets/logo-db.js): an address, or
      '-' when there was none; looked up again after a month. */
   state.found = mapOf(state.found, 1000);
+  /* The sound track chosen for a channel: 'lang:hun' (its language), or 'at:2' (its place) without one. */
+  state.audio = mapOf(state.audio, 40);
   if (typeof state.foundAt !== 'number') state.foundAt = 0;
   /* Seconds the TV loads ahead before it plays: more rides out a slow server, but tunes slower. */
   var BUFFERS = [6, 15, 30];
   if (BUFFERS.indexOf(state.buf) < 0) state.buf = 6;
   var marksAt = 1;
   function persist() {
-    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 6, names: state.names || {}, epg: state.epg || {}, logo: state.logo || {}, remind: state.remind || [], tabs: state.tabs, sets: state.sets || [], sort: state.sort || 'list', found: state.found || {}, foundAt: state.foundAt || 0 })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
+    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 6, names: state.names || {}, epg: state.epg || {}, logo: state.logo || {}, remind: state.remind || [], tabs: state.tabs, sets: state.sets || [], sort: state.sort || 'list', found: state.found || {}, foundAt: state.foundAt || 0, audio: state.audio || {} })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
   }
   function marked(kind, n) { var c = channel(n); return !!c && (state[kind] || []).indexOf(c.url) >= 0; }
   function toggleMark(kind, n) {
@@ -174,6 +176,7 @@
       for (k in state.names) if (state.names.hasOwnProperty(k) && !mine[k]) delete state.names[k];
       for (k in state.epg) if (state.epg.hasOwnProperty(k) && !mine[k]) delete state.epg[k];
       for (k in state.logo) if (state.logo.hasOwnProperty(k) && !mine[k]) delete state.logo[k];
+      for (k in state.audio) if (state.audio.hasOwnProperty(k) && !mine[k]) delete state.audio[k];
       state.remind = state.remind.filter(function (r) { return mine[r.u]; });
       marksAt++; base = null; list = null;
     }
@@ -331,7 +334,7 @@
     progress(0, entries.length);
     while (next < Math.min(3, entries.length)) one(next++);
   }
-  function forget() { stop(); state = { url: '', own: [], fav: [], hide: [], buf: 6, names: {}, epg: {}, logo: {}, remind: [], tabs: tabsOf(null), sets: [], sort: 'list', found: {}, foundAt: 0 }; marksAt++; base = null; list = null; guide.by = null; guide.of = null; guide.state = 'none'; guide.list = []; guide.run++; persist(); }
+  function forget() { stop(); state = { url: '', own: [], fav: [], hide: [], buf: 6, names: {}, epg: {}, logo: {}, remind: [], tabs: tabsOf(null), sets: [], sort: 'list', found: {}, foundAt: 0, audio: {} }; marksAt++; base = null; list = null; guide.by = null; guide.of = null; guide.state = 'none'; guide.list = []; guide.run++; persist(); }
   /* A name of one's own for channel n; '' (or the playlist's own) goes back to the playlist's. */
   function rename(n, name) {
     var c = channel(n);
@@ -693,6 +696,50 @@
     } catch (e) { /* unknown */ }
     return null;
   }
+  /* ---------- sound tracks ----------
+     A stream can carry more than one sound track (a dubbed film with its original sound, say). With
+     AVPlay: getTotalTrackInfo lists them, getCurrentStreamInfo says which plays, setSelectTrack changes
+     it. -> { list: [{ index, lang, codec, ch }], cur: index or -1 }; an empty list where the player cannot
+     tell (the browser's own video). */
+  function extra(t) { try { return typeof t.extra_info === 'string' ? JSON.parse(t.extra_info) : t.extra_info || {}; } catch (e) { return {}; } }
+  function audio() {
+    var a = av(), out = { list: [], cur: -1 }, all, now, i, x;
+    if (player.mode !== 'avplay' || !a || !a.getTotalTrackInfo) return out;
+    try {
+      all = a.getTotalTrackInfo() || [];
+      for (i = 0; i < all.length; i++) {
+        if (all[i].type !== 'AUDIO') continue;
+        x = extra(all[i]);
+        out.list.push({ index: +all[i].index, lang: String(x.language || x.lang || '').toLowerCase().slice(0, 12), codec: String(x.fourCC || x.codec || '').slice(0, 12), ch: +x.channels || 0 });
+      }
+      now = a.getCurrentStreamInfo ? a.getCurrentStreamInfo() || [] : [];
+      for (i = 0; i < now.length; i++) if (now[i].type === 'AUDIO') out.cur = +now[i].index;
+    } catch (e) { /* not ready yet */ }
+    return out;
+  }
+  function selectAudio(index) {
+    var a = av();
+    if (player.mode !== 'avplay' || !a || !a.setSelectTrack) return false;
+    try { a.setSelectTrack('AUDIO', index); return true; } catch (e) { return false; }
+  }
+  /* Channel n plays the track chosen (and kept) for it. */
+  function chooseAudio(n, index) {
+    var c = channel(n), t = audio(), i, at = -1;
+    for (i = 0; i < t.list.length; i++) if (t.list[i].index === index) at = i;
+    if (!c || at < 0 || !selectAudio(index)) return false;
+    /* By language, unless the stream has none, or two of the same: then by place. */
+    state.audio[c.url] = t.list[at].lang && t.list[at].lang !== 'und' && t.list.filter(function (x) { return x.lang === t.list[at].lang; }).length === 1 ? 'lang:' + t.list[at].lang : 'at:' + at;
+    persist();
+    return true;
+  }
+  /* Once a channel plays: the track kept for it, when the stream has it and it is not playing already. */
+  function keptAudio(n) {
+    var c = channel(n), want = c && state.audio[c.url], t, i, pick = null;
+    if (!want) return false;
+    t = audio();
+    for (i = 0; i < t.list.length; i++) if (want === 'lang:' + t.list[i].lang || want === 'at:' + i) { pick = t.list[i]; break; }
+    return !!pick && pick.index !== t.cur && selectAudio(pick.index);
+  }
   function stop() {
     var a = av();
     player.url = ''; player.on = null;
@@ -734,6 +781,7 @@
     tabs: function () { return tabsOf(state.tabs); }, setTabs: setTabs,
     sets: sets, addSet: addSet, renameSet: renameSet, dropSet: dropSet, inSet: inSet, toggleInSet: toggleInSet,
     sort: function () { return state.sort; }, nextSort: function () { state.sort = SORTS[(SORTS.indexOf(state.sort) + 1) % SORTS.length]; marksAt++; persist(); return state.sort; },
+    audio: audio, chooseAudio: chooseAudio, keptAudio: keptAudio, audioKept: function (n) { var c = channel(n); return c ? state.audio[c.url] || '' : ''; },
     countries: countries, found: function (n) { var c = channel(n), f = c ? state.found[c.url] || '' : ''; return f === '-' ? '' : f; }, onFound: function (fn) { foundOn.push(fn); }, findLogos: findLogos,
     pairGuide: pairGuide, pairedGuide: function (n) { var c = channel(n); return c ? c.pin || '' : ''; },
     guideChannels: function () { return guide.list; },

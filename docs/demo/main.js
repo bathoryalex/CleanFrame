@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.73.0';
+  var APP_VERSION = '0.74.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2509,7 +2509,7 @@
      channel list over the picture and Back leaves. The list has the playlist's groups on the left and their
      channels on the right; only the rows in view are drawn, so long playlists stay quick. */
   var lt = { phase: '', url: '', detail: '', pair: null, err: '', added: null, st: '', why: '', panel: false, col: 'channels', g: 0, i: 0, pg: 0, now: -1, banner: 0, bannerTimer: null, keys: false,
-    menu: null, grid: null, paused: 0, pauseTimer: null, resumed: 0, tunedAt: 0, slowTimer: null, info: null, pick: null, back: null, hold: null, moving: false, alert: null };
+    menu: null, grid: null, paused: 0, pauseTimer: null, resumed: 0, tunedAt: 0, slowTimer: null, info: null, pick: null, back: null, hold: null, moving: false, alert: null, audio: null };
   var LT_ROWS = 11, LIVE_KEYS = { chup: 1, chdown: 1, guide: 1, playpause: 1, play: 1, pause: 1, info: 1 }, LIVE_MEDIA = { playpause: 'MediaPlayPause', play: 'MediaPlay', pause: 'MediaPause', info: 'Info' }, ltCache = { at: -1, lang: '', marks: -1, groups: null };
   var LOGO_ROWS = 7, LTG_ROWS = 7, GRID_SPAN = 150 * 60000, GRID_STEP = 30 * 60000, GRID_W = 1372, PICK_ROWS = 9, LT_NAME_MAX = 40;
   function liveOn() { return !!(FI && FI.connected()); }
@@ -2655,7 +2655,7 @@
   function ltTune(n, g) {
     var c = FI.channel(n);
     if (!c) return;
-    lt.now = n; lt.pg = g; lt.st = 'loading'; lt.why = ''; lt.panel = false; lt.menu = null; lt.grid = null; lt.pick = null; lt.info = null; lt.tunedAt = Date.now();
+    lt.now = n; lt.pg = g; lt.st = 'loading'; lt.why = ''; lt.panel = false; lt.menu = null; lt.grid = null; lt.pick = null; lt.info = null; lt.audio = null; lt.tunedAt = Date.now();
     ltUnpause();
     FI.remember(n);
     ltBanner();
@@ -2668,7 +2668,7 @@
       if (st === 'error' && lt.resumed && Date.now() - lt.resumed < 20000) { lt.resumed = 0; ltTune(n, lt.pg); render(); return; }
       if (st === lt.st && detail === lt.why) return;
       lt.st = st; lt.why = detail;
-      if (st === 'playing') { ltBanner(); setTimeout(function () { if (lt.now === n && top().id === 'livetv') { lt.info = FI.info(); render(); } }, 1500); }
+      if (st === 'playing') { ltBanner(); setTimeout(function () { if (lt.now === n && top().id === 'livetv') { lt.info = FI.info(); ltReadAudio(n); render(); } }, 1500); }
       render();
     });
   }
@@ -2686,6 +2686,52 @@
     lt.resumed = Date.now();
     if (!FI.resume()) { lt.resumed = 0; ltTune(lt.now, lt.pg); return; }
     ltBanner();
+  }
+  /* ---------- sound tracks ----------
+     When a channel plays, the track kept for it is chosen (by its language), then the tracks are read
+     for the banner. Right while watching (or Sound track… in the channel's options) lists them. */
+  function ltReadAudio(n) {
+    if (FI.keptAudio(n)) { setTimeout(function () { if (lt.now === n && top().id === 'livetv') { lt.audio = FI.audio(); render(); } }, 400); }
+    lt.audio = FI.audio();
+  }
+  function ltAudioNow() {
+    var t = lt.audio, i;
+    for (i = 0; i < t.list.length; i++) if (t.list[i].index === t.cur) return ltAudioName(t.list[i], i, t.list) + ' · ' + T('{0} sound tracks', t.list.length);
+    return T('{0} sound tracks', t.list.length);
+  }
+  function ltMoreAudio() { return !!(lt.audio && lt.audio.list.length > 1); }
+  var LT_LANGS = { hun: 'Hungarian', hu: 'Hungarian', eng: 'English', en: 'English', ger: 'German', deu: 'German', de: 'German', fre: 'French', fra: 'French', fr: 'French', ita: 'Italian', it: 'Italian',
+    spa: 'Spanish', es: 'Spanish', pol: 'Polish', pl: 'Polish', cze: 'Czech', ces: 'Czech', cs: 'Czech', slo: 'Slovak', slk: 'Slovak', sk: 'Slovak', rum: 'Romanian', ron: 'Romanian', ro: 'Romanian',
+    rus: 'Russian', ru: 'Russian', ukr: 'Ukrainian', uk: 'Ukrainian', hrv: 'Croatian', hr: 'Croatian', srp: 'Serbian', sr: 'Serbian', por: 'Portuguese', pt: 'Portuguese', dut: 'Dutch', nld: 'Dutch', nl: 'Dutch',
+    tur: 'Turkish', tr: 'Turkish', qaa: 'Original', mul: 'Several languages', orig: 'Original', ad: 'Audio description', aud: 'Audio description' };
+  /* "hun" → "Hungarian"; without a language, "Sound track 2". Two of one language get their number. */
+  function ltAudioName(t, at, list) {
+    var name = LT_LANGS[t.lang] ? T(LT_LANGS[t.lang]) : t.lang && t.lang !== 'und' ? t.lang.toUpperCase() : T('Sound track {0}', at + 1), twin = 0;
+    (list || []).forEach(function (x, i) { if (i !== at && x.lang === t.lang && t.lang) twin = 1; });
+    return twin ? name + ' ' + (at + 1) : name;
+  }
+  function ltAudioNote(t) { return [t.codec.toUpperCase(), t.ch === 1 ? T('mono') : t.ch === 2 ? T('stereo') : t.ch > 2 ? t.ch + T('-channel') : ''].filter(Boolean).join(' · '); }
+  function ltOpenAudio(n) {
+    var t = FI.audio(), i;
+    lt.audio = t;
+    if (t.list.length < 2) return false;
+    lt.pick = { n: n, kind: 'audio', opts: t.list.map(function (x, k) { return { id: x.index, name: ltAudioName(x, k, t.list), note: ltAudioNote(x) }; }), i: 0 };
+    for (i = 0; i < t.list.length; i++) if (t.list[i].index === t.cur) lt.pick.i = i;
+    lt.panel = false; lt.menu = null; lt.banner = 0;
+    return true;
+  }
+  function ltRenderAudioPick(p) {
+    var c = FI.channel(p.n), html = '', cur = lt.audio ? lt.audio.cur : -1;
+    p.i = clamp(p.i, 0, p.opts.length - 1);
+    p.opts.forEach(function (o, i) {
+      html += '<div class="ltp-row' + (i === p.i ? ' is-focus' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.pick.' + i + '"><span class="ltp-tick">' + (o.id === cur ? LT_ICON.tick : '') + '</span>'
+        + '<b>' + esc(o.name) + '</b>' + (o.note ? '<i>' + esc(o.note) + '</i>' : '') + '</div>';
+    });
+    setHTML(ltPickEl, '<div class="ltp-card"><div class="ltp-head">' + ltLogo(c) + '<div><p>' + esc(T('Sound track')) + '</p><h2>' + esc(c.name) + '</h2></div>'
+      + '<span class="ltp-count">' + esc(T('{0} of {1}', p.i + 1, p.opts.length)) + '</span></div><div class="ltp-list">' + html + '</div>'
+      + '<p class="ltp-note">' + esc(T('The TV keeps the choice for this channel, by its language.')) + '</p></div>');
+    ltPickEl._on = true;
+    ltPickEl.className = 'ltv-pick is-on';
   }
   function ltUnpause() { lt.paused = 0; clearInterval(lt.pauseTimer); lt.pauseTimer = null; }
   function ltPausedFor() { var sec = Math.floor((Date.now() - lt.paused) / 1000); return Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + sec % 60; }
@@ -2744,6 +2790,7 @@
         else if (k === 'chup') ltZap(1);
         else if (k === 'chdown') ltZap(-1);
         else if (k === 'ok' || k === 'up' || k === 'down') ltOpenPanel();
+        else if (k === 'right' && ltMoreAudio() && ltOpenAudio(lt.now)) return;
         else if (k === 'left' || k === 'right') ltBanner();
         return;
       }
@@ -2782,6 +2829,7 @@
     if (FI.guide().files) out.push({ id: 'epg', label: T('Programme guide…') });
     out.push({ id: 'logo', label: T('Logo…') });
     out.push({ id: 'sets', label: T('Add to a group…') });
+    if (n === lt.now && ltMoreAudio()) out.push({ id: 'audio', label: T('Sound track…') });
     if ((FI.channel(n) || {}).own) out.push({ id: 'remove', label: T('Remove this channel') });
     return out;
   }
@@ -2791,7 +2839,7 @@
     else if (k === 'back' || k === 'left') lt.menu = null;
     else if (k === 'ok') {
       id = (items[lt.menu.i] || items[0]).id; lt.menu = null;
-      if (id === 'name') ltRename(n); else if (id === 'epg') ltOpenPick(n); else if (id === 'logo') ltOpenLogoPick(n); else if (id === 'sets') ltOpenSetPick(n); else if (id === 'remove') ltRemoveOwn(n); else ltMark(id, n);
+      if (id === 'name') ltRename(n); else if (id === 'epg') ltOpenPick(n); else if (id === 'logo') ltOpenLogoPick(n); else if (id === 'sets') ltOpenSetPick(n); else if (id === 'audio') ltOpenAudio(n); else if (id === 'remove') ltRemoveOwn(n); else ltMark(id, n);
     }
   }
   /* A channel of one's own leaves the list; the one playing stops when it is the one removed. Channels
@@ -2977,6 +3025,7 @@
     else if (k === 'chup' || k === 'chdown') p.i = clamp(p.i + (k === 'chup' ? -PICK_ROWS : PICK_ROWS), 0, max);
     else if (p.kind === 'logo') { if (k === 'ok') { FI.setLogo(p.n, p.opts[p.i].id); lt.pick = null; } }
     else if (p.kind === 'sets') ltSetPickKey(k);
+    else if (p.kind === 'audio') { if (k === 'ok') { FI.chooseAudio(p.n, p.opts[p.i].id); lt.pick = null; lt.audio = FI.audio(); ltBanner(); } }
     else if (k === 'right') {
       l = ltLetter(p.opts[p.i]);
       for (i = p.i + 1; i <= max && (!ltLetter(p.opts[i]) || ltLetter(p.opts[i]) === l); i++);
@@ -4014,6 +4063,7 @@
     logo: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6.5 16l4-4.5 3 3 2-2 2.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     move: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M3 12h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     unhide: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c1-2.8 5-7 10-7s9 4.2 10 7c-1 2.8-5 7-10 7S3 14.8 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+    audio: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     remove: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
   /* A ring that turns while the channel tunes; the compositor alone moves it. */
@@ -4046,7 +4096,7 @@
     setHTML(ltBannerEl, c ? '<span class="ltv-bnum">' + esc(String(ltNum(c))) + '</span>' + ltLogo(c) + '<span class="ltv-bcopy"><b>' + esc(c.name) + (FI.isFav(c.n) ? LT_ICON.star : '') + '</b><i>' + esc((ltGroups()[lt.pg] || {}).name || '')
       + '</i></span>' + ltProgBlock(c.n)
       /* The picture's size and the stalls come a moment after the picture: in their own corner, so nothing moves. */
-      + '<span class="ltv-bmeta">' + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + '</span>' : '');
+      + '<span class="ltv-bmeta">' + (ltMoreAudio() ? '<span class="ltv-q is-audio">' + LT_ICON.audio + esc(ltAudioNow()) + '</span>' : '') + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + '</span>' : '');
     ltBannerEl.className = 'ltv-banner' + (showBanner ? ' is-on' : '');
     if (lt.panel && FI.ready() && !lt.grid) {
       gs = ltGroups(); lt.g = clamp(lt.g, 0, gs.length - 1); g = gs[lt.g]; lt.i = clamp(lt.i, 0, Math.max(0, g.list.length - 1));
@@ -4069,14 +4119,14 @@
     ltRenderAlert();
     hint = lt.grid && lt.grid.desc ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Scroll')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Programmes')) + '</span><span><span class="remote-key">OK</span>' + esc(ltGridOk()) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Back')) + '</span>'
       : lt.grid ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Programmes')) + '</span><span><span class="remote-key">OK</span>' + esc(ltGridOk()) + '</span><span><span class="remote-key">OK</span>' + esc(T('Held: about the programme')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
-      : lt.pick ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Letters')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
+      : lt.pick ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span>' + (lt.pick.kind ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('Letters')) + '</span>') + '<span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.menu ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.panel && lt.moving ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Move the group')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Done')) + '</span>'
       : lt.panel && lt.col === 'tabs' ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Groups')) + '</span>' + '<span><span class="remote-key">OK</span>' + esc(T('Group options')) + '</span>' + '<span><span class="remote-key">▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
       : lt.panel ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span>' + (ltGroups().length > 1 ? '<span><span class="remote-key">◀</span>' + esc(T('Groups')) + '</span>' : '') + '<span><span class="remote-key">▶</span>' + esc(T('Options')) + '</span>'
         + '<span><span class="remote-key">OK</span>' + esc(T('Watch')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
       : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
-      : showBanner ? '<span><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
+      : showBanner ? '<span><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
       : lt.st === 'failed' || lt.st === 'reading' ? '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>' : '';
     setHTML(ltHint, hint);
     ltHint.className = 'ltv-hint' + (hint ? ' is-on' : '');
@@ -4124,6 +4174,7 @@
     if (!p) { if (ltPickEl._on) { ltPickEl._on = false; ltPickEl.className = 'ltv-pick'; setHTML(ltPickEl, ''); } return; }
     if (p.kind === 'logo') { ltRenderLogoPick(p); return; }
     if (p.kind === 'sets') { ltRenderSetPick(p); return; }
+    if (p.kind === 'audio') { ltRenderAudioPick(p); return; }
     c = FI.channel(p.n); cur = FI.pairedGuide(p.n);
     p.i = clamp(p.i, 0, p.opts.length - 1);
     first = clamp(p.i - Math.floor(PICK_ROWS / 2), 0, Math.max(0, p.opts.length - PICK_ROWS));
