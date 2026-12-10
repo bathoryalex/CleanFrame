@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.68.0';
+  var APP_VERSION = '0.69.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3641,38 +3641,22 @@
   /* Live TV's own layer over everything. With AVPlay the picture is drawn under the page, so the page
      turns transparent there (html.ltv-av) and only the list, the banner and the status sit on top. */
   var ltEl = $('liveTv'), ltScreen = $('ltvScreen'), ltStatus = $('ltvStatus'), ltBannerEl = $('ltvBanner'), ltPanel = $('ltvPanel'), ltGroupsEl = $('ltvGroups'), ltChansEl = $('ltvChans'), ltHint = $('ltvHint');
-  /* Every logo sits on the same light tile, so dark and light logos both show; without one (or when it
-     does not load), the channel's initials stand in. */
+  /* Every logo sits on the same glass tile; without one (or when it does not load), the channel's
+     initials stand in. Each logo is looked at once (assets/channel-logo.js): a flat white or black
+     background is made transparent, black lettering turns light, a dark coloured logo gets a light pane.
+     Until then, and when the logo's server does not allow it (no CORS), the logo shows as it is. */
   function ltLogo(c) {
-    var tone = c && c.logo ? ltTone(c.logo) : '';
-    return '<span class="ltv-logo' + (c && c.logo ? '' : ' is-none') + (tone === 'dark' ? ' is-dark' : '') + '">' + (c && c.logo ? '<img alt="" src="' + esc(c.logo) + '" onerror="this.parentNode.className+=\' is-none\';this.parentNode.removeChild(this)">' : '')
+    var url = c && c.logo || '', got = url && window.FrameLogo ? FrameLogo.process(url, ltLogoReady) : null;
+    return '<span class="ltv-logo' + (url ? '' : ' is-none') + (got && got.dark ? ' is-dark' : '') + '">' + (url ? '<img alt="" data-logo="' + esc(url) + '" src="' + esc(got && got.src || url) + '" onerror="this.parentNode.className+=\' is-none\';this.parentNode.removeChild(this)">' : '')
       + '<span class="ltv-ini">' + esc(ltInitials(c && c.name || '')) + '</span></span>';
   }
-  /* Logos sit on dark glass; a dark logo (black lettering) gets a light pane instead. Each logo is
-     measured once, small, when it first shows: its average brightness where it is not transparent. A
-     server that does not allow it (no CORS) leaves the logo on the dark glass. */
-  var ltTones = {}, ltToneCount = 0;
-  function ltTone(url) {
-    var img;
-    if (ltTones.hasOwnProperty(url)) return ltTones[url];
-    if (ltToneCount >= 3000) return '';
-    ltTones[url] = ''; ltToneCount++;
-    img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = function () {
-      var cv = document.createElement('canvas'), w = 32, h = 20, cx, d, i, a, lum = 0, weight = 0;
-      try {
-        cv.width = w; cv.height = h; cx = cv.getContext('2d');
-        cx.drawImage(img, 0, 0, w, h);
-        d = cx.getImageData(0, 0, w, h).data;
-      } catch (e) { return; }
-      for (i = 0; i < d.length; i += 4) { a = d[i + 3] / 255; if (a < 0.25) continue; lum += a * (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; weight += a; }
-      if (!weight || lum / weight >= 0.42) return;
-      ltTones[url] = 'dark';
-      Array.prototype.forEach.call(document.querySelectorAll('.ltv-logo img'), function (el) { if (el.getAttribute('src') === url && !/\bis-dark\b/.test(el.parentNode.className)) el.parentNode.className += ' is-dark'; });
-    };
-    img.src = url;
-    return '';
+  function ltLogoReady(got, url) {
+    Array.prototype.forEach.call(document.querySelectorAll('.ltv-logo img[data-logo]'), function (el) {
+      var tile = el.parentNode;
+      if (el.getAttribute('data-logo') !== url) return;
+      if (got.src && el.getAttribute('src') !== got.src) el.setAttribute('src', got.src);
+      if (got.dark !== /\bis-dark\b/.test(tile.className)) tile.className = got.dark ? tile.className + ' is-dark' : tile.className.replace(/\s*\bis-dark\b/g, '');
+    });
   }
   function ltInitials(name) {
     var w = String(name).split(/[\s\/()+\-]+/).filter(function (x) { return x; });

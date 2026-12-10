@@ -1,5 +1,6 @@
 // Production UI checks. Mock only the public Tizen boundary; never contact a TV.
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { openPreview, root } from './browser.mjs';
@@ -1629,9 +1630,17 @@ try {
       '#EXTINF:-1 tvg-name="Viasat3." tvg-id="Viasat3.hu" tvg-chno="2" tvg-country="HU" group-title="Hungary",Viasat3.', 'http://iptv.example/live/v3.m3u8',
       '#EXTINF:-1 tvg-name="Sample TV" tvg-id="Sample.hu" tvg-chno="3" tvg-country="HU" group-title="Hungary",Sample TV Ⓨ', 'http://iptv.example/live/st.m3u8',
       '#EXTINF:-1 tvg-logo="http://iptv.example/logo/missing.png" tvg-chno="4" tvg-country="HU" group-title="Hungary",Broken Logo', 'http://iptv.example/live/bl.m3u8',
-      '#EXTINF:-1 tvg-chno="5" tvg-country="HU" group-title="Hungary",No Guide', 'http://iptv.example/live/ng.m3u8'].join('\n') + '\n';
+      '#EXTINF:-1 tvg-logo="http://iptv.example/logo/ink.svg" tvg-chno="5" tvg-country="HU" group-title="Hungary",No Guide', 'http://iptv.example/live/ng.m3u8'].join('\n') + '\n';
     const now = Date.now(), min = 60000, stamp = t => new Date(t + 3600000).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0100';
     const prog = (ch, a, b, title, desc) => '  <programme start="' + stamp(now + a * min) + '" stop="' + stamp(now + b * min) + '" channel="' + ch + '">\n    <title lang="hu">' + title + '</title>\n' + (desc ? '    <desc lang="hu">' + desc + '</desc>\n' : '') + '  </programme>\n';
+    /* Sample logos, 200 × 100: black lettering (a frame with a hole) on white; a red badge with a white
+       window on white; a white disc on black; a red full badge; a navy bar on transparent; and one from a
+       server without CORS. */
+    const svgOf = (bg, body) => '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="' + bg + '"/>' + body + '</svg>';
+    const logoSvg = { 'ink.svg': svgOf('#fff', '<path fill="#000" fill-rule="evenodd" d="M40 20h120v60H40zM70 40v20h60V40z"/>'),
+      'badge.svg': svgOf('#fefefe', '<path fill="#d0021b" fill-rule="evenodd" d="M50 25h100v50H50zM85 40v20h30V40z"/>'), 'night.svg': svgOf('#000', '<circle cx="100" cy="50" r="30" fill="#fff"/>'),
+      'red.svg': svgOf('#d0021b', '<rect x="60" y="30" width="80" height="40" fill="#fff"/>'), 'nocors.svg': svgOf('#fff', '<rect x="60" y="30" width="80" height="40" fill="#000"/>'),
+      'navy.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="30" y="40" width="140" height="20" fill="#14215a"/></svg>' };
     const longDesc = 'A sample film about a quiet harbour town and the people who keep its lighthouse running through one long winter. '.repeat(13).trim();
     const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE tv SYSTEM "xmltv.dtd">\n<tv>\n'
       + '  <channel id="m1.HD.hu"><display-name lang="hu">M1 HD</display-name></channel>\n  <channel id="Viasat.3.hu"><display-name>Viasat 3</display-name></channel>\n  <channel id="Sample.hu"><display-name>Sample</display-name></channel>\n  <channel id="Other.hu"><display-name>Other</display-name></channel>\n'
@@ -1642,6 +1651,8 @@ try {
       if (u.includes('/epg/')) { asked.push(u); return u.endsWith('_HU1.xml.gz') ? route.fulfill({ headers: h, contentType: 'application/octet-stream', body: gzipSync(Buffer.from(xml)) }) : route.fulfill({ status: 404, headers: h, body: '' }); }
       if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: h, contentType: 'text/plain', body: playlist });
       if (u.endsWith('/logo/1.png')) return route.fulfill({ headers: h, contentType: 'image/jpeg', body: readFileSync(root + 'scripts/fixtures/still-red.jpg') });
+      const svg = logoSvg[u.split('/logo/')[1].split('?')[0]];
+      if (svg) return route.fulfill({ headers: h, contentType: 'image/svg+xml', body: svg });
       return route.fulfill({ status: 404, headers: h, body: '' }); });
     await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://iptv.example/list.m3u8', last: '' }));
       const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
@@ -1655,12 +1666,35 @@ try {
     await current.waitForTimeout(300);
     await current.screenshot({ path: out + 'livetv-guide-list.jpg', quality: 90 });
     check('Of a long list of guide files only the playlist’s own country’s is read', same(asked, ['http://iptv.example/epg/epg_sample_HU1.xml.gz']), asked);
-    await current.waitForFunction(() => document.querySelectorAll('.ltv-chans .ltv-logo.is-none').length === 4);
+    await current.waitForFunction(() => document.querySelectorAll('.ltv-chans .ltv-logo.is-none').length === 3);
     const r = await rows();
-    check('Every logo sits on the same glass tile; without one, or when it does not load, the initials stand in', r[0].img && !r[0].none && !r[0].ini && r[1].ini === 'V3' && r[2].none && r[2].ini === 'ST' && r[3].none && !r[3].img && r[3].ini === 'BL' && r[4].ini === 'NG'
+    check('Every logo sits on the same glass tile; without one, or when it does not load, the initials stand in', r[0].img && !r[0].none && !r[0].ini && r[1].ini === 'V3' && r[2].none && r[2].ini === 'ST' && r[3].none && !r[3].img && r[3].ini === 'BL' && r[4].img && !r[4].none && !r[4].ini
       && await current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-logo')].every(e => /linear-gradient/.test(getComputedStyle(e).backgroundImage)) && new Set([...document.querySelectorAll('.ltv-chans .ltv-logo')].map(e => getComputedStyle(e).width)).size === 1), r);
-    await current.waitForFunction(() => document.querySelector('.ltv-chans .ltv-row .ltv-logo.is-dark img'), null, { timeout: 5000 });
-    check('Logos sit on glass; a dark logo gets a light pane, and the tiles without a logo stay on the dark glass', await current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-logo')].map(e => e.classList.contains('is-dark')).join() === 'true,false,false,false,false'));
+    await current.waitForFunction(() => /^data:image\/png/.test(document.querySelector('.ltv-chans .ltv-row:nth-child(5) .ltv-logo img').getAttribute('src')), null, { timeout: 5000 });
+    check('Every tile stays on the glass: a red picture logo, black lettering turned light, and the tiles without a logo', await current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-logo')].map(e => e.classList.contains('is-dark')).join() === 'false,false,false,false,false'));
+    check('A logo with a white background shows without it, from the same tile', await current.evaluate(() => { const t = document.querySelector('.ltv-chans .ltv-row:nth-child(5) .ltv-logo');
+      return !t.classList.contains('is-dark') && t.querySelector('img').getAttribute('data-logo') === 'http://iptv.example/logo/ink.svg'; }));
+    const plain = createServer((q, res) => { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); res.end(logoSvg['nocors.svg']); });
+    await new Promise(ok => plain.listen(0, '127.0.0.1', ok));
+    const plainUrl = 'http://127.0.0.1:' + plain.address().port + '/logo/nocors.svg';
+    current.__expectedFailures.push('/logo/nocors.svg');
+    const logos = await current.evaluate(plainUrl => Promise.all(['ink', 'badge', 'night', 'red', 'navy', 'nocors'].map(n => new Promise(done => {
+      const url = n === 'nocors' ? plainUrl : 'http://iptv.example/logo/' + n + '.svg?unit', read = got => {
+        if (!got.src) return done({ n, src: '', dark: got.dark });
+        const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+          const px = (fx, fy) => [...x.getImageData(Math.min(img.width - 1, Math.floor(fx * img.width)), Math.min(img.height - 1, Math.floor(fy * img.height)), 1, 1).data];
+          done({ n, src: 'png', dark: got.dark, w: img.width, h: img.height, corner: px(0, 0), edge: px(0.05, 0.5), mid: px(0.5, 0.5) }); };
+        img.src = got.src; };
+      const now = FrameLogo.process(url, read); if (now) read(now); }))), plainUrl);
+    plain.close();
+    const L = Object.fromEntries(logos.map(l => [l.n, l]));
+    check('A white background is cut away: black lettering turns light cream, and the paper inside the letters turns clear too', L.ink.src === 'png' && !L.ink.dark && L.ink.corner[3] === 0 && L.ink.mid[3] === 0
+      && L.ink.edge[3] > 240 && L.ink.edge[0] === 246 && L.ink.edge[1] === 241 && L.ink.edge[2] === 231 && L.ink.w < 175 && L.ink.h < 90, L.ink);
+    check('Around a coloured logo the white is cut away, the empty margin cropped; white inside the logo stays', L.badge.src === 'png' && L.badge.corner[3] === 0 && L.badge.edge[3] === 255 && L.badge.edge[0] > 180 && L.badge.edge[1] < 40
+      && L.badge.mid[3] === 255 && L.badge.mid[0] > 240 && L.badge.mid[1] > 240 && L.badge.w < 150, L.badge);
+    check('A black background is cut away too, and a light logo needs no pane', L.night.src === 'png' && !L.night.dark && L.night.corner[3] === 0 && L.night.mid[3] === 255 && L.night.mid[0] > 240, L.night);
+    check('A coloured badge is the logo itself and is left as it is, on the glass; a logo whose server does not allow reading it stays too', L.red.src === '' && !L.red.dark && !L.badge.dark && L.nocors.src === '' && !L.nocors.dark, logos);
+    check('Deep navy lettering keeps its colour and is marked for the light pane', L.navy.src === 'png' && L.navy.dark && L.navy.mid[2] > 80 && L.navy.mid[3] === 255, L.navy);
     check('Each row says what is on now, or when the next programme starts; guide ids that differ from the playlist’s still match', r[0].prog === 'Evening News & Weather' && r[1].prog === 'Crime Hour' && /^\d{1,2}:\d\d Morning Show$/.test(r[2].prog) && !r[3].prog && !r[4].prog, r);
     check('Programmes of channels not in the list are not kept', await current.evaluate(() => FrameIPTV.guide().state === 'ready' && FrameIPTV.guide().channels === 3));
     await nav('ok');
