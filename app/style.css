@@ -1766,7 +1766,8 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-epg-now b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ltv-epg-bar{position:relative;height:6px;border-radius:3px;background:rgba(246,241,231,.18);overflow:hidden}
 .ltv-epg-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#f6f1e7}
-.ltv-epg-next{padding-right:330px;display:flex;align-items:baseline;gap:18px;min-width:0;font-size:26px;opacity:.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltv-epg-next{margin-right:330px;display:flex;align-items:baseline;gap:18px;min-width:0;font-size:26px;opacity:.72;white-space:nowrap;overflow:hidden}
+.ltv-epg-nt{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ltv-panel{position:absolute;left:0;top:0;bottom:0;width:1560px;padding:56px 0 0 96px;flex-direction:column;box-sizing:border-box;display:none;background:linear-gradient(90deg,rgba(8,8,8,.94) 0,rgba(8,8,8,.9) 62%,rgba(8,8,8,0) 100%)}
 .ltv.has-panel .ltv-panel{display:flex}
 .ltv-col{position:relative;width:860px;flex:none}

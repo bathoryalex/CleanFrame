@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.74.1';
+  var APP_VERSION = '0.74.2';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2691,8 +2691,8 @@
      When a channel plays, the track kept for it is chosen (by its language), then the tracks are read
      for the banner. Right while watching (or Sound track… in the channel's options) lists them. */
   function ltReadAudio(n) {
-    if (FI.keptAudio(n)) { setTimeout(function () { if (lt.now === n && top().id === 'livetv') { lt.audio = FI.audio(); render(); } }, 400); }
     lt.audio = FI.audio();
+    FI.keptAudio(n, function () { if (lt.now === n && top().id === 'livetv') { lt.audio = FI.audio(); render(); } });
   }
   function ltAudioNow() {
     var t = lt.audio, i;
@@ -4029,7 +4029,7 @@
     if (!p) return '';
     done = p.now ? clamp((now - p.now.s) / Math.max(60000, p.now.e - p.now.s), 0, 1) : 0;
     return '<span class="ltv-epg">' + (p.now ? '<span class="ltv-epg-now"><em>' + esc(ltClock(p.now.s) + '–' + ltClock(p.now.e)) + '</em><b>' + esc(p.now.t) + '</b></span><span class="ltv-epg-bar"><i style="width:' + (done * 100).toFixed(1) + '%"></i></span>' : '')
-      + (p.next ? '<span class="ltv-epg-next"><em>' + esc(ltClock(p.next.s)) + '</em>' + esc(p.next.t) + '</span>' : '') + '</span>';
+      + (p.next ? '<span class="ltv-epg-next"><em>' + esc(ltClock(p.next.s)) + '</em><span class="ltv-epg-nt">' + esc(p.next.t) + '</span></span>' : '') + '</span>';
   }
   /* Each channel's own number (assets/iptv.js gives a repeated tvg-chno a free one after the highest). */
   function ltNum(c) { return c.no || c.num || c.n + 1; }
@@ -4099,7 +4099,7 @@
       + '<span class="ltv-bmeta">' + (ltMoreAudio() ? '<span class="ltv-q is-audio">' + LT_ICON.audio + esc(ltAudioNow()) + '</span>' : '') + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + '</span>' : '');
     ltBannerEl.className = 'ltv-banner' + (showBanner ? ' is-on' : '');
     /* The next programme's line ends before the chips in the corner (as wide as they are). */
-    if (showBanner) { meta = ltBannerEl.querySelector('.ltv-bmeta'); next = ltBannerEl.querySelector('.ltv-epg-next'); if (meta && next) next.style.paddingRight = (meta.offsetWidth ? meta.offsetWidth + 28 : 0) + 'px'; }
+    if (showBanner) { meta = ltBannerEl.querySelector('.ltv-bmeta'); next = ltBannerEl.querySelector('.ltv-epg-next'); if (meta && next) next.style.marginRight = (meta.offsetWidth ? meta.offsetWidth + 28 : 0) + 'px'; }
     if (lt.panel && FI.ready() && !lt.grid) {
       gs = ltGroups(); lt.g = clamp(lt.g, 0, gs.length - 1); g = gs[lt.g]; lt.i = clamp(lt.i, 0, Math.max(0, g.list.length - 1));
       groupsCol = gs.length > 1;

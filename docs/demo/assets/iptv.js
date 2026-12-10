@@ -641,7 +641,6 @@
       emit('loading');
       a.prepareAsync(function () {
         if (player.url !== url) return;
-        keptFor(url);
         try { a.play(); player.played = true; emit('playing'); } catch (e) { emit('error', e.name || String(e)); }
       }, function (e) { if (player.url === url) emit('error', String(e && (e.name || e) || '')); });
     } catch (e) { emit('error', e.name || String(e)); }
@@ -734,17 +733,22 @@
     return true;
   }
   /* Once a channel plays: the track kept for it, when the stream has it and it is not playing already. */
-  /* Chosen twice: once the stream is prepared, before it plays (the player starts with it), and again
-     once it plays, whatever the player reports as playing: a TV was seen to report the kept track
-     while it played the stream's first. */
-  function keptFor(url) {
-    var want = state.audio[url], t, i;
-    if (!want) return false;
+  /* Once the channel plays, its kept track. A TV was seen to go on reporting the track chosen on the
+     last stream after the next one opened, while it played that stream's first track; asked for the
+     track it believed was playing, it did nothing. So when the kept track is the one reported, another
+     is chosen first and the kept one a moment later. done() follows the change. */
+  function keptAudio(n, done) {
+    var c = channel(n), want = c && state.audio[c.url], url = player.url, t, i, pick = null, other = null;
+    if (!want || c.url !== url) return false;
     t = audio();
-    for (i = 0; i < t.list.length; i++) if (want === 'lang:' + t.list[i].lang || want === 'at:' + i) return selectAudio(t.list[i].index);
-    return false;
+    for (i = 0; i < t.list.length; i++) if (!pick && (want === 'lang:' + t.list[i].lang || want === 'at:' + i)) pick = t.list[i]; else if (other === null) other = t.list[i];
+    if (!pick) return false;
+    function later(f, ms) { setTimeout(function () { if (player.url === url) f(); }, ms); }
+    if (pick.index !== t.cur) { if (!selectAudio(pick.index)) return false; if (done) later(done, 400); return true; }
+    if (!other || !selectAudio(other.index)) return false;
+    later(function () { selectAudio(pick.index); if (done) later(done, 400); }, 800);
+    return true;
   }
-  function keptAudio(n) { var c = channel(n); return !!c && c.url === player.url && keptFor(c.url); }
   function stop() {
     var a = av();
     player.url = ''; player.on = null;
