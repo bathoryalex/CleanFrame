@@ -753,3 +753,7 @@ Events are one grid, so names, times and titles line up in columns across both d
 ## 0.76
 
 - **Live TV: Back goes to the channel watched before.** While watching (no list, table or menu open), Back plays the channel watched before, and Back again a moment later the other one: two channels in turn. Two quick presses (within 0.5 s) go Home instead, so a single press waits that long before it changes the channel; any other key in that moment cancels it. Without a channel watched before (the first one since the TV started), Back goes Home at once, as before. The hints say what Back does: *BACK* with the other channel's name and *2× BACK Home*, or *BACK Home*. The channel before is kept by its address while the app runs, so it survives leaving Live TV and a new reading of the playlist; when it is gone from the list, Back goes Home. Home itself cannot be caught by an app on the TV. In the channel list, Back still only closes the list.
+
+## 0.77
+
+- **Android TV and Google TV.** The same app runs on an Android box ([android.md](android.md)). The remote's keys arrive with the Samsung key codes, so every screen works the same; Home (with the accessibility service on) and a return from another app both go to the Home screen, as on the TV. Live TV plays through ExoPlayer with the same states, sound tracks and radio screen. The system's home screen is called *Google TV Home* there, and Settings → System adds *Android settings* and *Home button* (whether the service is on; OK opens Accessibility). HDMI shortcuts say the box has no TV inputs.

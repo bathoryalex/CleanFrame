@@ -244,7 +244,8 @@ The signing and TV scripts are specific to my setup. Your agent will need to ada
 | App installation | HomeDeck. The package keeps the ID `AlexFrmH01.FrameHome` from its Frame Home days, but Apps2Samsung installed the renamed package under an ID it derives for this TV and keeps using that one for updates; the app reads the ID it runs with, and Vetro's Home button points to it is signed with my own certificates and installed on that TV. |
 | HDMI and apps | Xbox and Switch tiles switch the HDMI input and open Samsung's TV viewer; streaming tiles launch their installed apps. |
 | Still open | Remote Home routing and power-on behaviour depend on the optional native Home step; see [docs/alex-native-home.md](docs/alex-native-home.md). |
-| Other TVs | No compatibility claim. This is Tizen source; Android TV, Google TV, LG webOS and Roku need their own implementations. |
+| Other TVs | No compatibility claim. This is Tizen source; LG webOS and Roku need their own implementations. |
+| Android TV, Google TV | An Android app of the same web app, with Live TV and the Home button: [docs/android.md](docs/android.md). Checked in the browser and by building it, not yet on a device. |
 
 The [device record](docs/tv-status.md) lists what is known about this TV. Native Home/startup uses undocumented, guarded helpers; it is optional and can fail after firmware changes. Keep a recovery baseline before attempting that work. The app can be opened manually without it.
 
@@ -256,6 +257,8 @@ npx playwright install chromium
 CLEANFRAME_PUBLIC_FONTS=1 npm run check:browser
 npm run check:public
 npm run export:public
+npm run check:android        # the Android build's web side
+python3 scripts/build-android.py   # dist/HomeDeck-<version>.apk, see docs/android.md
 ```
 
 The browser checks use isolated Chromium profiles and a loopback preview. They never contact a TV, and the weather and picture relays are answered locally. To use an already installed Chromium, set `CLEANFRAME_CHROMIUM` to its executable. The public export creates `dist/CleanFrame-public-unsigned.wgt`, with public fonts and notices. It needs your own identity and signing before installation. It does not certify asset redistribution rights or device compatibility.
@@ -264,6 +267,7 @@ The browser checks use isolated Chromium profiles and a loopback preview. They n
 | --- | --- |
 | `app/` | Current packaged UI and runtime assets |
 | `scripts/` | Preview, validation, asset generation and reference TV tools |
+| `android/` | The Android TV / Google TV app around the same web app ([docs/android.md](docs/android.md)) |
 | [Development](docs/development.md) / [testing](docs/testing.md) | Runtime map, preferences, checks and device boundaries |
 | [Assets](docs/assets.md) / [third-party notices](THIRD_PARTY_NOTICES.md) | Rendering recipes, font separation and asset provenance |
 | [Asset sources](docs/asset-sources.md) | Photo credits and verification of the bundled third-party assets |

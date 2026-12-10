@@ -1,0 +1,189 @@
+package app.homedeck.tv;
+
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.SurfaceView;
+import android.view.View;
+
+import androidx.annotation.OptIn;
+import androidx.media3.common.C;
+import androidx.media3.common.Format;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.TrackSelectionOverride;
+import androidx.media3.common.Tracks;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Live TV's player: ExoPlayer drawing on the SurfaceView under the page. assets/www/android.js
+ *  gives the web app the part of Samsung's AVPlay it uses (open, prepareAsync, play, pause, stop,
+ *  close, the listener, getTotalTrackInfo, getCurrentStreamInfo, setSelectTrack), so iptv.js plays
+ *  the same way on both. Calls come from the page's bridge thread and run on the main thread;
+ *  the track lists are kept ready for the page to read at once. */
+@OptIn(markerClass = UnstableApi.class)
+final class NativePlayer {
+    private final MainActivity act;
+    private final SurfaceView surface;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private ExoPlayer exo;
+    private String url = "";
+    /** android.js numbers each open(); events carry the number, so a late one from the last stream is dropped. */
+    private volatile int gen;
+    private boolean prepared, buffering, wantPlay;
+    private volatile String total = "[]", currentInfo = "[]";
+    /** Every track by the index the page knows it under: its group and its place in the group. */
+    private volatile List<int[]> where = new ArrayList<>();
+    private volatile Tracks tracks = Tracks.EMPTY;
+
+    NativePlayer(MainActivity act, SurfaceView surface) { this.act = act; this.surface = surface; }
+
+    private void emit(String what, String detail) {
+        act.js("window.HomeDeckAV&&HomeDeckAV.emit(" + gen + "," + JSONObject.quote(what) + "," + JSONObject.quote(detail == null ? "" : detail) + ")");
+    }
+
+    private ExoPlayer player() {
+        if (exo != null) return exo;
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15000).setReadTimeoutMs(20000)
+            .setUserAgent("HomeDeck/" + BuildConfigInfo.version(act) + " (Android TV)");
+        // A few seconds in hand, like the Samsung buffer settings (state.buf, 6 s by default).
+        DefaultLoadControl load = new DefaultLoadControl.Builder().setBufferDurationsMs(6000, 30000, 1500, 3000).build();
+        exo = new ExoPlayer.Builder(act).setMediaSourceFactory(new DefaultMediaSourceFactory(http)).setLoadControl(load).build();
+        exo.setVideoSurfaceView(surface);
+        exo.addListener(new Player.Listener() {
+            @Override public void onPlaybackStateChanged(int state) {
+                if (state == Player.STATE_READY) {
+                    if (!prepared) { prepared = true; emit("prepared", ""); }
+                    else if (buffering) { buffering = false; emit("bufferingcomplete", ""); }
+                } else if (state == Player.STATE_BUFFERING && prepared && !buffering) { buffering = true; emit("bufferingstart", ""); }
+                else if (state == Player.STATE_ENDED) emit("streamcompleted", "");
+            }
+            @Override public void onPlayerError(PlaybackException e) {
+                emit(prepared ? "error" : "preparefailed", e.getErrorCodeName());
+            }
+            @Override public void onTracksChanged(Tracks t) { readTracks(t); }
+        });
+        return exo;
+    }
+
+    private static String fourCC(Format f) {
+        String m = f.sampleMimeType != null ? f.sampleMimeType : f.codecs != null ? f.codecs : "";
+        if (m.contains("mp4a") || m.equals(MimeTypes.AUDIO_AAC)) return "AAC";
+        if (m.equals(MimeTypes.AUDIO_AC3)) return "AC3";
+        if (m.equals(MimeTypes.AUDIO_E_AC3) || m.equals(MimeTypes.AUDIO_E_AC3_JOC)) return "EAC3";
+        if (m.equals(MimeTypes.AUDIO_MPEG) || m.equals(MimeTypes.AUDIO_MPEG_L2)) return "MPEG";
+        if (m.equals(MimeTypes.AUDIO_OPUS)) return "OPUS";
+        if (m.equals(MimeTypes.VIDEO_H264)) return "H264";
+        if (m.equals(MimeTypes.VIDEO_H265)) return "HEVC";
+        int s = m.indexOf('/');
+        return (s >= 0 ? m.substring(s + 1) : m).toUpperCase();
+    }
+
+    /** Samsung's shape: [{index, type: VIDEO|AUDIO|TEXT, extra_info: "{…}"}]. */
+    private void readTracks(Tracks t) {
+        JSONArray all = new JSONArray(), now = new JSONArray();
+        List<int[]> at = new ArrayList<>();
+        tracks = t;
+        int index = 0;
+        try {
+            for (int g = 0; g < t.getGroups().size(); g++) {
+                Tracks.Group group = t.getGroups().get(g);
+                String type = group.getType() == C.TRACK_TYPE_VIDEO ? "VIDEO" : group.getType() == C.TRACK_TYPE_AUDIO ? "AUDIO" : group.getType() == C.TRACK_TYPE_TEXT ? "TEXT" : null;
+                if (type == null) continue;
+                for (int i = 0; i < group.length; i++) {
+                    Format f = group.getTrackFormat(i);
+                    JSONObject extra = new JSONObject();
+                    if ("VIDEO".equals(type)) {
+                        if (f.width > 0) extra.put("Width", String.valueOf(f.width));
+                        if (f.height > 0) extra.put("Height", String.valueOf(f.height));
+                        if (f.bitrate > 0) extra.put("Bit_rate", String.valueOf(f.bitrate));
+                    } else {
+                        extra.put("language", f.language != null ? f.language : "");
+                        if (f.channelCount > 0) extra.put("channels", String.valueOf(f.channelCount));
+                    }
+                    extra.put("fourCC", fourCC(f));
+                    JSONObject o = new JSONObject();
+                    o.put("index", index); o.put("type", type); o.put("extra_info", extra.toString());
+                    all.put(o);
+                    if (group.isTrackSelected(i)) now.put(o);
+                    at.add(new int[] { g, i });
+                    index++;
+                }
+            }
+        } catch (Exception e) { /* keep what was read */ }
+        where = at;
+        total = all.toString();
+        currentInfo = now.toString();
+    }
+
+    // ---------- called from the page (bridge thread) ----------
+    void open(final String u, final int g) {
+        main.post(new Runnable() { @Override public void run() {
+            ExoPlayer p = player();
+            gen = g;
+            p.stop(); p.clearMediaItems();
+            url = u; prepared = false; buffering = false; wantPlay = false;
+            total = "[]"; currentInfo = "[]"; where = new ArrayList<>(); tracks = Tracks.EMPTY;
+            // A track chosen on the last stream does not carry over; iptv.js picks the kept one again.
+            p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon().clearOverrides().build());
+            MediaItem.Builder b = new MediaItem.Builder().setUri(Uri.parse(u));
+            if (u.toLowerCase().contains(".m3u8") || u.toLowerCase().contains("type=m3u")) b.setMimeType(MimeTypes.APPLICATION_M3U8);
+            p.setMediaItem(b.build());
+            surface.setVisibility(View.VISIBLE);
+        }});
+    }
+    void prepare() {
+        main.post(new Runnable() { @Override public void run() { ExoPlayer p = player(); p.setPlayWhenReady(wantPlay); p.prepare(); } });
+    }
+    void play() {
+        main.post(new Runnable() { @Override public void run() { wantPlay = true; player().setPlayWhenReady(true); } });
+    }
+    void pause() {
+        main.post(new Runnable() { @Override public void run() { wantPlay = false; if (exo != null) exo.setPlayWhenReady(false); } });
+    }
+    void stop() {
+        main.post(new Runnable() { @Override public void run() { wantPlay = false; prepared = false; if (exo != null) { exo.stop(); exo.clearMediaItems(); } } });
+    }
+    void close() {
+        main.post(new Runnable() { @Override public void run() {
+            wantPlay = false; prepared = false; url = "";
+            if (exo != null) { exo.stop(); exo.clearMediaItems(); }
+            total = "[]"; currentInfo = "[]";
+            surface.setVisibility(View.GONE);
+        }});
+    }
+    String totalTracks() { return total; }
+    String current() { return currentInfo; }
+    boolean selectAudio(final int index) {
+        List<int[]> w = where;
+        if (index < 0 || index >= w.size()) return false;
+        final int[] at = w.get(index);
+        main.post(new Runnable() { @Override public void run() {
+            Tracks t = tracks;
+            if (exo == null || at[0] >= t.getGroups().size()) return;
+            Tracks.Group group = t.getGroups().get(at[0]);
+            if (group.getType() != C.TRACK_TYPE_AUDIO) return;
+            exo.setTrackSelectionParameters(exo.getTrackSelectionParameters().buildUpon()
+                .setOverrideForType(new TrackSelectionOverride(group.getMediaTrackGroup(), at[1])).build());
+        }});
+        return true;
+    }
+
+    void stopForPause() { close(); }
+    void release() {
+        main.post(new Runnable() { @Override public void run() { if (exo != null) { exo.release(); exo = null; } } });
+    }
+}

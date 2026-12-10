@@ -31,3 +31,10 @@ PP*.woff2
 # .NET build output of the native Home helper
 /scripts/native-home/bin/
 /scripts/native-home/obj/
+
+# Android build output; the web files are copied in by scripts/build-android.py
+/android/app/src/main/assets/
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/local.properties

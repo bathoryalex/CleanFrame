@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.76.0';
+  var APP_VERSION = '0.77.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -76,8 +76,10 @@
   var UTIL = { art: ['Art Mode', 'art'], wifi: ['Wi‑Fi QR', 'wifiqr'], apps: ['All apps', 'apps'], arrange: ['Arrange', 'arrange'], settings: ['Settings', 'settings'] };
   var KEYBOARD_COLS = 26; // the on-screen keyboard is a fixed grid, so Up and Down move by a row
   var WIFI_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_. !@#$%&*+';
+  /* The system's own home screen: Samsung's on the TV; device.js may name another (Google TV on Android). */
+  var SYS_HOME = window.FrameDevice && FrameDevice.homeName || 'Samsung Home';
   var MSG = {
-    leave: { title: 'Leave Home?', line: 'Open Samsung Home?', note: '', actions: [['stay', 'Stay'], ['samsung', 'Samsung Home']] },
+    leave: { title: 'Leave Home?', line: 'Open ' + SYS_HOME + '?', note: '', actions: [['stay', 'Stay'], ['samsung', SYS_HOME]] },
     wifiSetup: { title: 'Wi‑Fi QR not set up', line: 'Add your network name in Settings → Wifi QR code settings.', note: '', actions: [['settings', 'Open Settings'], ['stay', 'Close']] },
     groupDelete: { title: 'Delete this group?', line: 'The lights stay in Alexa; only the group is removed.', note: '', actions: [['stay', 'Cancel'], ['groupdel', 'Delete']] },
     calendarOut: { title: 'Disconnect the calendar?', line: 'HomeDeck forgets your calendar address.', note: 'To stop the address working anywhere, reset it in Google Calendar or Outlook.', actions: [['stay', 'Cancel'], ['calendarout', 'Disconnect']] },
@@ -1136,7 +1138,7 @@
       /* Two languages: OK on the tile switches between them, no page needed. */
       { id: 'lang', icon: 'lang', label: T('Language'), value: PREF_NAMES[S.c.lang], toggle: true }
     ].concat(FA || FS || FC || FK || FT ? [{ id: 'connections', icon: 'alexa', label: T('Connections'), value: connectionsSummary() }] : []).concat([
-      { id: 'system', icon: 'home', label: T('System'), value: FB && BACKUP_PAGE ? T('Backup, Samsung Home') : T('Samsung Home') }]);
+      { id: 'system', icon: 'home', label: T('System'), value: FB && BACKUP_PAGE ? T('Backup, ' + SYS_HOME) : T(SYS_HOME) }]);
   }
   function settingsIds() { return settingsRows().map(function (r) { return r.id; }); }
   /* Three columns of three equal cards. */
@@ -1303,7 +1305,7 @@
       { id: 'backup', items: FB && BACKUP_PAGE ? [
         { action: 'backup.create', label: T('Create a backup'), description: T('Save all your settings to your phone') },
         { action: 'backup.restore', label: T('Restore from a backup'), description: T('Load settings from a saved file') }] : [] },
-      { id: 'thistv', items: [{ action: 'system.samsung', label: T('Samsung Home'), description: T('Leave HomeDeck') }] },
+      { id: 'thistv', items: [{ action: 'system.samsung', label: T(SYS_HOME), description: T('Leave HomeDeck') }].concat(deviceItems()) },
       { id: 'version', items: [{ action: 'system.version', label: T('Version'), description: APP_VERSION }, { action: 'system.pagecode', label: T('Phone pages code'), description: pageCode() }] }
     ];
     if (t.group === 'alexa') return alexaSections();
@@ -1430,7 +1432,8 @@
     else if (item.action === 'wifi.edit.pass') openWifiField('pass');
     else if (item.action === 'backup.create') startBackup('export');
     else if (item.action === 'backup.restore') startBackup('import');
-    else if (item.action === 'system.samsung') perform('Samsung Home', FrameDevice.home);
+    else if (item.action === 'system.samsung') perform(SYS_HOME, FrameDevice.home);
+    else if (/^system\.device\./.test(item.action)) deviceItem(item.action.slice(14));
     else if (item.action === 'home.arrange') startGridEdit();
     else if (item.action === 'home.widths') saveWidths({});
   }
@@ -1511,7 +1514,7 @@
       else if (k === 'back') pop();
       else if (k === 'ok') {
         a = A[t.f.b][0]; pop();
-        if (a === 'samsung') perform('Samsung Home', FrameDevice.home);
+        if (a === 'samsung') perform(SYS_HOME, FrameDevice.home);
         else if (a === 'settings') { S.settingsFocus = 'wifiqr'; openSettings(); openAppearance('wifiqr'); }
         else if (a === 'alexaout') alexaForget();
         else if (a === 'spotifyout') spotifyForget();
@@ -1707,6 +1710,16 @@
         { action: 'alexa.signout', label: T('Sign out of Alexa'), description: T('HomeDeck forgets the sign-in') }],
         reason: alexa.err ? alexaErrText(alexa.err) : '' }
     ];
+  }
+  /* Rows the device adds to Settings → System (Android: its own settings, the Home button):
+     FrameDevice.system() -> [{ id, label, description }], FrameDevice.systemAction(id, done). */
+  function deviceItems() {
+    var list = [];
+    try { list = FrameDevice.system ? FrameDevice.system() || [] : []; } catch (e) { list = []; }
+    return list.map(function (x) { return { action: 'system.device.' + x.id, label: T(x.label), description: T(x.description || '') }; });
+  }
+  function deviceItem(id) {
+    if (FrameDevice.systemAction) perform(T('Settings'), function (done) { FrameDevice.systemAction(id, done); });
   }
   /* ---------- Phone pages: this TV's key ----------
      Every QR code adds this TV's random key (`&o=`) to the phone page's address. The owner's GitHub Pages
@@ -6231,7 +6244,7 @@
     var fork = forkMeta();
     if (fork.displayName) document.title = fork.displayName;
     if (!buildVersion) return;
-    if (window.tizen && window.tizen.application) { buildVersion.hidden = true; buildVersion.setAttribute('aria-hidden', 'true'); return; }
+    if (window.tizen && window.tizen.application || window.HomeDeckAndroid) { buildVersion.hidden = true; buildVersion.setAttribute('aria-hidden', 'true'); return; }
     buildVersion.textContent = fork.displayName + ' · v' + APP_VERSION;
     buildVersion.hidden = false;
     buildVersion.removeAttribute('aria-hidden');

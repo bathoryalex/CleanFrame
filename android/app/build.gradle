@@ -1,0 +1,45 @@
+/* HomeDeck for Android TV / Google TV: the same web app (app/) in a WebView, with a native player
+   behind it for Live TV. scripts/build-android.py fills src/main/assets/www and passes the version
+   and the signing key (kept in .local/android/, never in the repository). */
+plugins { id 'com.android.application' }
+
+def prop = { String k, String d -> project.hasProperty(k) ? project.property(k) : d }
+
+android {
+    namespace 'app.homedeck.tv'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'app.homedeck.tv'
+        minSdk 24
+        targetSdk 34
+        versionCode Integer.parseInt(prop('hdVersionCode', '1'))
+        versionName prop('hdVersionName', '0.0.0')
+    }
+    signingConfigs {
+        release {
+            if (project.hasProperty('hdKeystore')) {
+                storeFile file(project.property('hdKeystore'))
+                storePassword project.property('hdStorePassword')
+                keyAlias project.property('hdKeyAlias')
+                keyPassword project.property('hdKeyPassword')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig project.hasProperty('hdKeystore') ? signingConfigs.release : null
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+    androidResources { noCompress += ['woff2', 'webp', 'jpg', 'png', 'mp4'] }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.4.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'
+}
