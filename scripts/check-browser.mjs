@@ -2261,7 +2261,7 @@ try {
       if (u.endsWith('/night/index.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS="mp4a.40.2"\nhi/playlist.m3u8\n' });
       if (u.endsWith('/night/hi/playlist.m3u8')) { current.__radio.night++; return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10.0,\nseg100.aac\n#EXTINF:10.0,\nseg101.aac\n' }); }
       if (u.endsWith('/night/hi/seg101.aac')) return route.fulfill({ headers: H, contentType: 'audio/aac', body: Buffer.concat([id3(frame('TPE1', 'Éjjeli Zenekar'), frame('TIT2', 'Hold dala')), Buffer.alloc(2048, 0xff)]) });
-      if (u.endsWith('/talk.aac')) { current.__radio.talk++; return route.fulfill({ headers: H, contentType: 'audio/aac', body: Buffer.alloc(4096, 0xff) }); }
+      if (u.endsWith('/talk.aac')) { current.__radio.talk++; return route.fulfill({ headers: H, contentType: 'audio/aac', body: Buffer.concat([Buffer.alloc(64, 0xff), Buffer.from("StreamTitle='Talk Corner - the voice of the town';", 'utf8'), Buffer.alloc(4096, 0xff)]) }); }
       return route.fulfill({ status: 404, headers: H }); });
     await current.route('http://iptv.example/**', route => route.request().url().endsWith('/list.m3u8') ? route.fulfill({ headers: H, contentType: 'text/plain', body: playlist })
       : route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\ns.ts\n' }));
@@ -2291,7 +2291,9 @@ try {
     check('No name to go by: no radio screen while it starts', !(await radio()).on);
     await current.waitForFunction(() => document.querySelector('#ltvRadio.is-on'), null, { timeout: 5000 });
     r = await radio();
-    check('Once it plays with sound only, the stream makes it a radio; with no song known it says On air', r.on && r.name === 'Talk Corner' && r.song === 'On air', r);
+    for (let i = 0; i < 40 && !current.__radio.talk; i++) await current.waitForTimeout(100);
+    await current.waitForTimeout(300); r = await radio();
+    check('Once it plays with sound only, the stream makes it a radio; its name and slogan sent as the title are no song, so it says On air', r.on && r.name === 'Talk Corner' && r.song === 'On air' && current.__radio.talk >= 1, [r, current.__radio.talk]);
     await key(427);
     await current.waitForFunction(() => /bar\.m3u8$/.test(__av.url));
     check('Radio in a TV channel’s name: the radio screen first', (await radio()).on);

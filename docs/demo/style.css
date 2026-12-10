@@ -1949,7 +1949,7 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltr-logo .ltv-ini{font-size:96px}
 .ltr-copy{flex:1;min-width:0}
 .ltr-kicker{margin:0 0 10px;font-size:30px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;opacity:.66}
-.ltr-copy h1{margin:0;font-size:96px;line-height:1.08;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltr-copy h1{margin:0;padding-bottom:.08em;font-size:96px;line-height:1.2;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ltr-song{margin:26px 0 0;display:flex;align-items:center;min-width:0;font-size:40px;line-height:1.2}
 .ltr-song em{flex:none;margin-right:20px;font-style:normal;font-variant-numeric:tabular-nums;opacity:.62}
 .ltr-song b{min-width:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

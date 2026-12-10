@@ -159,12 +159,22 @@
     });
   }
 
+  /* Stations often send their name or a slogan where the song would be ("Kossuth Radio", "Zeneben
+     elso!", "Danko Radio – a magyar zene radioja"). A song names an artist and a title: "A - B". */
+  function plain(s) { s = String(s || '').toLowerCase(); try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { /* old TV */ } return s.replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function song(t, station) {
+    var full = plain(station), n = full.replace(/\b(radio|fm|hd)\b/g, ' ').replace(/\s+/g, ' ').trim(), parts;
+    if (!t || !/\s[-\u2013\u2014]\s/.test(t)) return null;
+    parts = t.split(/\s[-\u2013\u2014]\s/).map(plain);
+    if (parts.some(function (x) { return x === full || x === n; })) return null;
+    return t;
+  }
   function once(url, done) {
     if (/\.m3u8?(\?|#|$)/i.test(url)) hls(url, done, 0);
     else read(url, ICY_MAX, { 'Icy-MetaData': '1' }, function (s) { done(s ? icy(s) : null); });
   }
   /* Calls on(title) with what plays now ('' when nothing is known), until stop(). One at a time. */
-  function watch(url, on) {
+  function watch(url, on, station) {
     var me = { url: url, misses: 0, timer: null, off: false };
     stop();
     cur = me;
@@ -173,6 +183,7 @@
       if (document.hidden) { me.timer = setTimeout(tick, EVERY); return; }
       once(url, function (t) {
         if (me.off) return;
+        t = song(t, station || '');
         if (t) me.misses = 0; else me.misses++;
         on(t || '');
         if (me.misses < GIVE_UP) me.timer = setTimeout(tick, EVERY);
@@ -183,5 +194,5 @@
   }
   function stop() { if (cur) { cur.off = true; clearTimeout(cur.timer); cur = null; } }
 
-  window.FrameRadioMeta = { watch: watch, stop: stop, _icy: icy, _id3: function (s) { return joined(id3(bytes(s, 0, s.length))); }, _segment: fromSegment, _playlist: fromPlaylist };
+  window.FrameRadioMeta = { watch: watch, stop: stop, _icy: icy, _id3: function (s) { return joined(id3(bytes(s, 0, s.length))); }, _segment: fromSegment, _playlist: fromPlaylist, _song: song };
 })();
