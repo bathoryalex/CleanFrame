@@ -40,6 +40,10 @@ function mockBridge() {
   };
 }
 
+// index.html as scripts/build-android.py writes it: its viewport, android.js before fork.js.
+const VIEWPORT = /^VIEWPORT = '(.*)'$/m.exec(readFileSync(root + 'scripts/build-android.py', 'utf8'))[1];
+const android = html => html.replace(/<meta name="viewport"[^>]*>/, VIEWPORT).replace('<script src="fork.js"></script>', '<script src="android.js"></script>\n<script src="fork.js"></script>');
+
 const preview = await openPreview();
 const errors = [];
 try {
@@ -47,7 +51,7 @@ try {
   page.on('pageerror', e => errors.push(String(e)));
   await page.route('**/home/', async route => {
     const res = await route.fetch(), html = await res.text();
-    await route.fulfill({ response: res, body: html.replace('<script src="fork.js"></script>', '<script src="android.js"></script>\n<script src="fork.js"></script>') });
+    await route.fulfill({ response: res, body: android(html) });
   });
   await page.route('**/home/device.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/device.js', 'utf8') }));
   await page.route('**/home/android.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/android.js', 'utf8') }));
@@ -129,6 +133,19 @@ try {
   check('Choosing a sound track reaches the player; an unknown one is refused', live.picked === true && live.bad === false && live.calls.includes('avSelectAudio:2'), live.calls);
   check('Buffering is reported, a late event from the last channel is dropped, a failed start is an error', live.seen.join() === 'loading,playing,buffering,playing,2:loading,2:error' && live.stale, live.seen);
   check('Stopping stops and closes the native player', live.calls.slice(-2).join() === 'avStop,avClose', live.calls);
+
+  // A phone-sized WebView: the stage fits the screen instead of widening the page.
+  const phone = await preview.browser.newContext({ viewport: { width: 915, height: 412 }, isMobile: true, hasTouch: true });
+  const pp = await phone.newPage();
+  await pp.route('**/home/', async route => { const res = await route.fetch(); await route.fulfill({ response: res, body: android(await res.text()) }); });
+  await pp.route('**/home/device.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/device.js', 'utf8') }));
+  await pp.route('**/home/android.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/android.js', 'utf8') }));
+  await pp.addInitScript(mockBridge);
+  await pp.goto(preview.baseURL + '/home/');
+  await pp.waitForFunction(() => window.ShoreQA && ShoreQA.ready && ShoreQA.ready(), null, { timeout: 15000 });
+  const fitted = await pp.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return { iw: innerWidth, vw: visualViewport.width, w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), bottom: Math.round(r.bottom) }; });
+  check('On a phone-sized screen the whole stage fits, not zoomed in', fitted.iw === 915 && fitted.vw === 915 && fitted.right <= 915 && fitted.bottom <= 412 && fitted.h >= 410, fitted);
+  await phone.close();
 
   check('No page errors', errors.length === 0, errors);
 } finally {

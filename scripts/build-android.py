@@ -26,6 +26,9 @@ LOCAL = ROOT / '.local' / 'android'
 PROJECT = ROOT / 'android'
 WWW = PROJECT / 'app' / 'src' / 'main' / 'assets' / 'www'
 DIST = ROOT / 'dist'
+# A WebView widens the page to fit the 1920 px stage before main.js scales it, and then scales it for
+# that width: the app shows zoomed in and runs off the screen. A fixed scale keeps the viewport the screen's.
+VIEWPORT = '<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no">'
 
 
 def version():
@@ -54,6 +57,9 @@ def www():
     tag = '<script src="fork.js"></script>'
     if html.count(tag) != 1:
         raise SystemExit('index.html: fork.js script tag not found once')
+    html, n = re.subn(r'<meta name="viewport"[^>]*>', VIEWPORT, html)
+    if n != 1:
+        raise SystemExit('index.html: viewport meta not found once')
     index.write_text(html.replace(tag, '<script src="android.js"></script>\n' + tag))
 
 

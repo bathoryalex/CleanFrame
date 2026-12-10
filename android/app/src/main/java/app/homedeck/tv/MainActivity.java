@@ -61,6 +61,10 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         // The layout is a fixed 1920 × 1080 stage scaled to the screen; Android's font size must not grow it.
         s.setTextZoom(100);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(false);
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
         s.setUserAgentString(s.getUserAgentString() + " HomeDeckAndroid/" + BuildConfigInfo.version(this));
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
