@@ -641,6 +641,7 @@
       emit('loading');
       a.prepareAsync(function () {
         if (player.url !== url) return;
+        keptFor(url);
         try { a.play(); player.played = true; emit('playing'); } catch (e) { emit('error', e.name || String(e)); }
       }, function (e) { if (player.url === url) emit('error', String(e && (e.name || e) || '')); });
     } catch (e) { emit('error', e.name || String(e)); }
@@ -733,13 +734,17 @@
     return true;
   }
   /* Once a channel plays: the track kept for it, when the stream has it and it is not playing already. */
-  function keptAudio(n) {
-    var c = channel(n), want = c && state.audio[c.url], t, i, pick = null;
+  /* Chosen twice: once the stream is prepared, before it plays (the player starts with it), and again
+     once it plays, whatever the player reports as playing: a TV was seen to report the kept track
+     while it played the stream's first. */
+  function keptFor(url) {
+    var want = state.audio[url], t, i;
     if (!want) return false;
     t = audio();
-    for (i = 0; i < t.list.length; i++) if (want === 'lang:' + t.list[i].lang || want === 'at:' + i) { pick = t.list[i]; break; }
-    return !!pick && pick.index !== t.cur && selectAudio(pick.index);
+    for (i = 0; i < t.list.length; i++) if (want === 'lang:' + t.list[i].lang || want === 'at:' + i) return selectAudio(t.list[i].index);
+    return false;
   }
+  function keptAudio(n) { var c = channel(n); return !!c && c.url === player.url && keptFor(c.url); }
   function stop() {
     var a = av();
     player.url = ''; player.on = null;

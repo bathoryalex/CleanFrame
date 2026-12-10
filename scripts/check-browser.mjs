@@ -2169,16 +2169,17 @@ try {
   await run('Live TV: a stream’s sound tracks, chosen from the banner and kept for the channel', async () => {
     await page();
     /* A stand-in AVPlay: Film Night carries three sound tracks (Hungarian 5.1, English, one without a
-       language), Harbour News one; each opening plays the first. */
-    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', cur: 1, sel: [] };
+       language), Harbour News one; each opening plays the first. Like a TV seen doing so, it goes on
+       reporting the track last chosen after the next opening (rep), while it plays the first (cur). */
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', cur: 1, rep: 1, sel: [] };
       window.__tracks = () => /fn\.m3u8/.test(__av.url) ? [{ index: 1, type: 'AUDIO', extra_info: JSON.stringify({ language: 'hun', fourCC: 'AC3', channels: '6' }) },
         { index: 2, type: 'AUDIO', extra_info: JSON.stringify({ language: 'eng', fourCC: 'AAC', channels: '2' }) }, { index: 3, type: 'AUDIO', extra_info: JSON.stringify({ language: 'und', fourCC: 'AAC', channels: '1' }) }]
         : [{ index: 1, type: 'AUDIO', extra_info: JSON.stringify({ language: 'hun', fourCC: 'AAC', channels: '2' }) }];
       window.webapis = { avplay: { open(u) { __av.url = u; __av.cur = 1; }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
-        setStreamingProperty() {}, setBufferingParam() {}, play() {}, pause() {}, stop() {}, close() {},
+        setStreamingProperty() {}, setBufferingParam() {}, play() { __av.sel.push('play'); }, pause() {}, stop() {}, close() {},
         getTotalTrackInfo() { return [{ index: 0, type: 'VIDEO', extra_info: '{}' }].concat(__tracks()); },
-        setSelectTrack(type, i) { __av.sel.push(type + ':' + i); __av.cur = i; },
-        getCurrentStreamInfo() { return [{ index: __av.cur, type: 'AUDIO', extra_info: '{}' }, { index: 0, type: 'VIDEO', extra_info: JSON.stringify({ Width: '1920', Height: '1080', Bit_rate: '5000000' }) }]; } } };` }));
+        setSelectTrack(type, i) { __av.sel.push(type + ':' + i); __av.cur = __av.rep = i; },
+        getCurrentStreamInfo() { return [{ index: __av.rep, type: 'AUDIO', extra_info: '{}' }, { index: 0, type: 'VIDEO', extra_info: JSON.stringify({ Width: '1920', Height: '1080', Bit_rate: '5000000' }) }]; } } };` }));
     const playlist = ['#EXTM3U', '#EXTINF:-1 tvg-country="HU",Harbour News', 'http://iptv.example/live/hn.m3u8', '#EXTINF:-1 tvg-country="HU",Film Night', 'http://iptv.example/live/fn.m3u8'].join('\n') + '\n';
     const H = { 'Access-Control-Allow-Origin': '*' };
     await current.route('http://iptv.example/**', route => route.request().url().endsWith('/list.m3u8') ? route.fulfill({ headers: H, contentType: 'text/plain', body: playlist })
@@ -2194,6 +2195,7 @@ try {
     await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
     await nav('ok');
     await current.waitForFunction(() => /hn\.m3u8$/.test(__av.url) && document.querySelector('.ltv-banner.is-on .ltv-q'));
+    check('The next programme’s line ends before the chips', await current.evaluate(() => { const n = document.querySelector('.ltv-banner .ltv-epg-next'), m = document.querySelector('.ltv-banner .ltv-bmeta'); return !n || parseFloat(n.style.paddingRight) >= m.offsetWidth; }));
     check('One sound track: no sound track chip and no hint for it', !(await chip()) && !/Sound track/.test(await hint()), [await chip(), await hint()]);
     await key(427);
     await current.waitForFunction(() => /fn\.m3u8$/.test(__av.url) && document.querySelector('.ltv-banner.is-on .ltv-q.is-audio'));
@@ -2204,13 +2206,14 @@ try {
     check('Right lists the tracks by language, with codec and channels, the playing one ticked and focused', same(await pick(), ['Hungarian (AC3 · 6-channel) ✓*', 'English (AAC · stereo)', 'Sound track 3 (AAC · mono)']), await pick());
     check('The picker has no letter hint and names what the TV keeps', !/Letters/.test(await hint()) && await current.evaluate(() => /keeps the choice for this channel/.test(document.querySelector('.ltv-pick').textContent)), await hint());
     await nav('down', 'ok');
-    check('OK switches to the English track and the TV keeps it for the channel by its language', await current.evaluate(() => __av.sel.join('|') === 'AUDIO:2' && !document.querySelector('.ltv-pick.is-on'))
+    check('OK switches to the English track and the TV keeps it for the channel by its language', await current.evaluate(() => __av.sel.join('|') === 'play|play|AUDIO:2' && !document.querySelector('.ltv-pick.is-on'))
       && (await saved()).audio['http://iptv.example/live/fn.m3u8'] === 'lang:eng' && await chip() === 'English · 3 sound tracks', [await current.evaluate(() => __av.sel), (await saved()).audio, await chip()]);
     await key(428);
     await current.waitForFunction(() => /hn\.m3u8$/.test(__av.url));
     await key(427);
     await current.waitForFunction(() => /fn\.m3u8$/.test(__av.url) && /English/.test((document.querySelector('.ltv-banner.is-on .ltv-q.is-audio') || {}).textContent || ''), null, { timeout: 8000 });
-    check('Back on the channel, the kept language plays again by itself', await current.evaluate(() => __av.sel.join('|') === 'AUDIO:2|AUDIO:2' && __av.cur === 2), await current.evaluate(() => __av.sel));
+    await current.waitForFunction(() => __av.sel.length >= 6);
+    check('Back on the channel, the kept language is chosen before it plays, and again once it plays though the player says it is on', await current.evaluate(() => __av.sel.slice(3).join('|') === 'AUDIO:2|play|AUDIO:2' && __av.cur === 2), await current.evaluate(() => __av.sel));
     await nav('ok');
     await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-row.is-focus'));
     await nav('right');
