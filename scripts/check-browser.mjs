@@ -2661,7 +2661,7 @@ try {
     r = await open(owner + 'spotify/?code=SPx&state=framehome-sp-abc', true);
     check('The same return address in a fresh tab gets the note', r.locked); await r.c.close();
     r = await open(owner + 'send/#framehome-abcdefghij&o=' + key, 'real');
-    check('The published lock lists one TV and turns any other away', r.locked && !r.ran && /CODES = \['[0-9A-F]{4}(-[0-9A-F]{4}){3}'\]/.test(readFileSync(root + 'docs/lock.js', 'utf8'))); await r.c.close();
+    check('The published lock lists the owner’s TVs (codes only) and turns any other away', r.locked && !r.ran && /CODES = \['[0-9A-F]{4}(-[0-9A-F]{4}){3}'(, '[0-9A-F]{4}(-[0-9A-F]{4}){3}')*\]/.test(readFileSync(root + 'docs/lock.js', 'utf8'))); await r.c.close();
     r = await open('https://example.github.io/CleanFrame/send/#framehome-abcdefghij', true);
     check('On any other address, such as a fork’s own Pages, the lock does nothing', !r.locked && r.ran); await r.c.close();
   });
