@@ -8,9 +8,9 @@
      removed: from the edge inwards, only through pixels close to it, so white lettering inside the logo
      stays. Pixels on the logo's soft edge turn partly transparent instead of keeping a pale fringe.
    - Empty margins are cut off, so the logo fills its tile.
-   - A logo that is then dark and colourless (black lettering) is turned light cream, so it shows on the
-     dark glass; a deep-coloured one (navy lettering) is marked dark and gets a light pane (in the
-     stylesheet). Bright and coloured logos, badges included, sit on the glass itself.
+   - Dark ink with nothing light in it (black or navy lettering) is lifted, so it shows on the dark glass:
+     black turns the HomeDeck cream, colours keep their hue and turn brighter. Bright and coloured logos,
+     and dark badges with light lettering in them, sit on the glass as they are.
 
    Coloured backgrounds (a red badge, a photo) are part of the logo and are left alone. The picture is
    read through a canvas, which the browser only allows when the logo's server sends CORS headers; a
@@ -53,31 +53,34 @@
     for (i = 0; i < list.length; i++) { try { list[i](cache[url], url); } catch (e) {} }
   }
 
-  /* -> { src: a PNG data address, or '' to keep the logo's own, dark: true when it wants the light pane } */
+  /* -> { src: a PNG data address, or '' to keep the logo's own, dark: true when it is dark ink that could
+     not be lifted (then it gets the light pane) } */
   function look(img) {
     var nw = img.naturalWidth || img.width || MAX_W, nh = img.naturalHeight || img.height || MAX_H;
     var s = Math.min(MAX_W / nw, MAX_H / nh, 3), w = Math.max(1, Math.round(nw * s)), h = Math.max(1, Math.round(nh * s));
-    var cv = document.createElement('canvas'), cx, data, d, keyed, box, tone, wasDark, src = '';
+    var cv = document.createElement('canvas'), cx, data, d, paper, keyed, box, tone, wasDark, src = '';
     cv.width = w; cv.height = h;
     cx = cv.getContext('2d');
     cx.drawImage(img, 0, 0, w, h);
     data = cx.getImageData(0, 0, w, h); /* throws when the server does not allow it */
     d = data.data;
-    keyed = unback(d, w, h);
-    tone = measure(d, w, h);
+    paper = unback(d, w, h); keyed = !!paper;
+    tone = measure(d, w, h, paper && paper[0] > 128 ? paper : null);
     if (!tone.n || (keyed && tone.n < w * h * 0.01)) return keyed ? { src: '', dark: false } : null;
-    wasDark = tone.dark;
-    if (tone.dark && tone.grey) { lighten(d); tone.dark = false; keyed = true; }
+    /* Dark ink with nothing light in it (black or navy lettering) would vanish on the dark glass, so it
+       is lifted; a dark badge with light lettering in it shows as it is. */
+    wasDark = tone.dark && tone.light < 0.08;
+    if (wasDark) { lift(d); keyed = true; }
     box = tone.box;
-    if (!keyed && box[0] === 0 && box[1] === 0 && box[2] === w - 1 && box[3] === h - 1) return { src: '', dark: wasDark };
+    if (!keyed && box[0] === 0 && box[1] === 0 && box[2] === w - 1 && box[3] === h - 1) return { src: '', dark: false };
     if (pictures >= MAX_PICTURES) return { src: '', dark: wasDark };
     cx.putImageData(data, 0, 0);
     src = crop(cv, box, w, h);
     if (src) pictures++;
-    return { src: src, dark: src ? tone.dark : wasDark };
+    return { src: src, dark: src ? false : wasDark };
   }
 
-  /* Removes a flat white or black background from the edge inwards. -> true when it removed one */
+  /* Removes a flat white or black background from the edge inwards. -> its colour when it removed one */
   function unback(d, w, h) {
     var edge = [], x, y, i, n, opaque = 0, rs = [], gs = [], bs = [], bg, close = 0, seen, stack, p, k, dist, t, a, nx, ny;
     for (x = 0; x < w; x++) { edge.push(x); if (h > 1) edge.push((h - 1) * w + x); }
@@ -87,12 +90,12 @@
       if (d[i + 3] < 200) continue;
       opaque++; rs.push(d[i]); gs.push(d[i + 1]); bs.push(d[i + 2]);
     }
-    if (opaque < edge.length * 0.6) return false;
+    if (opaque < edge.length * 0.6) return null;
     bg = [median(rs), median(gs), median(bs)];
-    if (Math.max(bg[0], bg[1], bg[2]) - Math.min(bg[0], bg[1], bg[2]) > 28) return false;
-    if (Math.min(bg[0], bg[1], bg[2]) < 200 && Math.max(bg[0], bg[1], bg[2]) > 50) return false;
+    if (Math.max(bg[0], bg[1], bg[2]) - Math.min(bg[0], bg[1], bg[2]) > 28) return null;
+    if (Math.min(bg[0], bg[1], bg[2]) < 200 && Math.max(bg[0], bg[1], bg[2]) > 50) return null;
     for (n = 0; n < rs.length; n++) if (Math.max(Math.abs(rs[n] - bg[0]), Math.abs(gs[n] - bg[1]), Math.abs(bs[n] - bg[2])) <= FAR) close++;
-    if (close < edge.length * 0.75) return false;
+    if (close < edge.length * 0.75) return null;
     seen = new Uint8Array(w * h);
     stack = [];
     for (n = 0; n < edge.length; n++) { seen[edge[n]] = 1; stack.push(edge[n]); }
@@ -112,38 +115,46 @@
         seen[ny * w + nx] = 1; stack.push(ny * w + nx);
       }
     }
-    return true;
+    return bg;
   }
 
-  /* How bright and how colourful the logo is where it is not transparent, and the box it fills. Bright
-     means its strongest colour channel, so a red or green badge counts as bright enough for the dark
-     glass; only black, dark grey and deep navy lettering count as dark. */
-  function measure(d, w, h) {
-    var x, y, i, a, top, lum = 0, sat = 0, weight = 0, n = 0, box = [w, h, -1, -1];
+  /* How bright the logo is where it is not transparent (its strongest colour channel, so a red or green
+     badge counts as bright), what share of it is near white, and the box it fills. With a white background
+     removed, paper left inside the letters (the hole of an O) does not count as light. */
+  function measure(d, w, h, paper) {
+    var x, y, i, a, top, lum = 0, light = 0, weight = 0, n = 0, box = [w, h, -1, -1];
     for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
       i = (y * w + x) * 4; a = d[i + 3];
       if (a <= 24) continue;
       n++;
       if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (x > box[2]) box[2] = x; if (y > box[3]) box[3] = y;
       a /= 255;
-      top = Math.max(d[i], d[i + 1], d[i + 2]);
-      lum += a * top / 255;
-      sat += a * (top - Math.min(d[i], d[i + 1], d[i + 2])) / 255;
+      top = Math.max(d[i], d[i + 1], d[i + 2]) / 255;
+      lum += a * top;
+      if (top > 0.7 && top * 255 - Math.min(d[i], d[i + 1], d[i + 2]) < 60 && !(paper && Math.max(Math.abs(d[i] - paper[0]), Math.abs(d[i + 1] - paper[1]), Math.abs(d[i + 2] - paper[2])) <= NEAR)) light += a;
       weight += a;
     }
-    return { n: n, box: box, dark: !!weight && lum / weight < 0.45, grey: !!weight && sat / weight < 0.12 };
+    return { n: n, box: box, dark: !!weight && lum / weight < 0.45, light: weight ? light / weight : 0 };
   }
 
-  /* Black lettering turns the HomeDeck cream. Its darkness becomes its opacity, so the paper inside the
-     letters (the hole of an O, which the background removal does not reach) turns clear too, and greys
-     turn see-through cream. */
-  function lighten(d) {
-    var i, v;
+  /* Lifts dark ink, pixel by pixel. Colourless pixels turn the HomeDeck cream, their darkness becoming
+     their opacity, so the paper inside the letters (the hole of an O, which the background removal does
+     not reach) turns clear and greys turn see-through cream. Coloured pixels keep their hue and are
+     brightened (navy turns a clear blue), so a red dot in a black logo stays red. */
+  function lift(d) {
+    var i, v, top, low, f;
     for (i = 0; i < d.length; i += 4) {
       if (!d[i + 3]) continue;
-      v = 1 - (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
-      d[i] = 246; d[i + 1] = 241; d[i + 2] = 231;
-      d[i + 3] = Math.round(d[i + 3] * Math.min(1, v * 1.15));
+      top = Math.max(d[i], d[i + 1], d[i + 2]); low = Math.min(d[i], d[i + 1], d[i + 2]);
+      if (top - low < 40) {
+        v = 1 - (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+        d[i] = 246; d[i + 1] = 241; d[i + 2] = 231;
+        d[i + 3] = Math.round(d[i + 3] * Math.min(1, v * 1.15));
+      } else if (top < 220) {
+        /* scaled until its strongest channel is 220, then a fifth of the way towards white */
+        f = 220 / Math.max(top, 1);
+        d[i] = clamp(d[i] * f * 0.8 + 51); d[i + 1] = clamp(d[i + 1] * f * 0.8 + 51); d[i + 2] = clamp(d[i + 2] * f * 0.8 + 51);
+      }
     }
   }
 

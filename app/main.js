@@ -3641,15 +3641,22 @@
   /* Live TV's own layer over everything. With AVPlay the picture is drawn under the page, so the page
      turns transparent there (html.ltv-av) and only the list, the banner and the status sit on top. */
   var ltEl = $('liveTv'), ltScreen = $('ltvScreen'), ltStatus = $('ltvStatus'), ltBannerEl = $('ltvBanner'), ltPanel = $('ltvPanel'), ltGroupsEl = $('ltvGroups'), ltChansEl = $('ltvChans'), ltHint = $('ltvHint');
-  /* Every logo sits on the same glass tile; without one (or when it does not load), the channel's
-     initials stand in. Each logo is looked at once (assets/channel-logo.js): a flat white or black
+  /* Every logo sits on the same glass tile; a well-known channel's comes from the Commons book
+     (assets/logo-book.js) before the playlist's own. Without one (or when it does not load), the
+     channel's initials stand in. Each logo is looked at once (assets/channel-logo.js): a flat white or black
      background is made transparent, black lettering turns light, a dark coloured logo gets a light pane.
      Until then, and when the logo's server does not allow it (no CORS), the logo shows as it is. */
   function ltLogo(c) {
-    var url = c && c.logo || '', got = url && window.FrameLogo ? FrameLogo.process(url, ltLogoReady) : null;
-    return '<span class="ltv-logo' + (url ? '' : ' is-none') + (got && got.dark ? ' is-dark' : '') + '">' + (url ? '<img alt="" data-logo="' + esc(url) + '" src="' + esc(got && got.src || url) + '" onerror="this.parentNode.className+=\' is-none\';this.parentNode.removeChild(this)">' : '')
+    var own = c && c.logo || '', book = window.FrameLogoBook ? FrameLogoBook.find(c) : '', url = book || own, got = url && window.FrameLogo ? FrameLogo.process(url, ltLogoReady) : null;
+    return '<span class="ltv-logo' + (url ? '' : ' is-none') + (got && got.dark ? ' is-dark' : '') + '">' + (url ? '<img alt="" data-logo="' + esc(url) + '"' + (book && own ? ' data-own="' + esc(own) + '"' : '') + ' src="' + esc(got && got.src || url) + '" onerror="ltLogoFailed(this)">' : '')
       + '<span class="ltv-ini">' + esc(ltInitials(c && c.name || '')) + '</span></span>';
   }
+  /* A Commons logo that does not load falls back to the playlist's own; without one, the initials. */
+  window.ltLogoFailed = function (el) {
+    var own = el.getAttribute('data-own');
+    if (own) { el.removeAttribute('data-own'); el.setAttribute('data-logo', own); el.setAttribute('src', own); return; }
+    el.parentNode.className += ' is-none'; el.parentNode.removeChild(el);
+  };
   function ltLogoReady(got, url) {
     Array.prototype.forEach.call(document.querySelectorAll('.ltv-logo img[data-logo]'), function (el) {
       var tile = el.parentNode;

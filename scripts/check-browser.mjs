@@ -270,6 +270,10 @@ async function page(options = {}) {
     current.__icsFetched = route.request().url();
     return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'text/calendar', body: ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:x', 'SUMMARY:Fogorvos', 'DTSTART:' + stamp, 'DURATION:PT1H', 'END:VEVENT'].concat(current.__icsExtra || [], ['END:VCALENDAR']).join('\r\n') }); });
   await current.route('https://i.scdn.co/**', route => route.fulfill({ contentType: 'image/jpeg', body: readFileSync(root + 'scripts/fixtures/still-red.jpg') }));
+  // Live TV's Commons logos: a local stand-in, so checks never leave the machine.
+  current.__commons = [];
+  await current.route('https://upload.wikimedia.org/**', route => { current.__commons.push(route.request().url());
+    return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="330" height="150"><rect x="20" y="20" width="290" height="110" rx="20" fill="#2b6cd8"/><rect x="60" y="60" width="210" height="30" fill="#fff"/></svg>' }); });
   // The weather caption is optional; answer it locally so checks never leave the machine.
   // Weather: the current hour and 48 more, six days; dry unless a check sets __wx.rainIn (hours from now).
   current.__wx = { rainIn: null, base: null };
@@ -1634,13 +1638,15 @@ try {
     const now = Date.now(), min = 60000, stamp = t => new Date(t + 3600000).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0100';
     const prog = (ch, a, b, title, desc) => '  <programme start="' + stamp(now + a * min) + '" stop="' + stamp(now + b * min) + '" channel="' + ch + '">\n    <title lang="hu">' + title + '</title>\n' + (desc ? '    <desc lang="hu">' + desc + '</desc>\n' : '') + '  </programme>\n';
     /* Sample logos, 200 × 100: black lettering (a frame with a hole) on white; a red badge with a white
-       window on white; a white disc on black; a red full badge; a navy bar on transparent; and one from a
-       server without CORS. */
+       window on white; a white disc on black; a red full badge; a navy bar, a black bar with a red square, and a black
+       badge with a white window, on transparent; and one from a server without CORS. */
     const svgOf = (bg, body) => '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="' + bg + '"/>' + body + '</svg>';
     const logoSvg = { 'ink.svg': svgOf('#fff', '<path fill="#000" fill-rule="evenodd" d="M40 20h120v60H40zM70 40v20h60V40z"/>'),
       'badge.svg': svgOf('#fefefe', '<path fill="#d0021b" fill-rule="evenodd" d="M50 25h100v50H50zM85 40v20h30V40z"/>'), 'night.svg': svgOf('#000', '<circle cx="100" cy="50" r="30" fill="#fff"/>'),
       'red.svg': svgOf('#d0021b', '<rect x="60" y="30" width="80" height="40" fill="#fff"/>'), 'nocors.svg': svgOf('#fff', '<rect x="60" y="30" width="80" height="40" fill="#000"/>'),
-      'navy.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="30" y="40" width="140" height="20" fill="#14215a"/></svg>' };
+      'navy.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="30" y="40" width="140" height="20" fill="#14215a"/></svg>',
+      'dot.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="20" y="40" width="100" height="20" fill="#111"/><rect x="140" y="30" width="40" height="40" fill="#e01020"/></svg>',
+      'blackbadge.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="30" y="20" width="140" height="60" fill="#000"/><rect x="60" y="38" width="80" height="24" fill="#fff"/></svg>' };
     const longDesc = 'A sample film about a quiet harbour town and the people who keep its lighthouse running through one long winter. '.repeat(13).trim();
     const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE tv SYSTEM "xmltv.dtd">\n<tv>\n'
       + '  <channel id="m1.HD.hu"><display-name lang="hu">M1 HD</display-name></channel>\n  <channel id="Viasat.3.hu"><display-name>Viasat 3</display-name></channel>\n  <channel id="Sample.hu"><display-name>Sample</display-name></channel>\n  <channel id="Other.hu"><display-name>Other</display-name></channel>\n'
@@ -1678,12 +1684,12 @@ try {
     await new Promise(ok => plain.listen(0, '127.0.0.1', ok));
     const plainUrl = 'http://127.0.0.1:' + plain.address().port + '/logo/nocors.svg';
     current.__expectedFailures.push('/logo/nocors.svg');
-    const logos = await current.evaluate(plainUrl => Promise.all(['ink', 'badge', 'night', 'red', 'navy', 'nocors'].map(n => new Promise(done => {
+    const logos = await current.evaluate(plainUrl => Promise.all(['ink', 'badge', 'night', 'red', 'navy', 'dot', 'blackbadge', 'nocors'].map(n => new Promise(done => {
       const url = n === 'nocors' ? plainUrl : 'http://iptv.example/logo/' + n + '.svg?unit', read = got => {
         if (!got.src) return done({ n, src: '', dark: got.dark });
         const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
           const px = (fx, fy) => [...x.getImageData(Math.min(img.width - 1, Math.floor(fx * img.width)), Math.min(img.height - 1, Math.floor(fy * img.height)), 1, 1).data];
-          done({ n, src: 'png', dark: got.dark, w: img.width, h: img.height, corner: px(0, 0), edge: px(0.05, 0.5), mid: px(0.5, 0.5) }); };
+          done({ n, src: 'png', dark: got.dark, w: img.width, h: img.height, corner: px(0, 0), edge: px(0.05, 0.5), mid: px(0.5, 0.5), right: px(0.92, 0.5) }); };
         img.src = got.src; };
       const now = FrameLogo.process(url, read); if (now) read(now); }))), plainUrl);
     plain.close();
@@ -1694,7 +1700,9 @@ try {
       && L.badge.mid[3] === 255 && L.badge.mid[0] > 240 && L.badge.mid[1] > 240 && L.badge.w < 150, L.badge);
     check('A black background is cut away too, and a light logo needs no pane', L.night.src === 'png' && !L.night.dark && L.night.corner[3] === 0 && L.night.mid[3] === 255 && L.night.mid[0] > 240, L.night);
     check('A coloured badge is the logo itself and is left as it is, on the glass; a logo whose server does not allow reading it stays too', L.red.src === '' && !L.red.dark && !L.badge.dark && L.nocors.src === '' && !L.nocors.dark, logos);
-    check('Deep navy lettering keeps its colour and is marked for the light pane', L.navy.src === 'png' && L.navy.dark && L.navy.mid[2] > 80 && L.navy.mid[3] === 255, L.navy);
+    check('Deep navy lettering keeps its hue and turns a clear blue, with no pane', L.navy.src === 'png' && !L.navy.dark && L.navy.mid[2] > 180 && L.navy.mid[2] > L.navy.mid[0] + 60 && L.navy.mid[3] === 255, L.navy);
+    check('In a black logo with a red mark, the black turns cream and the red stays red', L.dot.src === 'png' && !L.dot.dark && L.dot.edge[0] === 246 && L.dot.edge[3] > 240 && L.dot.right[0] > 200 && L.dot.right[1] < 80 && L.dot.right[3] === 255, L.dot);
+    check('A black badge with white lettering in it is left black, only its empty margin cropped', L.blackbadge.src === 'png' && !L.blackbadge.dark && L.blackbadge.edge[0] < 20 && L.blackbadge.edge[3] === 255 && L.blackbadge.mid[0] > 240 && L.blackbadge.w < 200, L.blackbadge);
     check('Each row says what is on now, or when the next programme starts; guide ids that differ from the playlist’s still match', r[0].prog === 'Evening News & Weather' && r[1].prog === 'Crime Hour' && /^\d{1,2}:\d\d Morning Show$/.test(r[2].prog) && !r[3].prog && !r[4].prog, r);
     check('Programmes of channels not in the list are not kept', await current.evaluate(() => FrameIPTV.guide().state === 'ready' && FrameIPTV.guide().channels === 3));
     await nav('ok');
