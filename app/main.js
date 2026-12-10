@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.67.0';
+  var APP_VERSION = '0.67.1';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2509,7 +2509,7 @@
   var lt = { phase: '', url: '', detail: '', pair: null, err: '', added: null, st: '', why: '', panel: false, col: 'channels', g: 0, i: 0, pg: 0, now: -1, banner: 0, bannerTimer: null, keys: false,
     menu: null, grid: null, paused: 0, pauseTimer: null, resumed: 0, tunedAt: 0, slowTimer: null, info: null, pick: null, back: null, hold: null };
   var LT_ROWS = 11, LIVE_KEYS = { chup: 1, chdown: 1, guide: 1, playpause: 1, play: 1, pause: 1, info: 1 }, LIVE_MEDIA = { playpause: 'MediaPlayPause', play: 'MediaPlay', pause: 'MediaPause', info: 'Info' }, ltCache = { at: -1, lang: '', marks: -1, groups: null };
-  var GRID_ROWS = 7, GRID_SPAN = 150 * 60000, GRID_STEP = 30 * 60000, GRID_W = 1372, PICK_ROWS = 9, LT_NAME_MAX = 40;
+  var LTG_ROWS = 7, GRID_SPAN = 150 * 60000, GRID_STEP = 30 * 60000, GRID_W = 1372, PICK_ROWS = 9, LT_NAME_MAX = 40;
   function liveOn() { return !!(FI && FI.connected()); }
   /* What the server sent instead, e.g. "a web page · text/html · 3 KB": no content, so nothing secret. */
   function livetvWhat() {
@@ -2828,7 +2828,7 @@
     if (k === 'info') { gr.desc = { y: 0 }; return; }
     if (k === 'back' || k === 'guide') { lt.grid = null; return; }
     if (k === 'up' || k === 'down') gr.row = clamp(gr.row + (k === 'up' ? -1 : 1), 0, list.length - 1);
-    else if (k === 'chup' || k === 'chdown') gr.row = clamp(gr.row + (k === 'chup' ? -GRID_ROWS : GRID_ROWS), 0, list.length - 1);
+    else if (k === 'chup' || k === 'chdown') gr.row = clamp(gr.row + (k === 'chup' ? -LTG_ROWS : LTG_ROWS), 0, list.length - 1);
     else if (k === 'right') {
       nx = FI.schedule(n, p ? p.e : gr.t + 1, max).filter(function (x) { return x.s > gr.t; })[0];
       gr.t = Math.min(max, nx ? nx.s : (p ? p.e : ltFloor(gr.t) + GRID_STEP));
@@ -3819,7 +3819,7 @@
     list = ltGridList();
     gr.row = clamp(gr.row, 0, Math.max(0, list.length - 1));
     end = gr.start + GRID_SPAN;
-    first = clamp(gr.row - Math.floor(GRID_ROWS / 2), 0, Math.max(0, list.length - GRID_ROWS));
+    first = clamp(gr.row - Math.floor(LTG_ROWS / 2), 0, Math.max(0, list.length - LTG_ROWS));
     focus = ltGridAt(list[gr.row], gr.t);
     ch = FI.channel(list[gr.row]);
     gr.cells = {};
@@ -3829,7 +3829,7 @@
     html = info + '<div class="ltg-head"><span class="ltg-day">' + esc(ltDayName(gr.start)) + '</span><div class="ltg-ticks">';
     for (x = gr.start; x < end; x += GRID_STEP) html += '<span style="left:' + ltGridX(x, gr.start) + 'px">' + esc(ltClock(x)) + '</span>';
     html += '</div></div><div class="ltg-rows">';
-    for (i = first; i < Math.min(list.length, first + GRID_ROWS); i++) {
+    for (i = first; i < Math.min(list.length, first + LTG_ROWS); i++) {
       n = list[i]; ch = FI.channel(n);
       progs = FI.schedule(n, gr.start, end);
       html += '<div class="ltg-row' + (i === gr.row ? ' is-focus' : '') + (n === lt.now ? ' is-now' : '') + '"><div class="ltg-ch"><span class="ltv-num">' + esc(String(ltNum(ch))) + '</span>' + ltLogo(ch) + '<span class="ltv-name">' + esc(ch.name) + '</span></div><div class="ltg-line">';

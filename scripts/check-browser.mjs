@@ -1561,6 +1561,9 @@ try {
     check('CH − in the list turns a page', await current.evaluate(() => /Sport 12/.test(document.querySelector('.ltv-chans .ltv-row.is-focus').textContent) && /Sport 14/.test([...document.querySelectorAll('.ltv-chans .ltv-row')].at(-1).textContent)));
     await nav('ok');
     await current.waitForFunction(() => /s12\.m3u8$/.test(__av.url));
+    await key(458);
+    check('The programme table shows seven channels of a long group', await current.evaluate(() => document.querySelectorAll('.ltv-grid.is-on .ltg-row').length === 7 && /Sport 12/.test(document.querySelector('.ltg-row.is-focus').textContent)), await current.evaluate(() => document.querySelectorAll('.ltg-row').length));
+    await key(458);
     await key(427); await key(427); await key(427);
     await current.waitForFunction(() => /s1\.m3u8$/.test(__av.url));
     check('CH + then stays in the group it was chosen from, and goes round', await current.evaluate(() => /Sport/.test(document.querySelector('.ltv-banner i').textContent)));
