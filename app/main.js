@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.74.2';
+  var APP_VERSION = '0.75.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2509,7 +2509,7 @@
      channel list over the picture and Back leaves. The list has the playlist's groups on the left and their
      channels on the right; only the rows in view are drawn, so long playlists stay quick. */
   var lt = { phase: '', url: '', detail: '', pair: null, err: '', added: null, st: '', why: '', panel: false, col: 'channels', g: 0, i: 0, pg: 0, now: -1, banner: 0, bannerTimer: null, keys: false,
-    menu: null, grid: null, paused: 0, pauseTimer: null, resumed: 0, tunedAt: 0, slowTimer: null, info: null, pick: null, back: null, hold: null, moving: false, alert: null, audio: null };
+    menu: null, grid: null, paused: 0, pauseTimer: null, resumed: 0, tunedAt: 0, slowTimer: null, info: null, pick: null, back: null, hold: null, moving: false, alert: null, audio: null, radio: false, song: '', songFor: -1 };
   var LT_ROWS = 11, LIVE_KEYS = { chup: 1, chdown: 1, guide: 1, playpause: 1, play: 1, pause: 1, info: 1 }, LIVE_MEDIA = { playpause: 'MediaPlayPause', play: 'MediaPlay', pause: 'MediaPause', info: 'Info' }, ltCache = { at: -1, lang: '', marks: -1, groups: null };
   var LOGO_ROWS = 7, LTG_ROWS = 7, GRID_SPAN = 150 * 60000, GRID_STEP = 30 * 60000, GRID_W = 1372, PICK_ROWS = 9, LT_NAME_MAX = 40;
   function liveOn() { return !!(FI && FI.connected()); }
@@ -2655,7 +2655,7 @@
   function ltTune(n, g) {
     var c = FI.channel(n);
     if (!c) return;
-    lt.now = n; lt.pg = g; lt.st = 'loading'; lt.why = ''; lt.panel = false; lt.menu = null; lt.grid = null; lt.pick = null; lt.info = null; lt.audio = null; lt.tunedAt = Date.now();
+    lt.now = n; lt.pg = g; lt.st = 'loading'; lt.why = ''; lt.panel = false; lt.menu = null; lt.grid = null; lt.pick = null; lt.info = null; lt.audio = null; lt.tunedAt = Date.now(); lt.radio = FI.radioGuess(n); ltSongStop();
     ltUnpause();
     FI.remember(n);
     ltBanner();
@@ -2668,7 +2668,7 @@
       if (st === 'error' && lt.resumed && Date.now() - lt.resumed < 20000) { lt.resumed = 0; ltTune(n, lt.pg); render(); return; }
       if (st === lt.st && detail === lt.why) return;
       lt.st = st; lt.why = detail;
-      if (st === 'playing') { ltBanner(); setTimeout(function () { if (lt.now === n && top().id === 'livetv') { lt.info = FI.info(); ltReadAudio(n); render(); } }, 1500); }
+      if (st === 'playing') { ltBanner(); if (lt.radio) ltSongStart(n); setTimeout(function () { if (lt.now === n && top().id === 'livetv') { lt.info = FI.info(); ltReadAudio(n); ltRadioCheck(n); render(); } }, 1500); }
       render();
     });
   }
@@ -2686,6 +2686,45 @@
     lt.resumed = Date.now();
     if (!FI.resume()) { lt.resumed = 0; ltTune(lt.now, lt.pg); return; }
     ltBanner();
+  }
+  /* ---------- radio ----------
+     A radio has no picture: its own screen shows instead (the logo, the name, what plays now), and
+     assets/radio-meta.js reads the song from the stream. Whether a channel is a radio is guessed before
+     it plays (assets/iptv.js radioGuess) and settled by the stream once it plays. */
+  function ltSongStart(n) {
+    var c = FI.channel(n);
+    if (!c || lt.songFor === n || !window.FrameRadioMeta) return;
+    lt.songFor = n; lt.song = '';
+    FrameRadioMeta.watch(c.url, function (t) { if (lt.now !== n || lt.songFor !== n) return; if (t !== lt.song) { lt.song = t; if (top().id === 'livetv') render(); } });
+  }
+  function ltSongStop() { if (window.FrameRadioMeta) FrameRadioMeta.stop(); lt.songFor = -1; lt.song = ''; }
+  function ltRadioCheck(n) {
+    var v = FI.hasVideo();
+    if (v === null) return;
+    lt.radio = !v;
+    if (lt.radio) ltSongStart(n); else ltSongStop();
+  }
+  /* A colour of its own for each station, from its name. */
+  function ltHue(s) { var h = 0, i; for (i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
+  function ltRenderRadio(c, show) {
+    var p, line, html, hue;
+    ltRadioEl.className = 'ltv-radio' + (show ? ' is-on' : '') + (lt.paused ? ' is-paused' : '');
+    if (!show) { if (ltRadioEl._for) { ltRadioEl.innerHTML = ''; ltRadioEl._for = ''; } return; }
+    p = FI.onAir(c.n);
+    line = lt.song ? '<span class="ltr-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>' + esc(lt.song) + '</b>'
+      : p && p.now ? '<em>' + esc(ltClock(p.now.s) + '–' + ltClock(p.now.e)) + '</em><b>' + esc(p.now.t) + '</b>' : '';
+    hue = ltHue(c.name);
+    /* The backdrop is drawn once per station, so its slow movement is not restarted by a new song. */
+    if (ltRadioEl._for !== c.url) {
+      ltRadioEl._for = c.url;
+      ltRadioEl.style.setProperty('--ltr-a', 'hsl(' + hue + ',62%,34%)');
+      ltRadioEl.style.setProperty('--ltr-b', 'hsl(' + (hue + 140) % 360 + ',58%,28%)');
+      ltRadioEl.style.setProperty('--ltr-c', 'hsl(' + (hue + 220) % 360 + ',54%,30%)');
+      ltRadioEl.innerHTML = '<div class="ltr-bg" aria-hidden="true"><i class="ltr-blob is-a"></i><i class="ltr-blob is-b"></i><i class="ltr-blob is-c"></i></div><div class="ltr-body"></div>';
+    }
+    html = '<div class="ltr-logo">' + ltLogo(c) + '</div><div class="ltr-copy"><p class="ltr-kicker">' + esc(T('Radio')) + ' · ' + esc(String(ltNum(c))) + '</p><h1>' + esc(c.name) + '</h1>'
+      + '<p class="ltr-song' + (lt.song ? ' is-song' : '') + '">' + (line || '<span class="ltr-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b class="is-quiet">' + esc(T('On air')) + '</b>') + '</p></div>';
+    setHTML(ltRadioEl.lastChild, html);
   }
   /* ---------- sound tracks ----------
      When a channel plays, the track kept for it is chosen (by its language), then the tracks are read
@@ -2757,7 +2796,7 @@
   /* Stops the picture (leaving, the Home button, the app going to the background). */
   function ltHalt() {
     if (!FI) return;
-    FI.stop(); lt.now = -1; lt.panel = false; lt.st = ''; lt.menu = null; lt.grid = null; lt.pick = null; lt.info = null; lt.moving = false; ltHoldEnd();
+    FI.stop(); ltSongStop(); lt.radio = false; lt.now = -1; lt.panel = false; lt.st = ''; lt.menu = null; lt.grid = null; lt.pick = null; lt.info = null; lt.moving = false; ltHoldEnd();
     clearTimeout(lt.bannerTimer); lt.bannerTimer = null; lt.banner = 0;
     clearTimeout(lt.slowTimer); lt.slowTimer = null; ltUnpause(); lt.resumed = 0;
   }
@@ -3975,7 +4014,7 @@
   }
   /* Live TV's own layer over everything. With AVPlay the picture is drawn under the page, so the page
      turns transparent there (html.ltv-av) and only the list, the banner and the status sit on top. */
-  var ltAlertEl = null, ltEl = $('liveTv'), ltScreen = $('ltvScreen'), ltStatus = $('ltvStatus'), ltBannerEl = $('ltvBanner'), ltPanel = $('ltvPanel'), ltGroupsEl = $('ltvGroups'), ltChansEl = $('ltvChans'), ltHint = $('ltvHint');
+  var ltAlertEl = null, ltEl = $('liveTv'), ltScreen = $('ltvScreen'), ltStatus = $('ltvStatus'), ltBannerEl = $('ltvBanner'), ltRadioEl = $('ltvRadio'), ltPanel = $('ltvPanel'), ltGroupsEl = $('ltvGroups'), ltChansEl = $('ltvChans'), ltHint = $('ltvHint');
   /* Every logo sits on the same glass tile; a well-known channel's comes from the Commons book
      (assets/logo-book.js) before the playlist's own. Without one (or when it does not load), the
      channel's initials stand in. Each logo is looked at once (assets/channel-logo.js): a flat white or black
@@ -4091,6 +4130,7 @@
       : wait ? ltSpinner(lt.st === 'reading' ? T('Reading the playlist…') : Date.now() - lt.tunedAt > 10000 ? T('Still connecting…') : '')
       : msg ? '<p>' + esc(msg) + '</p>' : '';
     setHTML(ltStatus, status);
+    ltRenderRadio(c, !!c && lt.radio && lt.st !== 'error' && lt.st !== 'ended');
     ltStatus.className = 'ltv-status' + (status ? ' is-on' : '') + (wait && !lt.paused ? ' is-wait' : '') + (lt.paused ? ' is-paused' : '');
     showBanner = !!c && !lt.panel && !lt.grid && (Date.now() < lt.banner || lt.st !== 'playing' || !!lt.paused);
     setHTML(ltBannerEl, c ? '<span class="ltv-bnum">' + esc(String(ltNum(c))) + '</span>' + ltLogo(c) + '<span class="ltv-bcopy"><b>' + esc(c.name) + (FI.isFav(c.n) ? LT_ICON.star : '') + '</b><i>' + esc((ltGroups()[lt.pg] || {}).name || '')

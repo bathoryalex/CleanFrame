@@ -2235,6 +2235,73 @@ try {
     await nav('right');
     check('Back in the picture, the tracks open again from Right', (await pick()).length === 3 && (await pick())[1] === 'English (AAC · stereo) ✓*', await pick());
   });
+  await run('Live TV: radios get a screen of their own, with the song read from the stream', async () => {
+    await page();
+    /* A stand-in AVPlay: the radio addresses carry sound only, the others a picture too. */
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '' };
+      window.__sound = () => /radio\.example/.test(__av.url);
+      window.webapis = { avplay: { open(u) { __av.url = u; }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
+        setStreamingProperty() {}, setBufferingParam() {}, play() {}, pause() {}, stop() {}, close() {},
+        getTotalTrackInfo() { return (__sound() ? [] : [{ index: 0, type: 'VIDEO', extra_info: '{}' }]).concat([{ index: 1, type: 'AUDIO', extra_info: JSON.stringify({ language: 'hun', fourCC: 'AAC', channels: '2' }) }]); },
+        getCurrentStreamInfo() { return [{ index: 1, type: 'AUDIO', extra_info: '{}' }].concat(__sound() ? [] : [{ index: 0, type: 'VIDEO', extra_info: JSON.stringify({ Width: '1920', Height: '1080', Bit_rate: '5000000' }) }]); } } };` }));
+    const playlist = ['#EXTM3U',
+      '#EXTINF:-1 tvg-country="HU" group-title="Music",Wave FM', 'http://radio.example/wave.mp3',
+      '#EXTINF:-1 tvg-country="HU" group-title="Music",Night Rádió', 'http://radio.example/night/index.m3u8',
+      '#EXTINF:-1 tvg-country="HU" group-title="Other",Talk Corner', 'http://radio.example/talk.aac',
+      '#EXTINF:-1 tvg-country="HU" group-title="Other",Radio Bar TV', 'http://iptv.example/live/bar.m3u8',
+      '#EXTINF:-1 tvg-country="HU" group-title="Other",Harbour News', 'http://iptv.example/live/hn.m3u8'].join('\n') + '\n';
+    const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Icy-MetaData', 'Access-Control-Allow-Methods': 'GET' };
+    const ss = n => [(n >> 21) & 127, (n >> 14) & 127, (n >> 7) & 127, n & 127];
+    const frame = (id, text) => { const body = [3, ...Buffer.from(text, 'utf8')]; return [...Buffer.from(id), ...ss(body.length), 0, 0, ...body]; };
+    const id3 = (...frames) => { const b = frames.flat(); return Buffer.from([...Buffer.from('ID3'), 4, 0, 0, ...ss(b.length), ...b]); };
+    current.__radio = { icy: [], night: 0, talk: 0 };
+    await current.route('http://radio.example/**', route => { const r = route.request(), u = r.url();
+      if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: H });
+      if (u.endsWith('/wave.mp3')) { current.__radio.icy.push(r.headers()['icy-metadata'] || ''); return route.fulfill({ headers: { ...H, 'icy-metaint': '16' }, contentType: 'audio/mpeg', body: Buffer.concat([Buffer.alloc(16, 0x55), Buffer.from([4]), Buffer.from("StreamTitle='Wave Singers - Ocean Song';\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 'utf8'), Buffer.alloc(4096, 0x55)]) }); }
+      if (u.endsWith('/night/index.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS="mp4a.40.2"\nhi/playlist.m3u8\n' });
+      if (u.endsWith('/night/hi/playlist.m3u8')) { current.__radio.night++; return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10.0,\nseg100.aac\n#EXTINF:10.0,\nseg101.aac\n' }); }
+      if (u.endsWith('/night/hi/seg101.aac')) return route.fulfill({ headers: H, contentType: 'audio/aac', body: Buffer.concat([id3(frame('TPE1', 'Éjjeli Zenekar'), frame('TIT2', 'Hold dala')), Buffer.alloc(2048, 0xff)]) });
+      if (u.endsWith('/talk.aac')) { current.__radio.talk++; return route.fulfill({ headers: H, contentType: 'audio/aac', body: Buffer.alloc(4096, 0xff) }); }
+      return route.fulfill({ status: 404, headers: H }); });
+    await current.route('http://iptv.example/**', route => route.request().url().endsWith('/list.m3u8') ? route.fulfill({ headers: H, contentType: 'text/plain', body: playlist })
+      : route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\ns.ts\n' }));
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://iptv.example/list.m3u8', last: '' }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    const radio = () => current.evaluate(() => { const r = document.getElementById('ltvRadio'), q = s => (r.querySelector(s) || {}).textContent || '';
+      return { on: r.classList.contains('is-on') && getComputedStyle(r).display !== 'none', name: q('h1'), kicker: q('.ltr-kicker'), song: q('.ltr-song b'), eq: !!r.querySelector('.ltr-eq i'), logo: !!r.querySelector('.ltr-logo .ltv-logo') }; });
+    await key(405);
+    await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
+    await nav('ok');
+    await current.waitForFunction(() => /wave\.mp3$/.test(__av.url) && document.querySelector('#ltvRadio.is-on h1'));
+    let r = await radio();
+    check('A radio by its name: its own screen at once, with the logo tile, the name and its number', r.on && r.name === 'Wave FM' && r.kicker === 'Radio · 1' && r.logo && r.eq, r);
+    check('The banner still comes over it', await current.evaluate(() => document.querySelector('.ltv-banner').classList.contains('is-on')));
+    await current.waitForFunction(() => /Ocean Song/.test((document.querySelector('#ltvRadio .ltr-song b') || {}).textContent || ''));
+    check('Icecast: the song is read from the stream, asked with Icy-MetaData', (await radio()).song === 'Wave Singers - Ocean Song' && current.__radio.icy[0] === '1', [await radio(), current.__radio.icy]);
+    check('The backdrop and the card move by transform only, with no blur', await current.evaluate(() => [...document.querySelectorAll('#ltvRadio .ltr-blob, #ltvRadio .ltr-body, #ltvRadio .ltr-eq i')].every(e => { const s = getComputedStyle(e); return s.animationName !== 'none' && s.filter === 'none'; })));
+    await key(427);
+    await current.waitForFunction(() => /night\/index\.m3u8$/.test(__av.url) && /Hold dala/.test((document.querySelector('#ltvRadio .ltr-song b') || {}).textContent || ''));
+    r = await radio();
+    check('HLS: the master list is followed, and the newest segment’s ID3 tag gives artist and title', r.name === 'Night Rádió' && r.song === 'Éjjeli Zenekar – Hold dala', r);
+    const icyBefore = current.__radio.icy.length;
+    await key(427);
+    await current.waitForFunction(() => /talk\.aac$/.test(__av.url));
+    check('No name to go by: no radio screen while it starts', !(await radio()).on);
+    await current.waitForFunction(() => document.querySelector('#ltvRadio.is-on'), null, { timeout: 5000 });
+    r = await radio();
+    check('Once it plays with sound only, the stream makes it a radio; with no song known it says On air', r.on && r.name === 'Talk Corner' && r.song === 'On air', r);
+    await key(427);
+    await current.waitForFunction(() => /bar\.m3u8$/.test(__av.url));
+    check('Radio in a TV channel’s name: the radio screen first', (await radio()).on);
+    await current.waitForFunction(() => !document.querySelector('#ltvRadio.is-on'), null, { timeout: 5000 });
+    check('…until its picture shows it is not one', !(await radio()).on && current.__radio.icy.length === icyBefore, current.__radio.icy);
+    await key(427);
+    await current.waitForFunction(() => /hn\.m3u8$/.test(__av.url));
+    await current.waitForTimeout(1800);
+    check('A TV channel never shows it', !(await radio()).on);
+  });
   await run('Live TV phone page sends the playlist address encrypted', async () => {
     const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [];
     await phone.route('https://ntfy.sh/**', async route => { posts.push({ url: route.request().url(), body: route.request().postData(), tags: route.request().headers()['tags'] }); await route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }); });

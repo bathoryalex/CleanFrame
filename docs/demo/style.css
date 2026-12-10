@@ -1930,3 +1930,34 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 /* Live TV: groups of one's own (0.72) */
 .ltp-row.is-new b{font-weight:600}
 .ltp-row.is-new .ltp-tick{opacity:.8}
+/* Live TV: a radio's own screen (0.75). Slow colour fields and a gently moving card, all by transform
+   (compositor only, no blur); the card drifts over minutes so nothing stays in one place on the panel. */
+.ltv-radio{position:absolute;left:0;top:0;width:1920px;height:1080px;display:none;overflow:hidden;background:#0c0c0e;color:#f6f1e7}
+.ltv-radio.is-on{display:block}
+.ltr-bg{position:absolute;left:0;top:0;right:0;bottom:0}
+.ltr-blob{position:absolute;border-radius:50%;opacity:.75;will-change:transform}
+.ltr-blob.is-a{left:-260px;top:-420px;width:1300px;height:1300px;background:radial-gradient(circle,var(--ltr-a) 0,rgba(12,12,14,0) 68%);animation:ltr-drift-a 47s ease-in-out infinite alternate}
+.ltr-blob.is-b{right:-360px;bottom:-520px;width:1400px;height:1400px;background:radial-gradient(circle,var(--ltr-b) 0,rgba(12,12,14,0) 66%);animation:ltr-drift-b 61s ease-in-out infinite alternate}
+.ltr-blob.is-c{left:620px;top:260px;width:900px;height:900px;opacity:.45;background:radial-gradient(circle,var(--ltr-c) 0,rgba(12,12,14,0) 70%);animation:ltr-drift-c 53s ease-in-out infinite alternate}
+@keyframes ltr-drift-a{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(260px,140px,0) scale(1.12)}}
+@keyframes ltr-drift-b{from{transform:translate3d(0,0,0) scale(1.08)}to{transform:translate3d(-300px,-120px,0) scale(.94)}}
+@keyframes ltr-drift-c{from{transform:translate3d(0,0,0)}to{transform:translate3d(-220px,-160px,0)}}
+.ltr-body{position:absolute;left:180px;right:180px;top:330px;display:flex;align-items:center;gap:72px;will-change:transform;animation:ltr-float 140s ease-in-out infinite alternate}
+@keyframes ltr-float{from{transform:translate3d(0,0,0)}to{transform:translate3d(60px,-70px,0)}}
+.ltr-logo{flex:none}
+.ltr-logo .ltv-logo{width:360px;height:240px;padding:30px 40px;border-radius:44px}
+.ltr-logo .ltv-ini{font-size:96px}
+.ltr-copy{flex:1;min-width:0}
+.ltr-kicker{margin:0 0 10px;font-size:30px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;opacity:.66}
+.ltr-copy h1{margin:0;font-size:96px;line-height:1.08;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltr-song{margin:26px 0 0;display:flex;align-items:center;min-width:0;font-size:40px;line-height:1.2}
+.ltr-song em{flex:none;margin-right:20px;font-style:normal;font-variant-numeric:tabular-nums;opacity:.62}
+.ltr-song b{min-width:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltr-song b.is-quiet{opacity:.62}
+.ltr-eq{flex:none;display:inline-flex;align-items:flex-end;gap:7px;height:36px;margin-right:24px}
+.ltr-eq i{display:block;width:8px;height:36px;border-radius:4px;background:currentColor;transform-origin:50% 100%;will-change:transform;animation:ltr-eq 1.1s ease-in-out infinite alternate}
+.ltr-eq i:nth-child(2){animation-duration:.8s;animation-delay:-.3s}
+.ltr-eq i:nth-child(3){animation-duration:1.3s;animation-delay:-.6s}
+.ltr-eq i:nth-child(4){animation-duration:.95s;animation-delay:-.2s}
+@keyframes ltr-eq{from{transform:scaleY(.22)}to{transform:scaleY(1)}}
+.ltv-radio.is-paused .ltr-eq i,.ltv-radio.is-paused .ltr-blob,.ltv-radio.is-paused .ltr-body{animation-play-state:paused}

@@ -478,7 +478,7 @@
       if (/^(\ufeff)?#EXTM3U/i.test(line)) { if (!epg.length) epg = guideUrls(line); continue; }
       if (/^#EXTINF/i.test(line)) {
         comma = line.indexOf(',', line.lastIndexOf('"') > 0 ? line.lastIndexOf('"') : 0);
-        info = { name: cleanName(comma >= 0 ? line.slice(comma + 1) : ''), logo: attr(line, 'tvg-logo'), group: attr(line, 'group-title'), num: attr(line, 'tvg-chno'), tname: cleanName(attr(line, 'tvg-name')), id: attr(line, 'tvg-id'), country: attr(line, 'tvg-country') };
+        info = { name: cleanName(comma >= 0 ? line.slice(comma + 1) : ''), logo: attr(line, 'tvg-logo'), group: attr(line, 'group-title'), num: attr(line, 'tvg-chno'), tname: cleanName(attr(line, 'tvg-name')), id: attr(line, 'tvg-id'), country: attr(line, 'tvg-country'), radio: attr(line, 'radio') };
         grp = '';
         continue;
       }
@@ -488,7 +488,7 @@
       name = (info && (info.name || info.tname)) || line.split('/').pop().split('?')[0] || line;
       group = (info && (info.group || grp)) || '';
       ch = { n: out.length, name: (state.names[line] || name).slice(0, 120), orig: name.slice(0, 120), pin: state.epg[line] || '', group: group.slice(0, 80), logo: info && /^https?:\/\//i.test(info.logo) ? info.logo.slice(0, 1000) : '', num: info && /^\d{1,5}$/.test(info.num) ? +info.num : 0, url: line,
-        id: info ? info.id.slice(0, 120) : '', tname: info ? info.tname.slice(0, 120) : '', country: info ? info.country.slice(0, 8) : '' };
+        id: info ? info.id.slice(0, 120) : '', tname: info ? info.tname.slice(0, 120) : '', country: info ? info.country.slice(0, 8) : '', radio: !!info && /^(true|1|yes)$/i.test(info.radio) };
       out.push(ch);
       if (!seen.hasOwnProperty('g' + group)) { seen['g' + group] = groups.length; groups.push({ name: group, list: [] }); }
       groups[seen['g' + group]].list.push(ch.n);
@@ -749,6 +749,29 @@
     later(function () { selectAudio(pick.index); if (done) later(done, 400); }, 800);
     return true;
   }
+  /* ---------- radio ----------
+     A channel is taken for a radio before it plays when the playlist marks it (radio="true"), or its
+     name, its playlist group or a group of one's own that holds it says Radio, Rádió or FM. Once it
+     plays, the stream decides: no picture track, a radio; a picture, not. */
+  var RADIO = /(^|[^a-z0-9\u00c0-\u024f])(r[a\u00e1]di[o\u00f3][sk]?|fm)([^a-z\u00c0-\u024f]|$)/i;
+  function radioGuess(n) {
+    var c = channel(n);
+    if (!c) return false;
+    return !!c.radio || RADIO.test(c.name) || RADIO.test(c.orig) || RADIO.test(c.group) || state.sets.some(function (s) { return RADIO.test(s.name) && s.list.indexOf(c.url) >= 0; });
+  }
+  /* true: the stream has a picture; false: sound only; null: not known (yet). */
+  function hasVideo() {
+    var a = av(), all, i, sound = false;
+    try {
+      if (player.mode === 'avplay' && a && a.getTotalTrackInfo) {
+        all = a.getTotalTrackInfo() || [];
+        for (i = 0; i < all.length; i++) { if (all[i].type === 'VIDEO') return true; if (all[i].type === 'AUDIO') sound = true; }
+        return sound ? false : null;
+      }
+      if (player.mode === 'video' && player.video && player.video.readyState >= 2) return player.video.videoWidth > 0;
+    } catch (e) { /* unknown */ }
+    return null;
+  }
   function stop() {
     var a = av();
     player.url = ''; player.on = null;
@@ -790,6 +813,7 @@
     tabs: function () { return tabsOf(state.tabs); }, setTabs: setTabs,
     sets: sets, addSet: addSet, renameSet: renameSet, dropSet: dropSet, inSet: inSet, toggleInSet: toggleInSet,
     sort: function () { return state.sort; }, nextSort: function () { state.sort = SORTS[(SORTS.indexOf(state.sort) + 1) % SORTS.length]; marksAt++; persist(); return state.sort; },
+    radioGuess: radioGuess, hasVideo: hasVideo,
     audio: audio, chooseAudio: chooseAudio, keptAudio: keptAudio, audioKept: function (n) { var c = channel(n); return c ? state.audio[c.url] || '' : ''; },
     countries: countries, found: function (n) { var c = channel(n), f = c ? state.found[c.url] || '' : ''; return f === '-' ? '' : f; }, onFound: function (fn) { foundOn.push(fn); }, findLogos: findLogos,
     pairGuide: pairGuide, pairedGuide: function (n) { var c = channel(n); return c ? c.pin || '' : ''; },

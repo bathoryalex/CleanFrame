@@ -746,6 +746,9 @@ window.CleanFrameI18n = {
     'Original': 'Eredeti',
     'Several languages': 'Több nyelv',
     'Audio description': 'Hangalámondás',
+    /* Live TV: radio (0.75) */
+    'Radio': 'Rádió',
+    'On air': 'Adásban',
     'What you sent': 'Amit küldtél',
     '{0} on air, {1} not on air now.': '{0} ad adást, {1} most nem ad.',
     'OK ticks or unticks; only the ticked ones are kept.': 'Az OK bejelöli vagy kiveszi; csak a bejelöltek maradnak meg.',
