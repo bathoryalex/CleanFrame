@@ -5,7 +5,7 @@
    GitHub Pages, this file does nothing. Loaded first in <head>, so a refused page never runs its script. */
 (function () {
   'use strict';
-  var OWNER = 'bathoryalex.github.io', CODES = ['65AF-FD5E-5280-EFC1'];
+  var OWNER = 'bathoryalex.github.io', CODES = ['65AF-FD5E-5280-EFC1', '8153-21EE-3AB1-0ABC'];
   if (location.hostname !== OWNER || !CODES.length) return;
   function sha256(msg) {
     var K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
