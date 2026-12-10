@@ -411,16 +411,20 @@
      the ones not found after a month. */
   var finding = false, findFailed = 0, foundOn = [], MONTH = 30 * 86400000;
   function countryOf(c) { var m = /^([a-z]{2})$/i.exec(c.country || '') || /\.([a-z]{2})$/i.exec(c.id || ''); return m ? m[1].toUpperCase() : ''; }
+  /* The playlist's countries, the most common first (at most three). */
+  function countries() {
+    var count = {}, out = [], k;
+    (list ? list.channels : []).forEach(function (c) { var cc = countryOf(c); if (cc) count[cc] = (count[cc] || 0) + 1; });
+    for (k in count) if (count.hasOwnProperty(k)) out.push(k);
+    return out.sort(function (a, b) { return count[b] - count[a]; }).slice(0, 3);
+  }
   function findLogos() {
-    var need, count = {}, countries = [], k, now = Date.now();
+    var need, now = Date.now();
     if (!list || finding || !window.FrameLogoDB || now - findFailed < 3600000) return;
     need = list.channels.filter(function (c) { var f = state.found[c.url]; return !c.logo && (!f || (f === '-' && now - state.foundAt > MONTH)); });
     if (!need.length) return;
-    list.channels.forEach(function (c) { var cc = countryOf(c); if (cc) count[cc] = (count[cc] || 0) + 1; });
-    for (k in count) if (count.hasOwnProperty(k)) countries.push(k);
-    countries.sort(function (a, b) { return count[b] - count[a]; });
     finding = true;
-    FrameLogoDB.find(need, countries.slice(0, 3), function (err, urls) {
+    FrameLogoDB.find(need, countries(), function (err, urls) {
       finding = false;
       if (err) { findFailed = Date.now(); return; }
       need.forEach(function (c, i) { state.found[c.url] = urls[i] || '-'; });
@@ -489,6 +493,15 @@
     }
     return { channels: out, groups: groups, at: Date.now(), epg: epg };
   }
+  /* Every channel a number of its own (c.no): its tvg-chno, unless an earlier channel has it already;
+     without one (one's own channels too), its place in the list. A number that is taken either way goes
+     to the next free one after the highest. */
+  function numbers(out) {
+    var taken = {}, top = 0;
+    out.forEach(function (c) { c.no = 0; if (c.num && !taken[c.num]) { taken[c.num] = 1; c.no = c.num; top = Math.max(top, c.num); } });
+    out.forEach(function (c) { if (!c.num && !taken[c.n + 1]) { c.no = c.n + 1; taken[c.no] = 1; top = Math.max(top, c.no); } });
+    out.forEach(function (c) { if (c.no) return; while (taken[++top]); c.no = top; taken[top] = 1; });
+  }
   /* The channels on screen: the playlist's, then one's own channels as their own group. */
   function compose() {
     var b = base || { channels: [], groups: [], at: Date.now(), epg: [] }, out = b.channels.slice(), groups = b.groups.slice(), mine = [];
@@ -498,6 +511,7 @@
       out.push(c); mine.push(c.n);
     });
     if (mine.length) groups.push({ name: '', own: true, list: mine });
+    numbers(out);
     list = { channels: out, groups: groups, at: Date.now(), read: b.at, epg: b.epg };
     return list;
   }
@@ -720,7 +734,7 @@
     tabs: function () { return tabsOf(state.tabs); }, setTabs: setTabs,
     sets: sets, addSet: addSet, renameSet: renameSet, dropSet: dropSet, inSet: inSet, toggleInSet: toggleInSet,
     sort: function () { return state.sort; }, nextSort: function () { state.sort = SORTS[(SORTS.indexOf(state.sort) + 1) % SORTS.length]; marksAt++; persist(); return state.sort; },
-    found: function (n) { var c = channel(n), f = c ? state.found[c.url] || '' : ''; return f === '-' ? '' : f; }, onFound: function (fn) { foundOn.push(fn); }, findLogos: findLogos,
+    countries: countries, found: function (n) { var c = channel(n), f = c ? state.found[c.url] || '' : ''; return f === '-' ? '' : f; }, onFound: function (fn) { foundOn.push(fn); }, findLogos: findLogos,
     pairGuide: pairGuide, pairedGuide: function (n) { var c = channel(n); return c ? c.pin || '' : ''; },
     guideChannels: function () { return guide.list; },
     guide: function () { return { state: guide.state, why: guide.why, files: list ? list.epg.length : 0, channels: guide.by ? Object.keys(guide.by).length : 0 }; },

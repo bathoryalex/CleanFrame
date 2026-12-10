@@ -1661,7 +1661,7 @@ try {
     check('The My channels tab shows them', await current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent).join('|') === 'Sample One|Nature Ádám|Ts One'));
     await nav('down', 'right');
     check('A channel of one’s own can be removed from its options', await current.evaluate(() => [...document.querySelectorAll('.ltv-mi')].some(e => /Remove this channel/.test(e.textContent))));
-    for (let i = 0; i < 4; i++) await nav('down');
+    for (let i = 0; i < 5; i++) await nav('down');
     await nav('ok');
     check('Removing it forgets it and leaves the others', await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).own.map(o => o.name).join('|') === 'Sample One|Ts One'
       && [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent).join('|') === 'Sample One|Ts One'));
@@ -1827,7 +1827,7 @@ try {
     await current.waitForFunction(() => !document.querySelector('.ltv-status').classList.contains('is-on'), null, { timeout: 5000 });
     await current.evaluate(() => { __av.delay = 10; });
     await nav('ok'); await nav('right');
-    check('Right in the channel list offers favourite, hide, a name of one’s own and the programme guide for that channel', await current.evaluate(() => document.querySelector('.ltv-menu').classList.contains('is-on') && [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent).join('|') === 'Add to favourites|Hide from the list|Rename|Programme guide…|Add to a group…'));
+    check('Right in the channel list offers favourite, hide, a name of one’s own and the programme guide for that channel', await current.evaluate(() => document.querySelector('.ltv-menu').classList.contains('is-on') && [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent).join('|') === 'Add to favourites|Hide from the list|Rename|Programme guide…|Logo…|Add to a group…'));
     await current.screenshot({ path: out + 'livetv-options.jpg', quality: 90 });
     await nav('ok');
     const names = () => current.evaluate(() => ({ groups: [...document.querySelectorAll('.ltv-tabs:not([hidden]) .ltv-tab .ltv-name')].map(e => e.textContent), chans: [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent), fav: [...document.querySelectorAll('.ltv-chans .ltv-row')].filter(r => r.querySelector('.ltv-mark.is-fav')).map(r => r.querySelector('.ltv-name').textContent) }));
@@ -2040,7 +2040,7 @@ try {
     await nav('right', 'down', 'down', 'down', 'down', 'ok', 'up', 'up', 'up', 'up', 'up', 'up', 'ok');
     check('Automatic again: the Commons logo', /RTL_\(Hungary\)_\(2022\)/.test(await logoNow()) && !(await saved()).logo['http://iptv.example/live/rtl.m3u8'], await logoNow());
     await nav('down', 'right');
-    check('A channel without other logos has no Logo… item', (await menu()).length && !(await menu()).includes('Logo…'), await menu());
+    check('Every channel has Logo…, one without any logo too', (await menu()).includes('Logo…'), await menu());
     await nav('back');
     /* A reminder: set in the programme table, announced while watching another channel. */
     await nav('ok');
@@ -2077,7 +2077,7 @@ try {
     const playlist = ['#EXTM3U',
       '#EXTINF:-1 tvg-chno="3" tvg-country="HU" tvg-logo="http://iptv.example/logo/rtl.svg" group-title="News",RTL Klub HD', 'http://iptv.example/live/rtl.m3u8',
       '#EXTINF:-1 tvg-chno="1" tvg-country="HU" group-title="News",Harbour News', 'http://iptv.example/live/hn.m3u8',
-      '#EXTINF:-1 tvg-chno="4" tvg-country="HU" group-title="Films",Film Night', 'http://iptv.example/live/fn.m3u8',
+      '#EXTINF:-1 tvg-chno="1" tvg-country="HU" group-title="Films",Film Night', 'http://iptv.example/live/fn.m3u8',
       '#EXTINF:-1 tvg-chno="2" tvg-country="HU" group-title="Kids",Kids Corner', 'http://iptv.example/live/kc.m3u8'].join('\n') + '\n';
     const H = { 'Access-Control-Allow-Origin': '*' };
     await current.route('http://iptv.example/**', route => { const u = route.request().url();
@@ -2102,6 +2102,7 @@ try {
     check('The matching: by guide id, then by name in the playlist’s country', await current.evaluate(() => { const ix = FrameLogoDB._index([{ channel: 'BudapestEuropaTelevizio.hu', url: 'https://x.example/b.png' }, { channel: 'Sport1.hu', url: 'https://x.example/s-hu.png' }, { channel: 'Sport1.cz', url: 'https://x.example/s-cz.png' }]);
       return FrameLogoDB._match({ name: 'Budapest Európa TV' }, ix, ['HU']) === 'https://x.example/b.png' && FrameLogoDB._match({ name: 'Sport 1' }, ix, ['CZ', 'HU']) === 'https://x.example/s-cz.png'
         && FrameLogoDB._match({ name: 'Sport 1' }, ix, []) === '' && FrameLogoDB._match({ name: 'Other', id: 'sport1.HU' }, ix, []) === 'https://x.example/s-hu.png'; }));
+    check('A number the playlist gives twice goes to the first channel; the other gets the next one after the highest', same(await current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-num')].map(e => e.textContent)), ['3', '1', '4', '2']));
     /* The order: OK on any tab. */
     await nav('up');
     await nav('ok');
@@ -2134,7 +2135,20 @@ try {
     check('Saved: the new group comes first among the groups, open, with the channel in it', same(await tabs(), ['All channels', 'GYEREK*', 'News', 'Films', 'Kids']) && same(await names(), ['Kids Corner*'])
       && same((await saved()).sets.map(x => x.name + ':' + x.list.join()), ['GYEREK:http://iptv.example/live/kc.m3u8']), [await tabs(), await names()]);
     await nav('up', 'left', 'down');
+    /* Film Night has no logo and none was found for it: Logo… suggests similar names from the database. */
     await nav('right', 'down', 'down', 'down', 'ok');
+    await current.waitForFunction(() => !/similar names…/.test(document.querySelector('.ltv-pick.is-on').textContent));
+    const fp = await current.evaluate(() => [...document.querySelectorAll('.ltv-pick.is-on .ltp-row')].map(r => r.querySelector('b').textContent + '|' + (r.querySelector('i') || {}).textContent));
+    check('Logo… for a channel without one suggests the database’s channels of the same name, No logo still last', same(fp, ['Automatic|The channel’s initials', 'Film Night|iptv-org · US', 'Film Night|iptv-org · GB', 'No logo|The channel’s initials']), fp);
+    await nav('down', 'ok');
+    await current.waitForFunction(() => document.querySelector('.ltv-chans .ltv-row.is-focus .ltv-logo img'));
+    check('A suggestion chosen shows and is kept', await current.evaluate(() => document.querySelector('.ltv-chans .ltv-row.is-focus .ltv-logo img').getAttribute('data-logo') === 'https://logos.example/fn-us.png'
+      && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).logo['http://iptv.example/live/fn.m3u8'] === 'https://logos.example/fn-us.png'));
+    await nav('right', 'down', 'down', 'down', 'ok');
+    await current.waitForFunction(() => !/similar names…/.test(document.querySelector('.ltv-pick.is-on').textContent));
+    check('Opened again, the chosen suggestion is ticked and focused', await current.evaluate(() => { const r = document.querySelector('.ltv-pick.is-on .ltp-row.is-focus'); return !!r && r.querySelector('b').textContent === 'Film Night' && !!r.querySelector('.ltp-tick .ltv-ico'); }));
+    await nav('back');
+    await nav('right', 'down', 'down', 'down', 'down', 'ok');
     check('Another channel: the group is listed with its count, unticked', same((await sp()).rows, ['GYEREK (1 channel)*', 'New group…']), await sp());
     await nav('ok');
     check('OK puts the channel in, and the list stays open', same((await sp()).rows, ['GYEREK (2 channels)✓*', 'New group…']), await sp());

@@ -18,7 +18,7 @@
   /* One logo per channel: the channel's own (not a feed's), in use, a PNG or SVG, the widest. */
   function score(l) { return (l.feed ? 0 : 8) + (l.in_use === false ? 0 : 4) + (/^(png|svg)$/i.test(l.format || '') ? 2 : 0) + Math.min(1, (l.width || 0) / 1000); }
   function index(logos) {
-    var best = {}, byId = {}, byKey = {}, i, l, id, keys, k, m;
+    var best = {}, byId = {}, byKey = {}, all = [], i, l, id, keys, k, m;
     for (i = 0; i < logos.length; i++) {
       l = logos[i];
       if (!l || typeof l.channel !== 'string' || !/^https:\/\/\S+$/i.test(l.url || '') || l.url.length > 1000) continue;
@@ -27,10 +27,11 @@
     for (id in best) if (best.hasOwnProperty(id)) {
       m = /\.([a-z]{2})$/i.exec(id);
       byId[id.toLowerCase()] = best[id].url;
+      all.push({ id: id, name: nameOf(id), cc: m ? m[1].toUpperCase() : '', url: best[id].url });
       keys = window.FrameEPG && FrameEPG._keys ? FrameEPG._keys({ name: nameOf(id) }) : [];
       for (k = 0; k < keys.length; k++) (byKey[keys[k]] = byKey[keys[k]] || []).push({ id: id, cc: m ? m[1].toUpperCase() : '', url: best[id].url });
     }
-    return { byId: byId, byKey: byKey };
+    return { byId: byId, byKey: byKey, all: all };
   }
   /* -> a logo address for channel c, or ''. countries: the ones to look in first, e.g. ['HU']. */
   function match(c, ix, countries) {
@@ -48,14 +49,37 @@
     for (i = 0; i < keys.length; i++) { list = ix.byKey[keys[i]] || []; if (list.length === 1) return list[0].url; }
     return '';
   }
+  /* The database is read once per session and kept while HomeDeck runs. */
+  var cache = null, waiting = [];
+  function load(done) {
+    if (cache) { done(null, cache); return; }
+    waiting.push(done);
+    if (waiting.length > 1) return;
+    window.FramePKCE.request({ url: URL, timeout: 60000 }, function (r) {
+      var w = waiting, err = r.status !== 200 || !(r.json instanceof Array) ? (r.status ? 'HTTP ' + r.status : 'offline') : '';
+      waiting = [];
+      if (!err) cache = index(r.json);
+      w.forEach(function (fn) { fn(err || null, cache); });
+    });
+  }
   /* done(err, urls): one address (or '') per channel, in order. */
   function find(channels, countries, done) {
-    window.FramePKCE.request({ url: URL, timeout: 60000 }, function (r) {
-      var ix;
-      if (r.status !== 200 || !(r.json instanceof Array)) { done(r.status ? 'HTTP ' + r.status : 'offline', null); return; }
-      ix = index(r.json);
+    load(function (err, ix) {
+      if (err) { done(err, null); return; }
       done(null, channels.map(function (c) { return match(c, ix, countries); }));
     });
   }
-  window.FrameLogoDB = { find: find, url: URL, _index: index, _match: match, _name: nameOf };
+  /* done(err, list): logos of database channels whose name is like this one's (the programme guide's
+     suggestions: the same name first, then shared words), the given countries first; at most twelve. */
+  function suggest(c, countries, done) {
+    load(function (err, ix) {
+      var got, rank;
+      if (err) { done(err, []); return; }
+      got = window.FrameEPG && FrameEPG.suggest ? FrameEPG.suggest(c, ix.all) : [];
+      rank = function (x) { var at = countries.indexOf(x.cc); return at < 0 ? countries.length : at; };
+      got = got.map(function (x, i) { return { x: x, i: i }; }).sort(function (a, b) { return rank(a.x) - rank(b.x) || a.i - b.i; }).map(function (o) { return o.x; });
+      done(null, got);
+    });
+  }
+  window.FrameLogoDB = { find: find, suggest: suggest, url: URL, _index: index, _match: match, _name: nameOf };
 })();

@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.72.0';
+  var APP_VERSION = '0.73.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2780,7 +2780,7 @@
     var out = [{ id: 'fav', label: T(FI.isFav(n) ? 'Remove from favourites' : 'Add to favourites') }, { id: 'hide', label: T(FI.isHidden(n) ? 'Show in the list again' : 'Hide from the list') },
       { id: 'name', label: T('Rename') }];
     if (FI.guide().files) out.push({ id: 'epg', label: T('Programme guide…') });
-    if (ltLogoOpts(n).length > 2) out.push({ id: 'logo', label: T('Logo…') });
+    out.push({ id: 'logo', label: T('Logo…') });
     out.push({ id: 'sets', label: T('Add to a group…') });
     if ((FI.channel(n) || {}).own) out.push({ id: 'remove', label: T('Remove this channel') });
     return out;
@@ -2935,10 +2935,27 @@
     if (lt.back) { at = ltGroupAt('set:' + id); if (at >= 0) { lt.back.g = at; lt.back.i = Math.max(0, ltPos(ltGroups()[at].list, t.channel)); } }
     return true;
   }
+  /* Logos of channels with a similar name in the open database follow, once it is read (on the first
+     Logo… of a session, unless the channels without a logo had it read already). */
   function ltOpenLogoPick(n) {
-    var opts = ltLogoOpts(n), cur = FI.logo(n), i;
-    lt.pick = { n: n, kind: 'logo', opts: opts, i: 0 };
-    for (i = 0; i < opts.length; i++) if (opts[i].id === cur) { lt.pick.i = i; break; }
+    var opts = ltLogoOpts(n), cur = FI.logo(n), i, p;
+    p = lt.pick = { n: n, kind: 'logo', opts: opts, i: 0, more: window.FrameLogoDB ? 'loading' : '' };
+    for (i = 0; i < opts.length; i++) if (opts[i].id === cur) { p.i = i; break; }
+    if (!p.more) return;
+    FrameLogoDB.suggest(FI.channel(n), FI.countries(), function (err, got) {
+      var have = {}, add, was;
+      if (lt.pick !== p) return;
+      was = (p.opts[p.i] || {}).id;
+      p.opts.forEach(function (o) { have[o.id] = 1; });
+      add = (got || []).filter(function (x) { if (have[x.url]) return false; have[x.url] = 1; return true; })
+        .map(function (x) { return { id: x.url, name: x.name, note: 'iptv-org' + (x.cc ? ' · ' + x.cc : ''), db: true }; });
+      /* Before No logo, which stays last; the focus stays on the same choice, or moves to a stored one
+         that only now appears. */
+      p.opts = p.opts.slice(0, -1).concat(add, p.opts.slice(-1));
+      for (i = 0; i < p.opts.length; i++) if (p.opts[i].id === (cur && cur !== '-' && was === '' ? cur : was)) { p.i = i; break; }
+      p.more = err ? 'failed' : add.length ? '' : 'none';
+      if (top().id === 'livetv') render();
+    });
   }
 
   /* ---------- pairing a channel with the programme guide ----------
@@ -3965,7 +3982,8 @@
     return '<span class="ltv-epg">' + (p.now ? '<span class="ltv-epg-now"><em>' + esc(ltClock(p.now.s) + '–' + ltClock(p.now.e)) + '</em><b>' + esc(p.now.t) + '</b></span><span class="ltv-epg-bar"><i style="width:' + (done * 100).toFixed(1) + '%"></i></span>' : '')
       + (p.next ? '<span class="ltv-epg-next"><em>' + esc(ltClock(p.next.s)) + '</em>' + esc(p.next.t) + '</span>' : '') + '</span>';
   }
-  function ltNum(c) { return c.num || c.n + 1; }
+  /* Each channel's own number (assets/iptv.js gives a repeated tvg-chno a free one after the highest). */
+  function ltNum(c) { return c.no || c.num || c.n + 1; }
   /* Only the rows in view; their HTML changes when the window moves, the focus is a class on top. */
   function ltWindow(el, len, at, rowHtml) {
     var first = clamp(at - Math.floor(LT_ROWS / 2), 0, Math.max(0, len - LT_ROWS)), html = '', i, rows, j;
@@ -4148,6 +4166,7 @@
     }
     setHTML(ltPickEl, '<div class="ltp-card is-logos"><div class="ltp-head">' + ltLogo(c) + '<div><p>' + esc(T('Logo for this channel')) + '</p><h2>' + esc(c.name) + '</h2></div>'
       + '<span class="ltp-count">' + esc(T('{0} of {1}', p.i + 1, p.opts.length)) + '</span></div><div class="ltp-list">' + html + '</div>'
+      + (p.more ? '<p class="ltp-note is-more">' + esc(T(p.more === 'loading' ? 'Looking in the open database for similar names…' : p.more === 'none' ? 'The open database has no channel with a similar name.' : 'The open database could not be read.')) + '</p>' : '')
       + '<p class="ltp-note">' + esc(T('Logos are trademarks of their channels; HomeDeck only shows them.')) + '</p></div>');
     ltPickEl._on = true;
     ltPickEl.className = 'ltv-pick is-on';
