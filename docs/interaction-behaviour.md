@@ -757,3 +757,8 @@ Events are one grid, so names, times and titles line up in columns across both d
 ## 0.77
 
 - **Android TV and Google TV.** The same app runs on an Android box ([android.md](android.md)). The remote's keys arrive with the Samsung key codes, so every screen works the same; Home (with the accessibility service on) and a return from another app both go to the Home screen, as on the TV. Live TV plays through ExoPlayer with the same states, sound tracks and radio screen. The system's home screen is called *Google TV Home* there, and Settings → System adds *Android settings* and *Home button* (whether the service is on; OK opens Accessibility). HDMI shortcuts say the box has no TV inputs.
+
+## 0.77.1
+
+- **USB timeshift test (Samsung).** Settings → Live TV → *USB timeshift test* finds out, on the TV, whether Live TV could be recorded to a USB drive for timeshift: whether the TV sees a drive, writes 4 MB to it (and how fast), fetches the last three parts of the channel last watched (and how fast its server sends them), and whether the TV's player plays the recording as one file, as a finished list and as a list that grows while it plays; it also lists what the TV's Media Source player supports. Everything goes to `HomeDeck-probe` on the drive and is deleted at the end, or at once when Back stops the test. The widget asks for the filesystem read and write privileges for this. Not shown on Android, where timeshift will record to the box itself.
+

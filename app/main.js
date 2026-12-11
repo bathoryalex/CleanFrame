@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.77.0';
+  var APP_VERSION = '0.77.1';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -1415,6 +1415,7 @@
     else if (item.action === 'livetv.open') openLiveTv();
     else if (item.action === 'livetv.refresh') livetvRefresh();
     else if (item.action === 'livetv.buffer') { FI.nextBuffer(); render(); }
+    else if (item.action === 'livetv.usbprobe') openUsbProbe();
     else if (item.action === 'livetv.sort') { FI.nextSort(); ltCache.at = -1; render(); }
     else if (item.action === 'livetv.tabs') { FI.setTabs(null); ltCache.at = -1; render(); }
     else if (item.action === 'livetv.forget') openMessage('livetvOut');
@@ -2557,6 +2558,7 @@
         FI.hasPlaylist() ? { action: 'livetv.refresh', label: T('Read the playlist again'), description: FI.loading() ? T('Reading…') : FI.readAt() ? T('Read at {0}', fmtHM(FI.readAt())) : FI.error() ? livetvErrText(FI.error()) : T('When Live TV opens') } : null,
         { action: 'livetv.buffer', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later. OK changes it.') },
         { action: 'livetv.connect', label: T('Add from the phone'), description: T('A new playlist, or single channels. The TV checks them first.') },
+        window.FrameUsbProbe && !window.HomeDeckAndroid ? { action: 'livetv.usbprobe', label: T('USB timeshift test'), description: T('Whether this TV can record Live TV to a USB drive and play it back. Takes about a minute.') } : null,
         { action: 'livetv.sort', label: T('Channel order: {0}', ltSortName()), description: T('In every group. OK changes it.') },
         livetvTabsItem()].filter(Boolean),
         reason: T('CH + and CH − change the channel, OK opens the channel list and Back returns to Home. A remote button can open Live TV: Connections → Remote buttons.') },
@@ -3695,6 +3697,31 @@
     return (it.ok ? T('On air') : T('Not on air now ({0})', ltReviewWhy(it.why))) + (where ? ' · ' + where : '');
   }
   V.remotetest = { sheet: true, key: function () { /* handled in the keydown listener */ } };
+  /* ---------- USB timeshift test (assets/usb-probe.js) ----------
+     Runs on the channel last watched (else the first HLS one) and lists what the TV could do. Back
+     stops it and deletes what it wrote; OK closes it once done. */
+  function usbProbeChannel() {
+    var c = FI && FI.channel(FI.lastIndex()), all = FI ? FI.channels() : [], i;
+    if (c && c.url) return c;
+    for (i = 0; i < all.length; i++) if (/\.m3u8(\?|$)/i.test(all[i].url)) return all[i];
+    return all[0] || null;
+  }
+  function openUsbProbe() {
+    if (!window.FrameUsbProbe) return;
+    ltHalt();
+    push({ id: 'usbprobe', f: {} });
+    function go() { if (top().id === 'usbprobe') FrameUsbProbe.start(usbProbeChannel(), function () { if (top().id === 'usbprobe') render(); }); }
+    /* The playlist is read when Live TV opens; the test may come first. */
+    if (FI && FI.connected() && !FI.ready()) FI.load(false, function () { go(); render(); }); else go();
+  }
+  V.usbprobe = {
+    sheet: true,
+    key: function (t, k) {
+      var r = FrameUsbProbe.current();
+      if (k === 'back' || (k === 'ok' && r && r.done)) { FrameUsbProbe.cancel(); pop(); }
+    },
+    point: function (t) { this.key(t, 'ok'); }
+  };
   ['keydown', 'keyup'].forEach(function (type) {
     document.addEventListener(type, function (ev) {
       if (top().id !== 'remotetest') return;
@@ -5493,6 +5520,10 @@
         + '<p class="phone-note">' + T('The file is encrypted with your pass-phrase. Only the encrypted file passes through ntfy.sh, on a private channel, and is deleted there after a few hours.') + '</p>'
         + '<div class="phone-acts" data-slot="acts"></div></div></div></div>';
     },
+    usbprobe: function () {
+      return '<div class="rt usbp"><h2 class="s-title">' + T('USB timeshift test') + '</h2><p class="s-sub" data-slot="sub"></p>'
+        + '<ol class="usbp-list" data-slot="list"></ol><p class="usbp-foot" data-slot="foot"></p></div>';
+    },
     remotetest: function () {
       return '<div class="rt"><h2 class="s-title">' + T('Remote test') + '</h2><p class="s-sub">' + T('Press the colour button and the other buttons. Everything the TV tells HomeDeck appears here. Press Back twice to leave.') + '</p>'
         + '<p class="rt-meta" data-slot="meta"></p><ol class="rt-log" data-slot="log"></ol></div>';
@@ -5812,6 +5843,15 @@
       setHTML(el.status, '<span class="phone-dot is-' + dot + '"></span>' + esc(text));
       var act = bk.phase === 'badpass' || (bk.phase === 'got' && !exp) ? T('Try again') : bk.phase === 'done' ? T('Done') : T('Close');
       setHTML(el.acts, '<button type="button" tabindex="-1" class="btn is-focus" data-z="act" data-i="0" data-action="backup.ok"><span>' + esc(act) + '</span></button>');
+    },
+    usbprobe: function (t, el) {
+      var r = FrameUsbProbe.current(), MARK = { ok: '✓', fail: '✗', skip: '–', busy: '…', wait: '·' };
+      if (!r || r.cancelled) { setHTML(el.sub, esc(T('Reading the playlist…'))); setHTML(el.list, ''); setHTML(el.foot, ''); return; }
+      setHTML(el.sub, esc(r.channel ? T('Channel tried: {0}', r.channel) : T('No channel to try')));
+      setHTML(el.list, r.steps.map(function (s) {
+        return '<li class="usbp-step is-' + s.state + '"><span class="usbp-mark">' + MARK[s.state] + '</span><span class="usbp-text"><b>' + esc(T(s.label)) + '</b>' + (s.detail ? '<span class="usbp-detail">' + esc(s.detail) + '</span>' : '') + '</span></li>';
+      }).join(''));
+      setHTML(el.foot, esc(r.done ? T('Done. Take a photo of this screen and send it. OK closes.') : T('Testing… Back stops it.')));
     },
     remotetest: function (t, el) {
       setHTML(el.meta, esc(T('{0} keys supported, {1} registered for this test.', rt.supported, rt.registered.length)));

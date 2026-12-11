@@ -2632,6 +2632,71 @@ try {
     await nav('right');
     check('Right from the song goes back to Kifli', (await call('where')).zone === 'kifli');
   });
+  await run('Live TV: the USB timeshift test writes, fetches, plays back and cleans up', async () => {
+    await page();
+    /* A USB drive in memory (Tizen 5.0 file handles) and a player that plays what the files list: a
+       growing list plays only as far as it lists. file:// addresses of single files are refused, so the
+       test has to try the plain path. */
+    await current.addInitScript(() => {
+      const files = window.__files = {}; window.__deleted = '';
+      const text = d => { let s = ''; for (let i = 0; i < d.length; i++) s += String.fromCharCode(d[i]); return s; };
+      window.tizen.filesystem = {
+        listStorages(ok) { setTimeout(() => ok([{ label: 'internal0', type: 'INTERNAL', state: 'MOUNTED' }, { label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }]), 5); },
+        pathExists() { return false; },
+        createDirectory(p, mk, ok) { setTimeout(ok, 5); },
+        openFile(p, mode) { if (mode === 'w') files[p] = { size: 0, text: '' }; const f = files[p]; if (!f) throw { name: 'NotFoundError' };
+          return { writeData(d) { f.size += d.length; if (/\.m3u8$/.test(p)) f.text += text(d); }, seek() { return f.size; }, close() {} }; },
+        toURI(p) { return 'file:///opt/media/USBDriveA1/' + p.split('/').slice(1).join('/'); },
+        deleteDirectory(p, r, ok) { Object.keys(files).forEach(k => { if (k.indexOf(p + '/') === 0) delete files[k]; }); window.__deleted = p; setTimeout(ok, 5); }
+      };
+    });
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { opened: [], url: '', t0: 0, playing: false };
+      window.webapis = { avplay: {
+        open(u) { __av.url = u; __av.opened.push(u); __av.playing = false; },
+        setDisplayRect() {}, setListener(l) { __av.l = l; },
+        prepareAsync(ok, err) { setTimeout(() => /^file:.*all\\.ts$/.test(__av.url) ? err({ name: 'PLAYER_ERROR_INVALID_URI' }) : ok(), 20); },
+        play() { __av.playing = true; __av.t0 = Date.now(); },
+        getCurrentTime() { if (!__av.playing) return 0; let t = Date.now() - __av.t0;
+          if (/live\\.m3u8$/.test(__av.url)) { const f = __files['removable_sda1/HomeDeck-probe/live.m3u8']; const listed = ((f && f.text.split('#EXTM3U').pop()) || '').match(/#EXTINF:([\\d.]+)/g) || []; t = Math.min(t, listed.reduce((a, x) => a + parseFloat(x.slice(8)) * 1000, 0)); }
+          return t; },
+        stop() { __av.playing = false; }, close() { __av.playing = false; } } };` }));
+    const H = { 'Access-Control-Allow-Origin': '*' };
+    await current.route('http://hls.example/**', route => { const u = route.request().url();
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U\n#EXTINF:-1 group-title="News",Harbour News\nhttp://hls.example/ch/index.m3u8\n#EXTINF:-1 group-title="News",Plain Stream\nhttp://hls.example/plain.ts\n' });
+      if (u.endsWith('/ch/index.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"\nlo.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=4800000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2"\nhi.m3u8\n' });
+      if (u.endsWith('/ch/hi.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:40\n' + [40, 41, 42, 43, 44].map(n => '#EXTINF:2.000,\nseg' + n + '.ts').join('\n') + '\n' });
+      if (/\/ch\/seg4[234]\.ts$/.test(u)) return route.fulfill({ headers: H, contentType: 'video/mp2t', body: Buffer.alloc(188 * 500, 0x47) });
+      return route.fulfill({ status: 404, headers: H }); });
+    await current.evaluate(() => localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://hls.example/list.m3u8', last: 'http://hls.example/ch/index.m3u8' })));
+    await current.reload(); await ready();
+    await group('connections'); await act('conn.livetv'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
+    check('Settings → Live TV offers the USB timeshift test', (await call('actions')).includes('livetv.usbprobe'));
+    await act('livetv.usbprobe');
+    await current.waitForFunction(() => FrameUsbProbe.current() && FrameUsbProbe.current().done, null, { timeout: 60000 });
+    const r = await current.evaluate(() => { const c = FrameUsbProbe.current(); return { channel: c.channel, steps: Object.fromEntries(c.steps.map(s => [s.id, s.state + ' | ' + s.detail])), view: ShoreQA.state().view,
+      shown: [...document.querySelectorAll('.usbp-step')].map(e => e.className.replace('usbp-step is-', '') + ' ' + e.querySelector('b').textContent), files: Object.keys(__files), deleted: __deleted, opened: __av.opened }; });
+    const st = id => r.steps[id] || '';
+    check('It tries the channel last watched, on the USB drive it finds', r.channel === 'Harbour News' && /^ok \| removable_sda1/.test(st('drive')), r.steps);
+    check('It writes 4 MB and says how fast', /^ok \| 4\.0 MB in [\d.]+ s = [\d.]+ MB\/s/.test(st('write')), st('write'));
+    check('It fetches the last three parts of the best stream and says how fast the server sent them', /^ok \| Harbour News: 3 parts, 6\.0 s, .*× real time\) · 1920x1080 · avc1\.640028,mp4a\.40\.2/.test(st('fetch')), st('fetch'));
+    check('One recorded file: the plain path is tried when the file:// address is refused', /^ok \| played .* \(as file:\/\/ first: prepare: PLAYER_ERROR_INVALID_URI\) · \/opt\/media\/USBDriveA1\/HomeDeck-probe\/all\.ts$/.test(st('file')), st('file'));
+    check('A finished recorded list plays', /^ok \| played .*vod\.m3u8$/.test(st('vod')), st('vod'));
+    check('A growing list plays on past its first part as parts are added', /^ok \| played on past the first part: [\d.]+ s of 6\.0 s \(first part 2\.0 s\)/.test(st('live')), st('live'));
+    check('The JavaScript player route lists what it supports', /^ok \| [✓✗] avc1\.640028,mp4a\.40\.2 · /.test(st('mse')), st('mse'));
+    check('Everything written is deleted at the end', /^ok \| HomeDeck-probe deleted/.test(st('clean')) && r.deleted === 'removable_sda1/HomeDeck-probe' && r.files.length === 0, { clean: st('clean'), files: r.files });
+    check('The screen lists the eight steps with their results', r.view === 'usbprobe' && r.shown.length === 8 && r.shown.every(x => /^ok /.test(x)), r.shown);
+    await nav('ok');
+    check('OK closes it once done', (await state()).view === 'appearance');
+    /* Back while it runs: it stops, the player stops, the folder goes. */
+    await current.evaluate(() => { __deleted = ''; });
+    await act('livetv.usbprobe');
+    await current.waitForFunction(() => /fetch|file/.test((FrameUsbProbe.current().steps.find(s => s.state === 'busy') || {}).id || ''), null, { timeout: 20000 });
+    await nav('back');
+    await current.waitForTimeout(300);
+    const b = await current.evaluate(() => ({ view: ShoreQA.state().view, deleted: __deleted, playing: __av.playing, cancelled: FrameUsbProbe.current().cancelled }));
+    check('Back stops the test and deletes what it wrote', b.view === 'appearance' && b.deleted === 'removable_sda1/HomeDeck-probe' && !b.playing && b.cancelled, b);
+  });
+
   await run('The owner’s phone pages open only for the TVs listed in docs/lock.js', async () => {
     const key = 'TestTvKey_0123456789abcd', code = createHash('sha256').update(key).digest('hex').slice(0, 16).toUpperCase().match(/.{4}/g).join('-');
     const types = { html: 'text/html', js: 'application/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', json: 'application/json' };
