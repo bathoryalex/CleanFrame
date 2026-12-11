@@ -2634,10 +2634,11 @@ try {
   });
   await run('Live TV: the USB timeshift test writes, fetches, plays back and cleans up', async () => {
     await page();
-    /* A USB drive in memory (Tizen 5.0 file handles) and a player that plays what the files list: a
-       growing list plays only as far as it lists. file:// addresses of single files are refused, so the
-       test has to try the plain path. Like the owner's TV, one partition refuses a folder ('no space') and
-       pieces over 64 KB fail to write, so the test has to move on and find what works. */
+    /* A USB drive in memory (Tizen 5.0 file handles) and a player that plays a file as far as it is
+       written, and jumps. The file:// address of the recording is refused, so the test has to try the
+       plain path. Like the owner's TV, one partition refuses a folder ('no space') and pieces over 64 KB
+       fail to write, so the test has to move on and find what works. The channel's parts are real
+       (scripts/fixtures/live-part*.ts, 3 × 4 s), so hls.js really plays them from the drive. */
     await current.addInitScript(() => {
       const files = window.__files = {}; window.__deleted = ''; window.__refuse = false;
       const text = d => { let s = ''; for (let i = 0; i < d.length; i++) s += String.fromCharCode(d[i]); return s; };
@@ -2645,8 +2646,10 @@ try {
         listStorages(ok) { setTimeout(() => ok([{ label: 'internal0', type: 'INTERNAL', state: 'MOUNTED' }, { label: 'removable_sdb9', type: 'EXTERNAL', state: 'MOUNTED' }, { label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }]), 5); },
         pathExists() { return false; },
         createDirectory(p, mk, ok, err) { setTimeout(() => /^removable_sdb9/.test(p) || (__refuse && /^removable/.test(p)) ? err({ name: 'IOError', message: 'No space left on device' }) : ok(), 5); },
-        openFile(p, mode) { if (mode === 'w') files[p] = { size: 0, text: '' }; const f = files[p]; if (!f) throw { name: 'NotFoundError' };
-          return { writeData(d) { if (d.length > 65536) throw { name: 'IOError', message: 'Error during file write.' }; f.size += d.length; if (/\.m3u8$/.test(p)) f.text += text(d); }, seek() { return f.size; }, close() {} }; },
+        openFile(p, mode) { if (mode === 'w') files[p] = { size: 0, text: '', chunks: [] }; const f = files[p]; if (!f) throw { name: 'NotFoundError' };
+          const all = () => { const out = new Uint8Array(f.size); let at = 0; f.chunks.forEach(c => { out.set(c, at); at += c.length; }); return out; };
+          return { writeData(d) { if (d.length > 65536) throw { name: 'IOError', message: 'Error during file write.' }; f.size += d.length; f.chunks.push(new Uint8Array(d)); if (/\.m3u8$/.test(p)) f.text += text(d); },
+            readDataNonBlocking(ok) { const b = all(); setTimeout(() => ok(b), 5); }, seek() { return f.size; }, close() {} }; },
         toURI(p) { return 'file:///opt/media/USBDriveA1/' + p.split('/').slice(1).join('/'); },
         deleteDirectory(p, r, ok) { Object.keys(files).forEach(k => { if (k.indexOf(p + '/') === 0) delete files[k]; }); window.__deleted = p; setTimeout(ok, 5); }
       };
@@ -2657,16 +2660,22 @@ try {
         setDisplayRect() {}, setListener(l) { __av.l = l; },
         prepareAsync(ok, err) { setTimeout(() => /^file:.*all\\.ts$/.test(__av.url) ? err({ name: 'PLAYER_ERROR_INVALID_URI' }) : ok(), 20); },
         play() { __av.playing = true; __av.t0 = Date.now(); },
-        getCurrentTime() { if (!__av.playing) return 0; let t = Date.now() - __av.t0;
-          if (/live\\.m3u8$/.test(__av.url)) { const f = __files['removable_sda1/HomeDeck-probe/live.m3u8']; const listed = ((f && f.text.split('#EXTM3U').pop()) || '').match(/#EXTINF:([\\d.]+)/g) || []; t = Math.min(t, listed.reduce((a, x) => a + parseFloat(x.slice(8)) * 1000, 0)); }
-          return t; },
+        seekTo(ms, ok) { __av.t0 = Date.now() - ms; setTimeout(ok, 5); },
+        /* 4 s of picture per written part, as far as the file is written now. */
+        getCurrentTime() { if (!__av.playing) return 0; const f = __files['removable_sda1/HomeDeck-probe/' + __av.url.split('/').pop()];
+          return Math.min(Date.now() - __av.t0, f ? f.chunks.reduce((a, c) => a + c.length, 0) / __partSize * 4000 : 0); },
         stop() { __av.playing = false; }, close() { __av.playing = false; } } };` }));
+    /* The test also tries to read the drive with a plain request; in a browser that is refused. */
+    current.__expectedFailures.push('file:///opt/media/USBDriveA1/');
     const H = { 'Access-Control-Allow-Origin': '*' };
+    const realParts = [0, 1, 2].map(i => readFileSync(root + 'scripts/fixtures/live-part' + i + '.ts'));
+    await current.addInitScript(size => { window.__partSize = size; }, realParts.reduce((a, b) => a + b.length, 0) / 3);
     await current.route('http://hls.example/**', route => { const u = route.request().url();
       if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U\n#EXTINF:-1 group-title="News",Harbour News\nhttp://hls.example/ch/index.m3u8\n#EXTINF:-1 group-title="News",Plain Stream\nhttp://hls.example/plain.ts\n' });
       if (u.endsWith('/ch/index.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"\nlo.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=4800000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2"\nhi.m3u8\n' });
-      if (u.endsWith('/ch/hi.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:40\n' + [40, 41, 42, 43, 44].map(n => '#EXTINF:2.000,\nseg' + n + '.ts').join('\n') + '\n' });
-      if (/\/ch\/seg4[234]\.ts$/.test(u)) return route.fulfill({ headers: H, contentType: 'video/mp2t', body: Buffer.alloc(188 * 500, 0x47) });
+      if (u.endsWith('/ch/hi.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:40\n' + [40, 41, 42, 43, 44].map(n => '#EXTINF:4.000,\nseg' + n + '.ts').join('\n') + '\n' });
+      const seg = /\/ch\/seg4([234])\.ts$/.exec(u);
+      if (seg) return route.fulfill({ headers: H, contentType: 'video/mp2t', body: realParts[seg[1] - 2] });
       return route.fulfill({ status: 404, headers: H }); });
     await current.evaluate(() => localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://hls.example/list.m3u8', last: 'http://hls.example/ch/index.m3u8' })));
     await current.reload(); await ready();
@@ -2681,12 +2690,15 @@ try {
     check('A partition that refuses a folder is skipped, and the next one is tried', /^ok \| removable_sdb9: folder ✗ IOError: No space left on device \| removable_sda1: /.test(st('write')), st('write'));
     check('Each way of writing is tried: small pieces work, large ones fail', /data 1K ✓ [\d.]+ MB\/s · data 16K ✓ .*data 256K ✗ IOError: Error during file write\..*async 64K ✗ .*blob 64K ✗ /.test(st('write')), st('write'));
     check('It writes 4 MB the best way that worked and says how fast', / → removable_sda1, data (1|16|64)K: 4\.0 MB in [\d.]+ s = [\d.]+ MB\/s/.test(st('write')), st('write'));
-    check('It fetches the last three parts of the best stream and says how fast the server sent them', /^ok \| Harbour News: 3 parts, 6\.0 s, .*× real time\) · 1920x1080 · avc1\.640028,mp4a\.40\.2/.test(st('fetch')), st('fetch'));
-    check('One recorded file: the plain path is tried when the file:// address is refused', /^ok \| played .* \(as file:\/\/ first: prepare: PLAYER_ERROR_INVALID_URI\) · \/opt\/media\/USBDriveA1\/HomeDeck-probe\/all\.ts$/.test(st('file')), st('file'));
-    check('A finished recorded list plays', /^ok \| played .*vod\.m3u8$/.test(st('vod')), st('vod'));
-    check('A growing list plays on past its first part as parts are added', /^ok \| played on past the first part: [\d.]+ s of 6\.0 s \(first part 2\.0 s\)/.test(st('live')), st('live'));
+    check('It fetches the last three parts of the best stream and says how fast the server sent them', /^ok \| Harbour News: 3 parts, 12\.0 s, .*× real time\) · 1920x1080 · avc1\.640028,mp4a\.40\.2/.test(st('fetch')), st('fetch'));
+    check('One recorded file plays and jumps 4 s before its end; the plain path is tried when the file:// address is refused', /^ok \| played to (8|9|10|11|12)\.\d s · jumped to 8\.0 s of 12\.0 s: got there \(jump ✓\) \(as file:\/\/ first: prepare: PLAYER_ERROR_INVALID_URI\) · \/opt\/media\/USBDriveA1\/HomeDeck-probe\/all\.ts$/.test(st('file')), st('file'));
+    check('A file that grows while it plays plays on past its first part, at the address form that worked', /^ok \| played on past the first part: [\d.]+ s of 12\.0 s \(first part 4\.0 s, 3 parts written\) · \/opt\/media\/USBDriveA1\/HomeDeck-probe\/grow\.ts$/.test(st('grow')), st('grow'));
+    check('hls.js plays the parts from the drive and jumps', /^ok \| hls\.js 1\.6\.15: started in [\d.]+ s, played to [\d.]+ s, jumped to 8\.0 s and played on to (9|10|11|12)\.\d s · dropped \d+ of \d+ frames · \d+ reads, \d+ ms each · plain request to the drive ✗/.test(st('hls')), st('hls'));
     check('The JavaScript player route lists what it supports', /^ok \| [✓✗] avc1\.640028,mp4a\.40\.2 · /.test(st('mse')), st('mse'));
     check('Everything written is deleted at the end', /^ok \| HomeDeck-probe deleted/.test(st('clean')) && r.deleted === 'removable_sda1/HomeDeck-probe' && r.files.length === 0, { clean: st('clean'), files: r.files });
+    const box = await current.evaluate(() => { const l = document.querySelector('.usbp-list').getBoundingClientRect(), f = document.querySelector('.usbp-foot').getBoundingClientRect(); return { list: l.bottom, foot: f.top }; });
+    check('The steps stay clear of the line at the bottom', box.list <= box.foot, box);
+    await current.screenshot({ path: root + '.local/qa/usb-probe.png' });
     check('The screen lists the eight steps with their results', r.view === 'usbprobe' && r.shown.length === 8 && r.shown.every(x => /^ok /.test(x)), r.shown);
     await nav('ok');
     check('OK closes it once done', (await state()).view === 'appearance');

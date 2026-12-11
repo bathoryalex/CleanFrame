@@ -2,8 +2,10 @@
    timeshift, this finds out on the TV itself whether it can:
      1. see a USB drive,           2. write to it, and how fast,
      3. fetch a few seconds of a channel (and how fast the channel's server sends them),
-     4. play what was written with the TV's player: one file, a finished list, a growing list,
-     5. and what the TV's JavaScript player route (Media Source Extensions) supports.
+     4. play what was written with the TV's player: one file (with a jump in it), and one file that
+        grows while it plays (the TV's player does not play lists from a drive: 0.77.2 found that),
+     5. play it with hls.js in a video element, reading the parts from the drive, with a jump,
+     6. and list what the TV's JavaScript player route (Media Source Extensions) supports.
    Everything it writes goes to <drive>/HomeDeck-probe and is deleted at the end. ES5 only. */
 (function () {
   'use strict';
@@ -56,13 +58,14 @@
       return out;
     },
     /* parts: Uint8Arrays written one after another into one file. */
-    write: function (dir, name, parts, done, how, chunk) {
+    write: function (dir, name, parts, done, how, chunk, mode) {
       var f = fsys(), i, list;
+      mode = mode || 'w';
       how = how || io.how || (io.modern() ? 'data' : 'old');
       list = io.pieces(parts, chunk || io.chunk);
       try {
         if (how === 'async') {
-          var ha = f.openFile(dir + '/' + name, 'w'), n = 0;
+          var ha = f.openFile(dir + '/' + name, mode), n = 0;
           var next = function () {
             if (n >= list.length) { try { ha.close(); done(null); } catch (e) { done(e); } return; }
             ha.writeDataNonBlocking(list[n++], next, function (e) { try { ha.close(); } catch (e2) { /* gone */ } done(e); });
@@ -71,7 +74,7 @@
           return;
         }
         if (how !== 'old') {
-          var h = f.openFile(dir + '/' + name, 'w'), err = null;
+          var h = f.openFile(dir + '/' + name, mode), err = null;
           try { for (i = 0; i < list.length; i++) { if (how === 'blob') h.writeBlob(new Blob([list[i]])); else h.writeData(list[i]); } }
           catch (e) { err = e; }
           try { h.close(); } catch (e) { err = err || e; }
@@ -80,14 +83,30 @@
         }
         f.resolve(dir, function (d) {
           var file;
-          try { file = d.createFile(name); } catch (e) { try { file = d.resolve(name); } catch (e2) { done(e2); return; } }
-          file.openStream('w', function (s) {
+          try { file = mode === 'a' ? d.resolve(name) : d.createFile(name); } catch (e) { try { file = d.resolve(name); } catch (e2) { done(e2); return; } }
+          file.openStream(mode, function (s) {
             var err = null;
             try { for (i = 0; i < list.length; i++) s.writeBytes(Array.prototype.slice.call(list[i])); } catch (e) { err = e; }
             try { s.close(); } catch (e) { err = err || e; }
             done(err);
           }, function (e) { done(e); });
         }, function (e) { done(e); }, 'rw');
+      } catch (e) { done(e); }
+    },
+    /* Adds to the end of a file, the way that worked for writing. */
+    append: function (dir, name, parts, done) { io.write(dir, name, parts, done, io.how === 'blob' || io.how === 'async' ? 'data' : null, null, 'a'); },
+    /* A whole file as a Uint8Array, without holding up the screen where the TV can. */
+    read: function (path, done) {
+      var f = fsys();
+      try {
+        if (io.modern()) {
+          var h = f.openFile(path, 'r');
+          if (h.readDataNonBlocking) { h.readDataNonBlocking(function (d) { try { h.close(); } catch (e) { /* read */ } done(null, d); }, function (e) { try { h.close(); } catch (e2) { /* gone */ } done(e); }); return; }
+          var d = h.readData(); h.close(); done(null, d); return;
+        }
+        f.resolve(path, function (file) {
+          file.openStream('r', function (s) { var b; try { b = s.readBytes(file.fileSize); s.close(); done(null, new Uint8Array(b)); } catch (e) { done(e); } }, function (e) { done(e); });
+        }, function (e) { done(e); }, 'r');
       } catch (e) { done(e); }
     },
     text: function (dir, name, text, done) {
@@ -149,6 +168,15 @@
     s.src = '$WEBAPIS/webapis/webapis.js';
     document.head.appendChild(s);
   }
+  /* hls.js (Apache-2.0, assets/lib) is loaded only when the test needs it. */
+  function loadHls(done) {
+    if (window.Hls) { done(window.Hls); return; }
+    var s = document.createElement('script'), fin = false;
+    function finish() { if (!fin) { fin = true; done(window.Hls || null); } }
+    s.onload = finish; s.onerror = finish; setTimeout(finish, 10000);
+    s.src = 'assets/lib/hls.light.min.js';
+    document.head.appendChild(s);
+  }
   var object = null;
   function avReset() { var a = av(); try { a.stop(); } catch (e) { /* idle */ } try { a.close(); } catch (e) { /* idle */ } }
   /* Plays uri; resolves with how far it got (ms) after `ms`, or why it could not start.
@@ -193,7 +221,7 @@
   function start(channel, on) {
     var me = run = { steps: [], done: false, on: on, channel: channel ? channel.name : '', cancelled: false }, root = '', dir = '', drives = [], media = null, parts = [], firstDur = 0, ext = '.ts';
     var sDrive = step('drive', 'USB drive'), sWrite = step('write', 'Write to the drive'), sFetch = step('fetch', 'Fetch a few seconds of the channel'),
-      sFile = step('file', 'Play one recorded file'), sVod = step('vod', 'Play a finished recorded list'), sLive = step('live', 'Play a recorded list while it grows'),
+      sFile = step('file', 'Play a recorded file and jump in it'), sGrow = step('grow', 'Play a recorded file while it grows'), sHls = step('hls', 'JavaScript player, from the drive'),
       sMse = step('mse', 'JavaScript player (Media Source)'), sClean = step('clean', 'Clean up');
     function alive() { return run === me && !me.cancelled; }
     /* Back during the test: the player stops and the folder goes at once. */
@@ -281,21 +309,30 @@
     /* Each way of writing, in growing pieces, 256 KB to 1 MB per try: which work, and how fast. The
        fastest that works is used from then on. */
     function ways(done) {
-      var tries = [['data', 1024], ['data', 16384], ['data', 65536], ['data', 262144], ['data', 524288], ['async', 65536], ['async', 524288], ['blob', 65536], ['blob', 1048576]], notes = [], best = null, k = 0;
+      var tries = [['data', 1024], ['data', 16384], ['data', 65536], ['data', 262144], ['data', 524288], ['async', 65536], ['async', 524288], ['blob', 65536], ['blob', 1048576]], notes = [], fails = [], best = null, k = 0;
       if (!io.modern()) tries = [];
       if (fsys().resolve) tries.push(['old', 16384], ['old', 65536]);
       function one() {
         if (!alive()) return;
-        if (k >= tries.length) { done(best, notes); return; }
+        if (k >= tries.length) {
+          /* Nothing worked: each error once, with the ways that got it. */
+          if (!best && fails.length === tries.length) {
+            var by = {}, order = [];
+            fails.forEach(function (f) { if (!by[f.why]) { by[f.why] = []; order.push(f.why); } if (by[f.why].indexOf(f.how) < 0) by[f.why].push(f.how); });
+            notes = order.length === 1 ? ['all ' + tries.length + ' ways ✗ ' + order[0]] : order.map(function (w) { return by[w].join('/') + ' ✗ ' + w; });
+          }
+          done(best, notes);
+          return;
+        }
         var how = tries[k][0], size = tries[k][1], total = Math.min(1048576, Math.max(262144, size * 4)), name = 'w_' + how + '_' + size + '.bin', t = now();
         set(sWrite, 'busy', notes.join(' · ') + (notes.length ? ' · ' : '') + how + ' ' + kb(size) + '…');
         k++;
         io.write(dir, name, [new Uint8Array(total)], function (e) {
           var ms = Math.max(1, now() - t);
-          if (e) { notes.push(how + ' ' + kb(size) + ' ✗ ' + errText(e)); one(); return; }
+          if (e) { notes.push(how + ' ' + kb(size) + ' ✗ ' + errText(e)); fails.push({ how: how, why: errText(e) }); one(); return; }
           io.size(dir, name, function (e2, n) {
             var rate = total / 1048576 / (ms / 1000);
-            if (e2 || n !== total) { notes.push(how + ' ' + kb(size) + ' ✗ ' + (e2 ? errText(e2) : 'wrote ' + n + ' of ' + total)); one(); return; }
+            if (e2 || n !== total) { notes.push(how + ' ' + kb(size) + ' ✗ ' + (e2 ? errText(e2) : 'wrote ' + n + ' of ' + total)); fails.push({ how: how, why: e2 ? errText(e2) : 'short file' }); one(); return; }
             notes.push(how + ' ' + kb(size) + ' ✓ ' + rate.toFixed(1) + ' MB/s');
             if (!best || rate > best.rate) best = { how: how, size: size, rate: rate };
             one();
@@ -359,58 +396,151 @@
       return out.join('\n') + '\n';
     }
     function store() {
-      var i = 0, names = [];
+      var i = 0;
       function one() {
         if (!alive()) return;
-        if (i < parts.length) { names.push('seg' + i + ext); io.write(dir, 'seg' + i + ext, [parts[i]], function (e) { if (e) { set(sFile, 'fail', 'write part: ' + errText(e)); skipRest(sVod); mse(); return; } i++; one(); }); return; }
+        if (i < parts.length) { io.write(dir, 'seg' + i + ext, [parts[i]], function (e) { if (e) { set(sFile, 'fail', 'write part: ' + errText(e)); skipRest(sGrow); mse(); return; } i++; one(); }); return; }
         var all = media.init ? [media.init].concat(parts) : parts;
         io.write(dir, 'all' + (media.map ? '.mp4' : ext), all, function (e) {
-          if (e) { set(sFile, 'fail', 'write: ' + errText(e)); skipRest(sVod); mse(); return; }
-          var after = function () { io.text(dir, 'vod.m3u8', playlist(parts.length, true), function () { io.text(dir, 'live.m3u8', playlist(1, false), function () { loadWebapis(playFile); }); }); };
+          if (e) { set(sFile, 'fail', 'write: ' + errText(e)); skipRest(sGrow); mse(); return; }
+          var after = function () { io.text(dir, 'vod.m3u8', playlist(parts.length, true), function () { loadWebapis(playFile); }); };
           if (media.init) io.write(dir, 'init.mp4', [media.init], after); else after();
         });
       }
       one();
     }
-    /* Each play is tried with the file URI and, if that fails, the plain path. */
-    function tryBoth(name, ms, during, done, before) {
+    function total() { var t = 0, i; for (i = 0; i < media.take.length; i++) t += media.take[i].dur; return t; }
+    /* Each play is tried with the file URI and, if that fails, the plain path; once one form has
+       played, the later steps use that form. */
+    var form = '';
+    function address(name, done) {
       io.uri(dir, name, function (e, uri) {
+        if (e) { done(e); return; }
+        done(null, form === 'path' ? uri.replace(/^file:\/\//, '') : uri);
+      });
+    }
+    function tryBoth(name, ms, during, done) {
+      address(name, function (e, uri) {
         if (e) { done({ ok: false, why: 'no address: ' + errText(e) }); return; }
-        function attempt(u, then) { if (before) before(function () { avTry(u, ms, during, then); }); else avTry(u, ms, during, then); }
-        attempt(uri, function (r) {
+        avTry(uri, ms, during, function (r) {
           if (!alive()) return;
-          if (r.ok || !/^file:\/\//.test(uri)) { r.uri = uri; done(r); return; }
+          if (r.ok || !/^file:\/\//.test(uri)) { r.uri = uri; if (r.ok && !form) form = /^file:/.test(uri) ? 'uri' : 'path'; done(r); return; }
           var path = uri.replace(/^file:\/\//, '');
-          attempt(path, function (r2) { r2.uri = path; r2.first = r.why; done(r2); });
+          avTry(path, ms, during, function (r2) { r2.uri = path; r2.first = r.why; if (r2.ok) form = 'path'; done(r2); });
         });
       });
     }
-    function result(s, r) { set(s, r.ok ? 'ok' : 'fail', (r.ok ? 'played ' + (r.at / 1000).toFixed(1) + ' s' : r.why) + (r.first ? ' (as file:// first: ' + r.first + ')' : '') + (r.uri ? ' · ' + r.uri : '')); }
+    /* The TV's player plays the recording as one file; past 1.5 s it jumps 4 s before the end. */
     function playFile() {
       if (!alive()) return;
-      if (!av()) { set(sFile, 'fail', 'No webapis.avplay'); skipRest(sVod); mse(); return; }
+      if (!av()) { set(sFile, 'fail', 'No webapis.avplay'); skipRest(sGrow); mse(); return; }
       set(sFile, 'busy');
-      tryBoth('all' + (media.map ? '.mp4' : ext), 4000, null, function (r) { if (!alive()) return; result(sFile, r); playVod(); });
-    }
-    function playVod() {
-      set(sVod, 'busy');
-      tryBoth('vod.m3u8', 4000, null, function (r) { if (!alive()) return; result(sVod, r); playLive(); });
-    }
-    /* Starts with one part listed; the other two are added while it plays. It passes when it plays on
-       past the first part. */
-    function playLive() {
-      var added = 0, total = 0, i;
-      for (i = 0; i < media.take.length; i++) total += media.take[i].dur;
-      set(sLive, 'busy');
-      tryBoth('live.m3u8', Math.round((firstDur + 4) * 1000), function (t) {
-        var want = t > 3000 ? 3 : t > 1000 ? 2 : 1;
-        if (want > added && want <= parts.length) { added = want; io.text(dir, 'live.m3u8', playlist(want, false), function () { /* written */ }); }
+      var all = total(), to = Math.max(0, all - 4) * 1000, jumped = 0, said = '';
+      tryBoth('all' + (media.map ? '.mp4' : ext), 6000, function (t) {
+        if (jumped || t < 1500) return;
+        jumped = now();
+        try { av().seekTo(to, function () { said = 'jump ✓'; }, function (e) { said = 'jump ✗ ' + errText(e); }); } catch (e) { said = 'jump ✗ ' + errText(e); }
       }, function (r) {
         if (!alive()) return;
-        var past = r.at > firstDur * 1000 + 500;
-        set(sLive, past ? 'ok' : 'fail', (past ? 'played on past the first part: ' : 'stopped within the first part: ') + (r.at / 1000).toFixed(1) + ' s of ' + total.toFixed(1) + ' s (first part ' + firstDur.toFixed(1) + ' s)' + (r.why ? ' · ' + r.why : '') + (r.uri ? ' · ' + r.uri : ''));
-        mse();
-      }, function (go) { added = 1; io.text(dir, 'live.m3u8', playlist(1, false), function () { go(); }); });
+        var reached = r.at >= to;
+        set(sFile, r.ok && reached ? 'ok' : 'fail', (r.ok || r.at ? 'played to ' + (r.at / 1000).toFixed(1) + ' s' : r.why)
+          + (jumped ? ' · jumped to ' + (to / 1000).toFixed(1) + ' s of ' + all.toFixed(1) + ' s: ' + (reached ? 'got there' : 'did not get there') + (said ? ' (' + said + ')' : '') : '')
+          + (r.ok && r.why ? ' · ' + r.why : '') + (r.first ? ' (as file:// first: ' + r.first + ')' : '') + (r.uri ? ' · ' + r.uri : ''));
+        playGrow();
+      });
+    }
+    /* A file that starts with the first part and gets the other two added while it plays: passes
+       when it plays on past the first part. */
+    function playGrow() {
+      if (!alive()) return;
+      set(sGrow, 'busy');
+      var name = 'grow' + (media.map ? '.mp4' : ext), added = 1, busy = false;
+      io.write(dir, name, media.init ? [media.init, parts[0]] : [parts[0]], function (e) {
+        if (!alive()) return;
+        if (e) { set(sGrow, 'fail', 'write: ' + errText(e)); playHls(); return; }
+        tryBoth(name, Math.round((firstDur + 5) * 1000), function (t) {
+          var want = t > 2500 ? 3 : t > 1000 ? 2 : 1;
+          if (busy || want <= added || want > parts.length) return;
+          busy = true;
+          io.append(dir, name, [parts[added]], function (e2) { busy = false; if (!e2) added++; else added = 99; });
+        }, function (r) {
+          if (!alive()) return;
+          var past = r.at > firstDur * 1000 + 500;
+          set(sGrow, past ? 'ok' : 'fail', (past ? 'played on past the first part: ' : 'stopped within the first part: ') + (r.at / 1000).toFixed(1) + ' s of ' + total().toFixed(1) + ' s (first part ' + firstDur.toFixed(1) + ' s, ' + Math.min(added, parts.length) + ' parts written)' + (r.why ? ' · ' + r.why : '') + (r.uri ? ' · ' + r.uri : ''));
+          playHls();
+        });
+      });
+    }
+    /* hls.js in a hidden video element, reading the list and the parts from the drive: it plays,
+       then jumps 4 s before the end. Also: can the page read the drive with plain requests? */
+    function playHls() {
+      if (!alive()) return;
+      set(sHls, 'busy', 'loading hls.js');
+      loadHls(function (Hls) {
+        if (!alive()) return;
+        if (!Hls) { set(sHls, 'fail', 'hls.js did not load'); mse(); return; }
+        if (!Hls.isSupported()) { set(sHls, 'fail', 'hls.js ' + Hls.version + ': not supported here'); mse(); return; }
+        io.uri(dir, 'vod.m3u8', function (e, uri) {
+          if (!alive()) return;
+          if (e) { set(sHls, 'fail', 'no address: ' + errText(e)); mse(); return; }
+          var base = uri.replace(/vod\.m3u8$/, ''), xhr = '?';
+          get(uri, '', 3000, function (e2, text) {
+            xhr = !e2 && /#EXTM3U/.test(text || '') ? '✓' : '✗ ' + (e2 || 'empty');
+            hlsRun(Hls, uri, base, function (out, ok) { if (!alive()) return; set(sHls, ok ? 'ok' : 'fail', 'hls.js ' + Hls.version + ': ' + out + ' · plain request to the drive ' + xhr); mse(); });
+          });
+        });
+      });
+    }
+    function hlsRun(Hls, uri, base, done) {
+      var Base = Hls.DefaultConfig.loader, video = document.createElement('video'), hls, t0 = now(), started = 0, startAt = 0, to = Math.max(0, total() - 4), jumped = 0, fin = false, tick, timer, reads = 0, readMs = 0;
+      /* Addresses under the probe folder are read with the file API; anything else as usual. */
+      function Drive(config) { this.inner = new Base(config); this.stats = this.inner.stats; this.gone = false; }
+      Drive.prototype.load = function (context, config, callbacks) {
+        var me2 = this, url = context.url, st = this.stats, t = now();
+        if (url.indexOf(base) !== 0) { this.inner.load(context, config, callbacks); return; }
+        st.loading.start = performance.now();
+        io.read(dir + '/' + url.slice(base.length).replace(/[?#].*$/, ''), function (e, bytes) {
+          if (me2.gone) return;
+          reads++; readMs += now() - t;
+          if (e) { callbacks.onError({ code: 404, text: errText(e) }, context, null, st); return; }
+          var data;
+          if (context.responseType === 'arraybuffer') data = bytes.buffer.byteLength === bytes.length ? bytes.buffer : bytes.slice(0).buffer;
+          else { data = ''; for (var i = 0; i < bytes.length; i++) data += String.fromCharCode(bytes[i]); }
+          st.loading.first = st.loading.end = performance.now();
+          st.loaded = st.total = bytes.length;
+          st.bwEstimate = st.total * 8000 / Math.max(1, st.loading.end - st.loading.start);
+          callbacks.onSuccess({ url: url, data: data, code: 200 }, st, context, null);
+        });
+      };
+      Drive.prototype.abort = function () { this.gone = true; this.stats.aborted = true; this.inner.abort(); };
+      Drive.prototype.destroy = function () { this.gone = true; this.inner.destroy(); };
+      function end(out, ok) {
+        if (fin) return; fin = true; clearInterval(tick); clearTimeout(timer);
+        var q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
+        try { hls.destroy(); } catch (e) { /* gone */ }
+        try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) { /* gone */ }
+        if (video.parentNode) video.parentNode.removeChild(video);
+        done(out + (q ? ' · dropped ' + q.droppedVideoFrames + ' of ' + q.totalVideoFrames + ' frames' : '') + ' · ' + reads + ' reads, ' + Math.round(readMs / Math.max(1, reads)) + ' ms each', ok);
+      }
+      video.muted = true;
+      video.style.cssText = 'position:fixed;right:0;bottom:0;width:320px;height:180px;opacity:0.01';
+      document.body.appendChild(video);
+      try { hls = new Hls({ loader: Drive, maxBufferLength: 10 }); } catch (e) { done('could not start: ' + errText(e), false); return; }
+      hls.on(Hls.Events.ERROR, function (ev, d) { if (d && d.fatal) end('error: ' + d.type + ' ' + d.details + (d.reason ? ' (' + d.reason + ')' : '') + (d.response && d.response.text ? ' (' + d.response.text + ')' : ''), false); });
+      hls.on(Hls.Events.MANIFEST_PARSED, function () { var p = video.play(); if (p && p.catch) p.catch(function () { /* muted: allowed */ }); });
+      hls.attachMedia(video);
+      hls.loadSource(uri);
+      tick = setInterval(function () {
+        if (!alive()) { end('stopped', false); return; }
+        var c = video.currentTime || 0;
+        if (!started && c > 0.2) { started = now(); startAt = c; }
+        if (started && !jumped && c > startAt + 1.5) { jumped = c; video.currentTime = to; }
+        if (jumped && c > to + 1) end('started in ' + ((started - t0) / 1000).toFixed(1) + ' s, played to ' + jumped.toFixed(1) + ' s, jumped to ' + to.toFixed(1) + ' s and played on to ' + c.toFixed(1) + ' s', true);
+      }, 200);
+      timer = setTimeout(function () {
+        var c = video.currentTime || 0;
+        end(!started ? 'no start in 20 s' : !jumped ? 'stopped at ' + c.toFixed(1) + ' s' : 'jumped to ' + to.toFixed(1) + ' s but stayed at ' + c.toFixed(1) + ' s', false);
+      }, 20000);
     }
     function mse() {
       if (!alive()) return;

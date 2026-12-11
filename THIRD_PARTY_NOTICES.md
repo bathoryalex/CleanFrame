@@ -33,6 +33,7 @@ Photographers retain their rights. Wallpapers, thumbnails, panel backgrounds and
 | Material | Terms and source record |
 | --- | --- |
 | QR Code Generator for JavaScript (Kazuhiko Arase) | MIT; vendored as `app/assets/qrcode.js` for the Wi‑Fi QR overlay. Original: [d-project QR Code](http://www.d-project.com/). “QR Code” is a registered trademark of DENSO WAVE INCORPORATED. |
+| hls.js 1.6.15 (light build) | Apache License 2.0, Copyright (c) 2017 Dailymotion; vendored unmodified as `app/assets/lib/hls.light.min.js` from the npm package [hls.js](https://github.com/video-dev/hls.js), with the licence retained as `app/assets/lib/hls.js-LICENSE.txt`. Loaded only by the USB timeshift test. |
 
 ## Development dependencies and exports
 
