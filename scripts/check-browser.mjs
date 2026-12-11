@@ -2636,16 +2636,17 @@ try {
     await page();
     /* A USB drive in memory (Tizen 5.0 file handles) and a player that plays what the files list: a
        growing list plays only as far as it lists. file:// addresses of single files are refused, so the
-       test has to try the plain path. */
+       test has to try the plain path. Like the owner's TV, one partition refuses a folder ('no space') and
+       pieces over 64 KB fail to write, so the test has to move on and find what works. */
     await current.addInitScript(() => {
-      const files = window.__files = {}; window.__deleted = '';
+      const files = window.__files = {}; window.__deleted = ''; window.__refuse = false;
       const text = d => { let s = ''; for (let i = 0; i < d.length; i++) s += String.fromCharCode(d[i]); return s; };
       window.tizen.filesystem = {
-        listStorages(ok) { setTimeout(() => ok([{ label: 'internal0', type: 'INTERNAL', state: 'MOUNTED' }, { label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }]), 5); },
+        listStorages(ok) { setTimeout(() => ok([{ label: 'internal0', type: 'INTERNAL', state: 'MOUNTED' }, { label: 'removable_sdb9', type: 'EXTERNAL', state: 'MOUNTED' }, { label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }]), 5); },
         pathExists() { return false; },
-        createDirectory(p, mk, ok) { setTimeout(ok, 5); },
+        createDirectory(p, mk, ok, err) { setTimeout(() => /^removable_sdb9/.test(p) || (__refuse && /^removable/.test(p)) ? err({ name: 'IOError', message: 'No space left on device' }) : ok(), 5); },
         openFile(p, mode) { if (mode === 'w') files[p] = { size: 0, text: '' }; const f = files[p]; if (!f) throw { name: 'NotFoundError' };
-          return { writeData(d) { f.size += d.length; if (/\.m3u8$/.test(p)) f.text += text(d); }, seek() { return f.size; }, close() {} }; },
+          return { writeData(d) { if (d.length > 65536) throw { name: 'IOError', message: 'Error during file write.' }; f.size += d.length; if (/\.m3u8$/.test(p)) f.text += text(d); }, seek() { return f.size; }, close() {} }; },
         toURI(p) { return 'file:///opt/media/USBDriveA1/' + p.split('/').slice(1).join('/'); },
         deleteDirectory(p, r, ok) { Object.keys(files).forEach(k => { if (k.indexOf(p + '/') === 0) delete files[k]; }); window.__deleted = p; setTimeout(ok, 5); }
       };
@@ -2676,8 +2677,10 @@ try {
     const r = await current.evaluate(() => { const c = FrameUsbProbe.current(); return { channel: c.channel, steps: Object.fromEntries(c.steps.map(s => [s.id, s.state + ' | ' + s.detail])), view: ShoreQA.state().view,
       shown: [...document.querySelectorAll('.usbp-step')].map(e => e.className.replace('usbp-step is-', '') + ' ' + e.querySelector('b').textContent), files: Object.keys(__files), deleted: __deleted, opened: __av.opened }; });
     const st = id => r.steps[id] || '';
-    check('It tries the channel last watched, on the USB drive it finds', r.channel === 'Harbour News' && /^ok \| removable_sda1/.test(st('drive')), r.steps);
-    check('It writes 4 MB and says how fast', /^ok \| 4\.0 MB in [\d.]+ s = [\d.]+ MB\/s/.test(st('write')), st('write'));
+    check('It tries the channel last watched, on the USB drives it finds', r.channel === 'Harbour News' && /^ok \| removable_sdb9, removable_sda1 · /.test(st('drive')), r.steps);
+    check('A partition that refuses a folder is skipped, and the next one is tried', /^ok \| removable_sdb9: folder ✗ IOError: No space left on device \| removable_sda1: /.test(st('write')), st('write'));
+    check('Each way of writing is tried: small pieces work, large ones fail', /data 1K ✓ [\d.]+ MB\/s · data 16K ✓ .*data 256K ✗ IOError: Error during file write\..*async 64K ✗ .*blob 64K ✗ /.test(st('write')), st('write'));
+    check('It writes 4 MB the best way that worked and says how fast', / → removable_sda1, data (1|16|64)K: 4\.0 MB in [\d.]+ s = [\d.]+ MB\/s/.test(st('write')), st('write'));
     check('It fetches the last three parts of the best stream and says how fast the server sent them', /^ok \| Harbour News: 3 parts, 6\.0 s, .*× real time\) · 1920x1080 · avc1\.640028,mp4a\.40\.2/.test(st('fetch')), st('fetch'));
     check('One recorded file: the plain path is tried when the file:// address is refused', /^ok \| played .* \(as file:\/\/ first: prepare: PLAYER_ERROR_INVALID_URI\) · \/opt\/media\/USBDriveA1\/HomeDeck-probe\/all\.ts$/.test(st('file')), st('file'));
     check('A finished recorded list plays', /^ok \| played .*vod\.m3u8$/.test(st('vod')), st('vod'));
@@ -2695,6 +2698,14 @@ try {
     await current.waitForTimeout(300);
     const b = await current.evaluate(() => ({ view: ShoreQA.state().view, deleted: __deleted, playing: __av.playing, cancelled: FrameUsbProbe.current().cancelled }));
     check('Back stops the test and deletes what it wrote', b.view === 'appearance' && b.deleted === 'removable_sda1/HomeDeck-probe' && !b.playing && b.cancelled, b);
+    /* No partition takes a folder: the app's own storage is tried, to tell a refusing drive from a TV
+       that writes nothing. */
+    await current.evaluate(() => { __refuse = true; __deleted = ''; });
+    await act('livetv.usbprobe');
+    await current.waitForFunction(() => FrameUsbProbe.current() && FrameUsbProbe.current().done, null, { timeout: 30000 });
+    const w = await current.evaluate(() => Object.fromEntries(FrameUsbProbe.current().steps.map(s => [s.id, s.state + ' | ' + s.detail])));
+    check('When no partition writes, the app’s own storage is tried and the drive is named as the cause', /^fail \| removable_sdb9: folder ✗ .* \| removable_sda1: folder ✗ IOError: No space left on device \| app storage: ✓ writes, so the drive refuses$/.test(w.write) && w.fetch.indexOf('skip') === 0 && w.clean.indexOf('skip') === 0, w);
+    await nav('ok');
   });
 
   await run('The owner’s phone pages open only for the TVs listed in docs/lock.js', async () => {

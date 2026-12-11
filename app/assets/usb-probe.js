@@ -14,6 +14,7 @@
   function now() { return Date.now(); }
   function errText(e) { return e ? String(e.name || '') + (e.message ? ': ' + e.message : '') || String(e) : '?'; }
   function mb(n) { return (n / 1048576).toFixed(1) + ' MB'; }
+  function kb(n) { return n >= 1048576 ? n / 1048576 + 'M' : n / 1024 + 'K'; }
   function absolute(rel, base) {
     try { return new URL(rel, base).href; } catch (e) { /* below */ }
     var a = document.createElement('a'); a.href = base; var b = a.href.replace(/[?#].*$/, ''); a.href = /^[a-z]+:/i.test(rel) ? rel : rel.charAt(0) === '/' ? b.replace(/^([a-z]+:\/\/[^\/]+).*$/i, '$1') + rel : b.replace(/[^\/]*$/, '') + rel;
@@ -45,22 +46,46 @@
         }, function (e) { done(e); }, 'rw');
       } catch (e) { done(e); }
     },
+    /* How writing works on this TV, found by the write step: 'data' (FileHandle.writeData), 'async'
+       (FileHandle.writeDataNonBlocking), 'blob' (FileHandle.writeBlob) or 'old' (FileStream.writeBytes),
+       in pieces of `chunk` bytes. */
+    how: '', chunk: 65536,
+    pieces: function (parts, size) {
+      var out = [], i, at;
+      for (i = 0; i < parts.length; i++) for (at = 0; at < parts[i].length; at += size) out.push(parts[i].subarray(at, Math.min(parts[i].length, at + size)));
+      return out;
+    },
     /* parts: Uint8Arrays written one after another into one file. */
-    write: function (dir, name, parts, done) {
-      var f = fsys(), i;
+    write: function (dir, name, parts, done, how, chunk) {
+      var f = fsys(), i, list;
+      how = how || io.how || (io.modern() ? 'data' : 'old');
+      list = io.pieces(parts, chunk || io.chunk);
       try {
-        if (io.modern()) {
-          var h = f.openFile(dir + '/' + name, 'w');
-          for (i = 0; i < parts.length; i++) h.writeData(parts[i]);
-          h.close();
-          done(null);
+        if (how === 'async') {
+          var ha = f.openFile(dir + '/' + name, 'w'), n = 0;
+          var next = function () {
+            if (n >= list.length) { try { ha.close(); done(null); } catch (e) { done(e); } return; }
+            ha.writeDataNonBlocking(list[n++], next, function (e) { try { ha.close(); } catch (e2) { /* gone */ } done(e); });
+          };
+          next();
+          return;
+        }
+        if (how !== 'old') {
+          var h = f.openFile(dir + '/' + name, 'w'), err = null;
+          try { for (i = 0; i < list.length; i++) { if (how === 'blob') h.writeBlob(new Blob([list[i]])); else h.writeData(list[i]); } }
+          catch (e) { err = e; }
+          try { h.close(); } catch (e) { err = err || e; }
+          done(err);
           return;
         }
         f.resolve(dir, function (d) {
           var file;
           try { file = d.createFile(name); } catch (e) { try { file = d.resolve(name); } catch (e2) { done(e2); return; } }
           file.openStream('w', function (s) {
-            try { for (i = 0; i < parts.length; i++) s.writeBytes(Array.prototype.slice.call(parts[i])); s.close(); done(null); } catch (e) { done(e); }
+            var err = null;
+            try { for (i = 0; i < list.length; i++) s.writeBytes(Array.prototype.slice.call(list[i])); } catch (e) { err = e; }
+            try { s.close(); } catch (e) { err = err || e; }
+            done(err);
           }, function (e) { done(e); });
         }, function (e) { done(e); }, 'rw');
       } catch (e) { done(e); }
@@ -166,7 +191,7 @@
   function set(s, state, detail) { s.state = state; s.detail = detail || ''; if (run.on) run.on(run); }
 
   function start(channel, on) {
-    var me = run = { steps: [], done: false, on: on, channel: channel ? channel.name : '', cancelled: false }, root = '', dir = '', media = null, parts = [], firstDur = 0, ext = '.ts';
+    var me = run = { steps: [], done: false, on: on, channel: channel ? channel.name : '', cancelled: false }, root = '', dir = '', drives = [], media = null, parts = [], firstDur = 0, ext = '.ts';
     var sDrive = step('drive', 'USB drive'), sWrite = step('write', 'Write to the drive'), sFetch = step('fetch', 'Fetch a few seconds of the channel'),
       sFile = step('file', 'Play one recorded file'), sVod = step('vod', 'Play a finished recorded list'), sLive = step('live', 'Play a recorded list while it grows'),
       sMse = step('mse', 'JavaScript player (Media Source)'), sClean = step('clean', 'Clean up');
@@ -185,35 +210,99 @@
     try {
       fsys().listStorages(function (list) {
         if (!alive()) return;
-        var seen = (list || []).map(function (s) { return s.label + ' (' + s.type + ', ' + s.state + ')'; }), drive = null;
-        (list || []).forEach(function (s) { if (!drive && s.type === 'EXTERNAL' && s.state === 'MOUNTED') drive = s; });
-        if (!drive) { set(sDrive, 'fail', 'No USB drive mounted. Seen: ' + (seen.join(', ') || 'none')); skipRest(sWrite); mse(); return; }
-        root = drive.label;
-        set(sDrive, 'ok', drive.label + (io.modern() ? ' · file API 5.0+' : ' · older file API'));
-        write();
+        var seen = (list || []).map(function (s) { return s.label + ' (' + s.type + ', ' + s.state + ')'; });
+        drives = (list || []).filter(function (s) { return s.type === 'EXTERNAL' && s.state === 'MOUNTED'; }).map(function (s) { return s.label; });
+        if (!drives.length) { set(sDrive, 'fail', 'No USB drive mounted. Seen: ' + (seen.join(', ') || 'none')); skipRest(sWrite); mse(); return; }
+        set(sDrive, 'ok', drives.join(', ') + (io.modern() ? ' · file API 5.0+' : ' · older file API') + (fsys().resolve ? ' · older API too' : ''));
+        space(function (text) { if (text) set(sDrive, 'ok', sDrive.detail + ' · ' + text); write(); });
       }, function (e) { set(sDrive, 'fail', errText(e)); skipRest(sWrite); mse(); });
     } catch (e) { set(sDrive, 'fail', errText(e)); skipRest(sWrite); mse(); }
 
+    /* Free space on removable storage, as the TV reports it (tizen.systeminfo). */
+    function space(done) {
+      var fin = false, t = setTimeout(function () { end(''); }, 3000);
+      function end(x) { if (!fin) { fin = true; clearTimeout(t); done(x); } }
+      try {
+        tizen.systeminfo.getPropertyValueArray('STORAGE', function (units) {
+          end((units || []).filter(function (u) { return u.isRemovable; }).map(function (u) { return u.type + ' ' + (u.availableCapacity / 1e9).toFixed(1) + ' of ' + (u.capacity / 1e9).toFixed(1) + ' GB free'; }).join(', '));
+        }, function () { end(''); });
+      } catch (e) { end(''); }
+    }
+    /* Every mounted USB partition in turn, until one takes a folder and a file. What each said is kept. */
     function write() {
+      var tried = [], k = 0;
       set(sWrite, 'busy');
-      io.mkdir(root, function (e, d) {
+      function next() {
         if (!alive()) return;
-        if (e) { root = ''; set(sWrite, 'fail', 'folder: ' + errText(e)); skipRest(sFetch); mse(); return; }
-        dir = d;
-        var chunk = new Uint8Array(512 * 1024), list = [], i, t = now();
-        for (i = 0; i < chunk.length; i++) chunk[i] = i & 255;
-        for (i = 0; i < 8; i++) list.push(chunk);
-        io.write(dir, 'speed.bin', list, function (e2) {
+        if (k >= drives.length) { own(tried); return; }
+        var label = drives[k++];
+        io.mkdir(label, function (e, d) {
           if (!alive()) return;
-          var ms = Math.max(1, now() - t);
-          if (e2) { set(sWrite, 'fail', errText(e2)); skipRest(sFetch); mse(); return; }
-          io.size(dir, 'speed.bin', function (e3, n) {
-            var speed = 4 / (ms / 1000);
-            set(sWrite, n === 4194304 ? 'ok' : 'fail', mb(4194304) + ' in ' + (ms / 1000).toFixed(1) + ' s = ' + speed.toFixed(1) + ' MB/s' + (e3 ? ' · size not read: ' + errText(e3) : n !== 4194304 ? ' · read back ' + n + ' bytes' : '') + ' (a 5 Mb/s channel needs 0.6 MB/s)');
-            fetch();
+          if (e) { tried.push(label + ': folder ✗ ' + errText(e)); next(); return; }
+          root = label; dir = d;
+          ways(function (found, notes) {
+            if (!alive()) return;
+            if (!found) { tried.push(label + ': ' + notes.join(' · ')); io.remove(label, function () { root = ''; dir = ''; next(); }); return; }
+            speed(found, tried.concat([label + ': ' + notes.join(' · ')]));
           });
         });
+      }
+      next();
+    }
+    /* Nothing on the drive took a file: does writing work at all, in the app's own storage? */
+    function own(tried) {
+      io.mkdir('wgt-private', function (e, d) {
+        if (!alive()) return;
+        if (e) { set(sWrite, 'fail', tried.join(' | ') + ' | app storage: folder ✗ ' + errText(e)); skipRest(sFetch); mse(); return; }
+        io.write(d, 'w.bin', [new Uint8Array(16384)], function (e2) {
+          io.remove('wgt-private', function () {
+            if (!alive()) return;
+            set(sWrite, 'fail', tried.join(' | ') + ' | app storage: ' + (e2 ? '✗ ' + errText(e2) : '✓ writes, so the drive refuses'));
+            skipRest(sFetch); mse();
+          });
+        }, 'data', 16384);
       });
+    }
+    /* 4 MB the way that worked best: fast enough for a channel? */
+    function speed(found, notes) {
+      io.how = found.how; io.chunk = found.size;
+      var chunk = new Uint8Array(1048576), i, t = now();
+      for (i = 0; i < chunk.length; i++) chunk[i] = i & 255;
+      io.write(dir, 'speed.bin', [chunk, chunk, chunk, chunk], function (e2) {
+        if (!alive()) return;
+        var ms = Math.max(1, now() - t), say = notes.join(' | ') + ' → ' + root + ', ' + found.how + ' ' + kb(found.size) + ': ';
+        if (e2) { set(sWrite, 'fail', say + '4 MB ✗ ' + errText(e2)); skipRest(sFetch); mse(); return; }
+        io.size(dir, 'speed.bin', function (e3, n) {
+          set(sWrite, n === 4194304 ? 'ok' : 'fail', say + mb(4194304) + ' in ' + (ms / 1000).toFixed(1) + ' s = ' + (4 / (ms / 1000)).toFixed(1) + ' MB/s' + (e3 ? ' · size not read: ' + errText(e3) : n !== 4194304 ? ' · read back ' + n + ' bytes' : '') + ' (a 5 Mb/s channel needs 0.6 MB/s)');
+          fetch();
+        });
+      });
+    }
+    /* Each way of writing, in growing pieces, 256 KB to 1 MB per try: which work, and how fast. The
+       fastest that works is used from then on. */
+    function ways(done) {
+      var tries = [['data', 1024], ['data', 16384], ['data', 65536], ['data', 262144], ['data', 524288], ['async', 65536], ['async', 524288], ['blob', 65536], ['blob', 1048576]], notes = [], best = null, k = 0;
+      if (!io.modern()) tries = [];
+      if (fsys().resolve) tries.push(['old', 16384], ['old', 65536]);
+      function one() {
+        if (!alive()) return;
+        if (k >= tries.length) { done(best, notes); return; }
+        var how = tries[k][0], size = tries[k][1], total = Math.min(1048576, Math.max(262144, size * 4)), name = 'w_' + how + '_' + size + '.bin', t = now();
+        set(sWrite, 'busy', notes.join(' · ') + (notes.length ? ' · ' : '') + how + ' ' + kb(size) + '…');
+        k++;
+        io.write(dir, name, [new Uint8Array(total)], function (e) {
+          var ms = Math.max(1, now() - t);
+          if (e) { notes.push(how + ' ' + kb(size) + ' ✗ ' + errText(e)); one(); return; }
+          io.size(dir, name, function (e2, n) {
+            var rate = total / 1048576 / (ms / 1000);
+            if (e2 || n !== total) { notes.push(how + ' ' + kb(size) + ' ✗ ' + (e2 ? errText(e2) : 'wrote ' + n + ' of ' + total)); one(); return; }
+            notes.push(how + ' ' + kb(size) + ' ✓ ' + rate.toFixed(1) + ' MB/s');
+            if (!best || rate > best.rate) best = { how: how, size: size, rate: rate };
+            one();
+          });
+        }, how, size);
+      }
+      one();
     }
 
     function fetch() {
