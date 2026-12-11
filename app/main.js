@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.78.0';
+  var APP_VERSION = '0.78.1';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2841,7 +2841,7 @@
     lt.shifted = true; lt.st = 'loading'; lt.why = ''; lt.tunedAt = Date.now(); lt.info = null;
     SHIFT.play(ltScreen, at, function (st, detail) {
       if (top().id !== 'livetv' || lt.now !== n || !lt.shifted) return;
-      if (st === 'error') { showToast(T('Timeshift stopped ({0}): back to live', detail)); ltTune(n, lt.pg); render(); return; }
+      if (st === 'error') { ltNote(T('Timeshift stopped ({0}): back to live', detail)); ltTune(n, lt.pg); render(); return; }
       if (st === lt.st && detail === lt.why) return;
       lt.st = st; lt.why = detail; render();
     });
@@ -2852,14 +2852,33 @@
   function ltSeek(d) {
     var to, r;
     if (!lt.shifted) {
-      if (d > 0 || !ltCanShift() || (lt.st !== 'playing' && !lt.paused)) { ltBanner(); return; }
-      to = (lt.pauseAt >= 0 ? lt.pauseAt : SHIFT.live() - SHIFT.lag()) + d;
-      ltUnpause(); ltShiftTo(to); return;
+      /* Nothing to move in: say why, when it was clearly wanted (paused, or a seek key). */
+      if (!ltCanShift()) { if (lt.paused || d !== -10) ltShiftWhy(); else ltBanner(); return; }
+      if (lt.st !== 'playing' && !lt.paused) { ltBanner(); return; }
+      /* Paused: from where it paused (or, paused before the recording had begun, about there);
+         playing live: from live. Forward only makes sense from a pause. */
+      to = lt.paused ? (lt.pauseAt >= 0 ? lt.pauseAt : SHIFT.live() - SHIFT.lag() - (Date.now() - lt.paused) / 1000) : ltLiveAt();
+      if (d > 0 && (!lt.paused || to + d >= ltLiveAt() - 2)) { if (lt.paused) ltResume(); else ltBanner(); return; }
+      ltUnpause(); ltShiftTo(to + d); return;
     }
     to = SHIFT.seek(d);
     if (to < 0) return;
     if (d > 0 && to >= ltLiveAt() - 2) { ltGoLive(); return; }
     ltBanner(); render();
+  }
+  /* A short note over the picture (the toasts of Home sit under Live TV). */
+  function ltNote(text) {
+    lt.note = text; clearTimeout(lt.noteTimer);
+    lt.noteTimer = setTimeout(function () { lt.note = ''; lt.noteTimer = null; if (top().id === 'livetv') render(); }, 5000);
+    render();
+  }
+  /* Why ◀ and ▶ cannot move: timeshift is off, or what keeps it from recording this channel. */
+  function ltShiftWhy() {
+    var st;
+    if (!SHIFT) return;
+    if (!SHIFT.minutes()) { ltNote(T('To go back and forth, turn on Settings → Live TV → Timeshift to a USB drive')); return; }
+    st = SHIFT.status();
+    ltNote(st.why ? shiftLine() : T('The recording has only just started: in a few seconds ◀ and ▶ work'));
   }
   /* Where live is in the recording: about where the TV's player would play now. */
   function ltLiveAt() { var r = SHIFT.range(); return r ? Math.max(r.start + 1, SHIFT.live() - SHIFT.lag()) : 0; }
@@ -2955,7 +2974,7 @@
         if (lt.paused && k === 'ok') { ltResume(); return; }
         if (lt.shifted && (k === 'left' || k === 'right')) { ltSeek(k === 'left' ? -10 : 10); return; }
         if (lt.shifted && k === 'up') { ltGoLive(); return; }
-        if (k === 'left' && ltCanShift()) { ltSeek(-10); return; }
+        if (SHIFT && (k === 'left' || (k === 'right' && lt.paused))) { ltSeek(k === 'left' ? -10 : 10); return; }
         if (k === 'back') ltBackKey();
         else if (k === 'chup') ltZap(1);
         else if (k === 'chdown') ltZap(-1);
@@ -4170,7 +4189,7 @@
   }
   /* Live TV's own layer over everything. With AVPlay the picture is drawn under the page, so the page
      turns transparent there (html.ltv-av) and only the list, the banner and the status sit on top. */
-  var ltAlertEl = null, ltEl = $('liveTv'), ltScreen = $('ltvScreen'), ltStatus = $('ltvStatus'), ltBannerEl = $('ltvBanner'), ltRadioEl = $('ltvRadio'), ltPanel = $('ltvPanel'), ltGroupsEl = $('ltvGroups'), ltChansEl = $('ltvChans'), ltHint = $('ltvHint');
+  var ltAlertEl = null, ltEl = $('liveTv'), ltScreen = $('ltvScreen'), ltStatus = $('ltvStatus'), ltBannerEl = $('ltvBanner'), ltRadioEl = $('ltvRadio'), ltPanel = $('ltvPanel'), ltGroupsEl = $('ltvGroups'), ltChansEl = $('ltvChans'), ltHint = $('ltvHint'), ltNoteEl = $('ltvNote');
   /* Every logo sits on the same glass tile; a well-known channel's comes from the Commons book
      (assets/logo-book.js) before the playlist's own. Without one (or when it does not load), the
      channel's initials stand in. Each logo is looked at once (assets/channel-logo.js): a flat white or black
@@ -4325,11 +4344,12 @@
       : lt.panel ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span>' + (ltGroups().length > 1 ? '<span><span class="remote-key">◀</span>' + esc(T('Groups')) + '</span>' : '') + '<span><span class="remote-key">▶</span>' + esc(T('Options')) + '</span>'
         + '<span><span class="remote-key">OK</span>' + esc(T('Watch')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
       : lt.shifted ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.paused ? 'Go on' : 'Pause')) + '</span><span><span class="remote-key">▲</span>' + esc(T('Live')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
-      : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span>' + (lt.pauseAt >= 0 ? '<span><span class="remote-key">◀</span>' + esc(T('10 seconds back')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
+      : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span>' + (ltCanShift() ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
       : showBanner ? '<span><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span>' + (ltCanShift() ? '<span><span class="remote-key">◀</span>' + esc(T('10 seconds back')) + '</span>' : '') + (ltPrev() >= 0 ? '<span><span class="remote-key">BACK</span>' + esc(FI.channel(ltPrev()).name) + '</span><span><span class="remote-key">2× BACK</span>' + esc(T('Home')) + '</span>' : '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
       : lt.st === 'failed' || lt.st === 'reading' ? '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>' : '';
     setHTML(ltHint, hint);
     ltHint.className = 'ltv-hint' + (hint ? ' is-on' : '');
+    if (ltNoteEl) { setHTML(ltNoteEl, esc(lt.note || '')); ltNoteEl.className = 'ltv-note' + (lt.note ? ' is-on' : ''); }
   }
   /* Beside the focused channel row. */
   /* The group tabs in one row; the row slides so the chosen tab stays in view. */

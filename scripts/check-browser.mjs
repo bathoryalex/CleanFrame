@@ -1701,7 +1701,7 @@ try {
     await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', calls: [], delay: 10, props: [] };
       window.webapis = { avplay: { open(u) { __av.url = u; __av.calls.push('open'); }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, __av.delay); }, setListener(l) { __av.l = l; },
         setStreamingProperty(k, v) { __av.props.push(k + '=' + v); }, setBufferingParam(a, b, c) { __av.props.push(a + ':' + c); },
-        play() { __av.calls.push('play'); }, pause() { __av.calls.push('pause'); }, stop() {}, close() {},
+        play() { __av.calls.push('play'); }, pause() { __av.calls.push('pause'); }, stop() { __av.calls.push('stop'); }, close() {},
         getCurrentStreamInfo() { return [{ type: 'AUDIO', extra_info: '{}' }, { type: 'VIDEO', extra_info: JSON.stringify({ Width: '1280', Height: '720', Bit_rate: '3000000' }) }]; } } };` }));
     current.__expectedFailures.push('/logo/missing.png');
     const files = ['AL1', 'AR1', 'HU1', 'DE1', 'UK1'].map(c => 'http://iptv.example/epg/epg_sample_' + c + '.xml.gz');
@@ -1900,7 +1900,7 @@ try {
     const progOf = name => current.evaluate(n => { const r = [...document.querySelectorAll('.ltv-chans .ltv-row')].find(x => x.querySelector('.ltv-name').textContent === n); return r ? (r.querySelector('.ltv-prog') || {}).textContent || '' : null; }, name);
     await nav('ok', 'down', 'right', 'down', 'down', 'ok');
     const typing = await current.evaluate(() => ({ view: ShoreQA.where().view, text: document.body.innerText }));
-    check('Rename opens the keyboard with the channel’s name, and the channel stops meanwhile', typing.view === 'wifitype' && /Channel name/.test(typing.text) && /No Guide/.test(typing.text) && await current.evaluate(() => __av.calls.at(-1) !== 'play'), typing.view);
+    check('Rename opens the keyboard with the channel’s name, and the channel stops meanwhile', typing.view === 'wifitype' && /Channel name/.test(typing.text) && /No Guide/.test(typing.text) && await current.evaluate(() => __av.calls.at(-1) === 'stop'), typing.view);
     await nav(...Array(10).fill('down'), ...Array(8).fill('ok'));
     const emptied = await current.evaluate(() => document.body.innerText);
     check('With the name deleted, the playlist’s own name shows as the way back', /The playlist’s name: No Guide/.test(emptied), emptied.slice(0, 400));
@@ -2811,6 +2811,13 @@ try {
     await current.waitForTimeout(300);
     r = await look();
     check('▲ goes back to live', !r.video && r.av === 'playing', r);
+    await current.waitForTimeout(2500);
+    await key(19); await current.waitForTimeout(300);
+    check('Paused live with a recording, the hints offer ◀ ▶', /◀ ▶10 seconds/.test((await look()).hint), (await look()).hint);
+    await nav('right');
+    await current.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && v.currentTime > 0.2; }, null, { timeout: 20000 });
+    check('Paused, ▶ also starts the recording, from a little after the pause', (await look()).video);
+    await nav('up'); await current.waitForTimeout(300);
     await key(427);
     await current.waitForFunction(() => /b\/index\.m3u8$/.test(__av.url) && FrameShift.status().seconds >= 2, null, { timeout: 15000 });
     r = await look();
@@ -2822,7 +2829,17 @@ try {
     await group('connections'); await act('conn.livetv'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
     check('Settings → Live TV has the timeshift row, with how long it keeps', (await call('actions')).includes('livetv.shift') && /Timeshift to a USB drive: 30 minutes/.test(await current.evaluate(() => document.body.textContent)));
     await act('livetv.shift');
-    check('OK changes how long it keeps: 30 minutes, 1 hour, 2 hours, Off', /Timeshift to a USB drive: 1 hour/.test(await current.evaluate(() => document.body.textContent)) && await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.shift.v1')).minutes === 60));
+    const okChanges =  /Timeshift to a USB drive: 1 hour/.test(await current.evaluate(() => document.body.textContent)) && await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.shift.v1')).minutes === 60);
+    check('OK changes how long it keeps: 30 minutes, 1 hour, 2 hours, Off', okChanges);
+    await act('livetv.shift'); await act('livetv.shift');
+    check('… and Off', /Timeshift to a USB drive: Off/.test(await current.evaluate(() => document.body.textContent)));
+    /* Off: Pause works as before, and ◀ says where to turn timeshift on, over the picture. */
+    await nav('back'); await nav('back'); await current.waitForTimeout(400);
+    await key(405);
+    await current.waitForFunction(() => window.__av && __av.state === 'playing' && ShoreQA.state().view === 'livetv');
+    await key(19); await current.waitForTimeout(300); await nav('left'); await current.waitForTimeout(300);
+    const note = await current.evaluate(() => { const n = document.getElementById('ltvNote'); return { on: n.classList.contains('is-on'), text: n.textContent, z: +getComputedStyle(n).zIndex, rec: Object.keys(__files).filter(f => /\.ts$/.test(f)).length }; });
+    check('Timeshift off: ◀ while paused says how to turn it on, over the picture, and nothing is recorded', note.on && /Timeshift to a USB drive/.test(note.text) && note.rec === 0, note);
   });
 
   await run('The owner’s phone pages open only for the TVs listed in docs/lock.js', async () => {

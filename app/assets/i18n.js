@@ -708,6 +708,8 @@ window.CleanFrameI18n = {
     'Timeshift stopped ({0}): back to live': 'Az időeltolás leállt ({0}): vissza az élő adásra',
     '10 seconds': '10 mp',
     '10 seconds back': '10 mp vissza',
+    'To go back and forth, turn on Settings → Live TV → Timeshift to a USB drive': 'Tekeréshez kapcsold be: Beállítások → Élő TV → Időeltolás USB-lemezre',
+    'The recording has only just started: in a few seconds ◀ and ▶ work': 'A felvétel most indult: pár másodperc múlva működik a ◀ és a ▶',
     'Done. Take a photo of this screen and send it. OK closes.': 'Kész. Fotózd le ezt a képernyőt, és küldd el. Az OK bezárja.',
     'Testing… Back stops it.': 'Próba folyamatban… A Vissza leállítja.',
     'More rides out a slow server, but channels start later. OK changes it.': 'Több idő kibírja a lassú szervert, de a csatornák később indulnak. Az OK gomb váltja.',

@@ -780,3 +780,7 @@ Events are one grid, so names, times and titles line up in columns across both d
   - Live is taken as about three parts behind the newest recorded part, where the TV's player plays, so going from live to the recording repeats or skips a few seconds at most. Another channel deletes the recording and starts a new one; leaving Live TV deletes it. If the recording cannot be played, a note says so and live plays again.
   - Parts are written with non-blocking writes where the TV has them, so the screen does not stall while a part is saved; when the drive falls behind, parts are skipped and the gap is marked (the Settings line counts the gaps).
   - Not on Android yet: the box will record to its own storage.
+
+## 0.78.1
+
+- **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
