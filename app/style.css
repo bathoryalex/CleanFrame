@@ -1756,6 +1756,12 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv.has-panel .ltv-status{left:1500px}
 .ltv-banner{position:absolute;left:96px;right:96px;bottom:118px;height:164px;display:flex;align-items:center;gap:32px;padding:0 44px;box-sizing:border-box;border-radius:34px;background:rgba(14,14,14,.8);opacity:0;transform:translate3d(0,24px,0);transition:opacity 240ms linear,transform 300ms cubic-bezier(.22,1,.28,1)}
 .ltv-banner.is-on{opacity:1;transform:translate3d(0,0,0)}
+/* Timeshift: how far behind live, and where in the recording (main.js ltShiftBar). */
+.ltv-shift{position:absolute;left:44px;right:44px;top:-72px;height:56px;display:flex;align-items:center;gap:24px;padding:0 30px;box-sizing:border-box;border-radius:28px;background:rgba(14,14,14,.8);font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
+.ltv-shift-bar{position:relative;flex:1;height:8px;border-radius:4px;background:rgba(246,241,231,.2)}
+.ltv-shift-fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:#f6f1e7}
+.ltv-shift-dot{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#f6f1e7}
+.ltv-shift-live{opacity:.62;font-weight:500}
 .ltv-bnum{flex:none;min-width:72px;text-align:right;font-size:64px;font-weight:300;font-variant-numeric:tabular-nums}
 .ltv-logo{flex:none;position:relative;width:132px;height:88px;box-sizing:border-box;padding:10px 14px;border-radius:16px;background:var(--lt-glass);box-shadow:var(--lt-glass-edge);display:flex;align-items:center;justify-content:center;overflow:hidden}
 /* A faint light rim keeps dark logos readable on the glass; white ones do not need it and do not show it. */

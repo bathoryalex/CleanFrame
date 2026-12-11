@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.77.3';
+  var APP_VERSION = '0.78.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -49,6 +49,8 @@
   var BKK_PAGE = window.FrameFork && window.FrameFork.bkkPage || '', FT = window.FrameBKK && BKK_PAGE ? window.FrameBKK : null;
   /* Live TV (assets/iptv.js): a HomeDeck tile among the apps, not an app on the TV. */
   var LIVETV_PAGE = window.FrameFork && window.FrameFork.livetvPage || '', FI = window.FrameIPTV && LIVETV_PAGE ? window.FrameIPTV : null;
+  /* Timeshift to a USB drive: the Samsung TV only (the Android box will record on its own storage). */
+  var SHIFT = FI && window.FrameShift && !window.HomeDeckAndroid ? window.FrameShift : null;
   var LIVE_APP = FI ? { id: 'livetv', name: 'Live TV', brand: 'livetv', appId: 'homedeck.livetv', mark: true, internal: true } : null;
   if (LIVE_APP) APPS.push(LIVE_APP);
   var custom = { urls: null, stamp: 0, phase: 'idle', name: '', busy: false, queued: null, seen: {}, sets: {}, lost: false, percent: 0, stillMsg: null, link: 'idle', detail: '', relay: null };
@@ -1415,6 +1417,7 @@
     else if (item.action === 'livetv.open') openLiveTv();
     else if (item.action === 'livetv.refresh') livetvRefresh();
     else if (item.action === 'livetv.buffer') { FI.nextBuffer(); render(); }
+    else if (item.action === 'livetv.shift') { SHIFT.nextMinutes(); if (SHIFT.minutes() && lt.now >= 0 && FI.channel(lt.now)) SHIFT.record(FI.channel(lt.now).url); render(); }
     else if (item.action === 'livetv.usbprobe') openUsbProbe();
     else if (item.action === 'livetv.sort') { FI.nextSort(); ltCache.at = -1; render(); }
     else if (item.action === 'livetv.tabs') { FI.setTabs(null); ltCache.at = -1; render(); }
@@ -2523,8 +2526,8 @@
      channel list over the picture and Back leaves. The list has the playlist's groups on the left and their
      channels on the right; only the rows in view are drawn, so long playlists stay quick. */
   var lt = { phase: '', url: '', detail: '', pair: null, err: '', added: null, st: '', why: '', panel: false, col: 'channels', g: 0, i: 0, pg: 0, now: -1, banner: 0, bannerTimer: null, keys: false,
-    menu: null, grid: null, paused: 0, pauseTimer: null, resumed: 0, tunedAt: 0, slowTimer: null, info: null, pick: null, back: null, hold: null, moving: false, alert: null, audio: null, radio: false, song: '', songFor: -1, prev: '', prevG: 0, backTimer: null };
-  var LT_ROWS = 11, LIVE_KEYS = { chup: 1, chdown: 1, guide: 1, playpause: 1, play: 1, pause: 1, info: 1 }, LIVE_MEDIA = { playpause: 'MediaPlayPause', play: 'MediaPlay', pause: 'MediaPause', info: 'Info' }, ltCache = { at: -1, lang: '', marks: -1, groups: null };
+    menu: null, grid: null, paused: 0, pauseAt: -1, shifted: false, pauseTimer: null, resumed: 0, tunedAt: 0, slowTimer: null, info: null, pick: null, back: null, hold: null, moving: false, alert: null, audio: null, radio: false, song: '', songFor: -1, prev: '', prevG: 0, backTimer: null };
+  var LT_ROWS = 11, LIVE_KEYS = { chup: 1, chdown: 1, guide: 1, playpause: 1, play: 1, pause: 1, info: 1, ffwd: 1, rew: 1 }, LIVE_MEDIA = { playpause: 'MediaPlayPause', play: 'MediaPlay', pause: 'MediaPause', info: 'Info', ffwd: 'MediaFastForward', rew: 'MediaRewind' }, ltCache = { at: -1, lang: '', marks: -1, groups: null };
   var LOGO_ROWS = 7, LTG_ROWS = 7, GRID_SPAN = 150 * 60000, GRID_STEP = 30 * 60000, GRID_W = 1372, PICK_ROWS = 9, LT_NAME_MAX = 40;
   function liveOn() { return !!(FI && FI.connected()); }
   /* What the server sent instead, e.g. "a web page · text/html · 3 KB": no content, so nothing secret. */
@@ -2558,6 +2561,7 @@
         FI.hasPlaylist() ? { action: 'livetv.refresh', label: T('Read the playlist again'), description: FI.loading() ? T('Reading…') : FI.readAt() ? T('Read at {0}', fmtHM(FI.readAt())) : FI.error() ? livetvErrText(FI.error()) : T('When Live TV opens') } : null,
         { action: 'livetv.buffer', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later. OK changes it.') },
         { action: 'livetv.connect', label: T('Add from the phone'), description: T('A new playlist, or single channels. The TV checks them first.') },
+        SHIFT && SHIFT.supported() ? { action: 'livetv.shift', label: T('Timeshift to a USB drive: {0}', shiftName()), description: shiftLine() } : null,
         window.FrameUsbProbe && !window.HomeDeckAndroid ? { action: 'livetv.usbprobe', label: T('USB timeshift test'), description: T('Whether this TV can record Live TV to a USB drive and play it back. Takes about a minute.') } : null,
         { action: 'livetv.sort', label: T('Channel order: {0}', ltSortName()), description: T('In every group. OK changes it.') },
         livetvTabsItem()].filter(Boolean),
@@ -2571,6 +2575,19 @@
     if (!tabs.hidden.length && !names && !tabs.order.length) return null;
     return { action: 'livetv.tabs', label: T('Groups as the playlist has them'), description: [tabs.hidden.length ? T(tabs.hidden.length === 1 ? '{0} hidden group' : '{0} hidden groups', tabs.hidden.length) : '', names ? T('{0} renamed', names) : '', tabs.order.length ? T('order of your own') : ''].filter(Boolean).join(' · ') };
   }
+  function shiftName() { var m = SHIFT.minutes(); return !m ? T('Off') : m >= 60 ? T(m === 60 ? '{0} hour' : '{0} hours', m / 60) : T('{0} minutes', m); }
+  /* What the recorder is doing: why it does not record, or how much it keeps. */
+  function shiftLine() {
+    var st = SHIFT.status(), why = { noapi: 'This TV gives no access to USB drives', nodrive: 'No USB drive is plugged in', nopart: 'No partition of the USB drive takes a file', nothls: 'This channel cannot be recorded (not HLS): Pause works as before',
+      audio: 'This channel’s sound comes separately: Pause works as before', key: 'This channel is encrypted: Pause works as before', format: 'This channel’s format is not recorded: Pause works as before',
+      server: 'The channel’s server does not answer', write: 'Writing to the USB drive failed' }[st.why], mins;
+    if (!st.on) return T('Records the channel you watch to a USB drive, so Play after Pause goes on where you paused, and ◀ goes back. OK changes it.');
+    if (why) return T(why) + (st.detail ? ' (' + st.detail + ')' : '');
+    if (!st.seconds) return T('Records from when a channel plays in Live TV. OK changes it.');
+    mins = Math.floor(st.seconds / 60);
+    return T('Recording to {0}: {1} kept', st.drive, mins ? T('{0} min', mins) : T('{0} s', Math.round(st.seconds))) + (st.mbps ? ' · ' + T('writes {0} MB/s', st.mbps.toFixed(1)) : '') + (st.skipped ? ' · ' + T('{0} gaps', st.skipped) : '');
+  }
+  if (SHIFT) SHIFT.onChange(function () { if (top().id === 'settings' || top().id === 'appearance') render(); });
   function livetvRefresh() { FI.load(true, function () { render(); }); render(); }
   /* A new playlist puts the tile on Home (at the end), when there is room. */
   function livetvAdded() {
@@ -2674,6 +2691,7 @@
     ltBackCancel();
     lt.now = n; lt.pg = g; lt.st = 'loading'; lt.why = ''; lt.panel = false; lt.menu = null; lt.grid = null; lt.pick = null; lt.info = null; lt.audio = null; lt.tunedAt = Date.now(); lt.radio = FI.radioGuess(n); ltSongStop();
     ltUnpause();
+    ltShiftOff();
     FI.remember(n);
     ltBanner();
     /* After a while the spinner says it is still trying. */
@@ -2688,18 +2706,30 @@
       if (st === 'playing') { ltBanner(); if (lt.radio) ltSongStart(n); setTimeout(function () { if (lt.now === n && top().id === 'livetv') { lt.info = FI.info(); ltReadAudio(n); ltRadioCheck(n); render(); } }, 1500); }
       render();
     });
+    /* Timeshift: the channel is recorded to the USB drive while it plays (the same channel goes on). */
+    if (SHIFT) SHIFT.record(c.url);
   }
   /* Pause and go on: the TV holds what it has buffered; a channel paused for too long starts again live. */
   function ltPause() {
-    if (lt.paused) { ltResume(); return; }
-    if (lt.now < 0 || lt.st !== 'playing' || !FI.pause()) return;
+    if (lt.shifted) {
+      if (lt.paused) { ltUnpause(); SHIFT.resume(); ltBanner(); return; }
+      if (!SHIFT.pause()) return;
+    } else {
+      if (lt.paused) { ltResume(); return; }
+      if (lt.now < 0 || lt.st !== 'playing' || !FI.pause()) return;
+      /* With a recording, Play goes on from here, from the recording. */
+      lt.pauseAt = ltCanShift() ? SHIFT.live() - SHIFT.lag() : -1;
+    }
     lt.paused = Date.now();
     clearTimeout(lt.bannerTimer); lt.banner = 0;
     lt.pauseTimer = setInterval(ltPausedTick, 1000);
   }
   function ltResume() {
     if (!lt.paused) return;
+    if (lt.shifted) { ltPause(); return; }
+    var at = lt.pauseAt;
     ltUnpause();
+    if (at >= 0 && ltCanShift()) { ltShiftTo(at); return; }
     lt.resumed = Date.now();
     if (!FI.resume()) { lt.resumed = 0; ltTune(lt.now, lt.pg); return; }
     ltBanner();
@@ -2789,7 +2819,64 @@
     ltPickEl._on = true;
     ltPickEl.className = 'ltv-pick is-on';
   }
-  function ltUnpause() { lt.paused = 0; clearInterval(lt.pauseTimer); lt.pauseTimer = null; }
+  function ltUnpause() { lt.paused = 0; lt.pauseAt = -1; clearInterval(lt.pauseTimer); lt.pauseTimer = null; }
+  /* ---------- timeshift (assets/timeshift.js) ----------
+     Live plays on the TV's player while the channel is recorded to a USB drive. Play after Pause, ◀ and
+     REW play the recording instead (hls.js in a video element); ▶ and FF move on in it, and reaching
+     its end, or ▲, goes back to the TV's player, live. */
+  function ltCanShift() { var c = lt.now >= 0 ? FI.channel(lt.now) : null; return !!(SHIFT && c && SHIFT.ready(c.url)); }
+  function ltShiftOff() { if (lt.shifted && SHIFT) SHIFT.stopPlaying(); lt.shifted = false; clearInterval(lt.shiftTimer); lt.shiftTimer = null; }
+  /* Once a second the bar and the time behind live move on, without drawing the rest again. */
+  function ltShiftTick() {
+    var el = ltBannerEl && ltBannerEl.querySelector('.ltv-shift'), html;
+    if (!el || top().id !== 'livetv') return;
+    html = ltShiftBar();
+    if (html) el.outerHTML = html;
+  }
+  function ltShiftTo(at) {
+    var n = lt.now, r = SHIFT.range();
+    if (r) at = clamp(at, r.start, r.end - 1);
+    FI.stop();
+    clearInterval(lt.shiftTimer); lt.shiftTimer = setInterval(ltShiftTick, 1000);
+    lt.shifted = true; lt.st = 'loading'; lt.why = ''; lt.tunedAt = Date.now(); lt.info = null;
+    SHIFT.play(ltScreen, at, function (st, detail) {
+      if (top().id !== 'livetv' || lt.now !== n || !lt.shifted) return;
+      if (st === 'error') { showToast(T('Timeshift stopped ({0}): back to live', detail)); ltTune(n, lt.pg); render(); return; }
+      if (st === lt.st && detail === lt.why) return;
+      lt.st = st; lt.why = detail; render();
+    });
+    ltBanner(); render();
+  }
+  function ltGoLive() { ltTune(lt.now, lt.pg); render(); }
+  /* Moves within the recording; reaching its end goes live. From live, a step back starts the recording. */
+  function ltSeek(d) {
+    var to, r;
+    if (!lt.shifted) {
+      if (d > 0 || !ltCanShift() || (lt.st !== 'playing' && !lt.paused)) { ltBanner(); return; }
+      to = (lt.pauseAt >= 0 ? lt.pauseAt : SHIFT.live() - SHIFT.lag()) + d;
+      ltUnpause(); ltShiftTo(to); return;
+    }
+    to = SHIFT.seek(d);
+    if (to < 0) return;
+    if (d > 0 && to >= ltLiveAt() - 2) { ltGoLive(); return; }
+    ltBanner(); render();
+  }
+  /* Where live is in the recording: about where the TV's player would play now. */
+  function ltLiveAt() { var r = SHIFT.range(); return r ? Math.max(r.start + 1, SHIFT.live() - SHIFT.lag()) : 0; }
+  /* How far behind live the recording plays, as -m:ss. */
+  function ltBehind() {
+    var sec = SHIFT && lt.shifted ? Math.max(0, Math.round(ltLiveAt() - SHIFT.position())) : 0;
+    return '−' + Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + sec % 60;
+  }
+  /* The recorded stretch as a bar: the part kept, where playback is, and live at the right end. */
+  function ltShiftBar() {
+    var r = SHIFT && lt.shifted ? SHIFT.range() : null, at, w, end;
+    if (!r || r.end <= r.start) return '';
+    end = ltLiveAt();
+    at = clamp((SHIFT.position() - r.start) / (end - r.start), 0, 1);
+    w = Math.round(at * 1000) / 10;
+    return '<div class="ltv-shift"><span class="ltv-shift-time">' + esc(ltBehind()) + '</span><span class="ltv-shift-bar"><span class="ltv-shift-fill" style="width:' + w + '%"></span><span class="ltv-shift-dot" style="left:' + w + '%"></span></span><span class="ltv-shift-live">' + esc(T('Live')) + '</span></div>';
+  }
   function ltPausedFor() { var sec = Math.floor((Date.now() - lt.paused) / 1000); return Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + sec % 60; }
   function ltPausedTick() { var el = ltStatus && ltStatus.querySelector('.ltv-paused-for'); if (el) el.textContent = ltPausedFor(); }
   function ltZap(d) {
@@ -2813,6 +2900,7 @@
   /* Stops the picture (leaving, the Home button, the app going to the background). */
   function ltHalt() {
     if (!FI) return;
+    ltShiftOff(); if (SHIFT) SHIFT.stop();
     FI.stop(); ltSongStop(); lt.radio = false; lt.now = -1; lt.panel = false; lt.st = ''; lt.menu = null; lt.grid = null; lt.pick = null; lt.info = null; lt.moving = false; ltHoldEnd();
     clearTimeout(lt.bannerTimer); lt.bannerTimer = null; lt.banner = 0;
     clearTimeout(lt.slowTimer); lt.slowTimer = null; ltUnpause(); lt.resumed = 0;
@@ -2862,8 +2950,12 @@
         if (!lt.panel && (k === 'playpause' || (k === 'play') === !!lt.paused)) ltPause();
         return;
       }
+      if (!lt.panel && (k === 'rew' || k === 'ffwd')) { ltSeek(k === 'rew' ? -60 : 60); return; }
       if (!lt.panel) {
         if (lt.paused && k === 'ok') { ltResume(); return; }
+        if (lt.shifted && (k === 'left' || k === 'right')) { ltSeek(k === 'left' ? -10 : 10); return; }
+        if (lt.shifted && k === 'up') { ltGoLive(); return; }
+        if (k === 'left' && ltCanShift()) { ltSeek(-10); return; }
         if (k === 'back') ltBackKey();
         else if (k === 'chup') ltZap(1);
         else if (k === 'chdown') ltZap(-1);
@@ -4200,6 +4292,7 @@
     setHTML(ltBannerEl, c ? '<span class="ltv-bnum">' + esc(String(ltNum(c))) + '</span>' + ltLogo(c) + '<span class="ltv-bcopy"><b>' + esc(c.name) + (FI.isFav(c.n) ? LT_ICON.star : '') + '</b><i>' + esc((ltGroups()[lt.pg] || {}).name || '')
       + '</i></span>' + ltProgBlock(c.n)
       /* The picture's size and the stalls come a moment after the picture: in their own corner, so nothing moves. */
+      + ltShiftBar()
       + '<span class="ltv-bmeta">' + (ltMoreAudio() ? '<span class="ltv-q is-audio">' + LT_ICON.audio + esc(ltAudioNow()) + '</span>' : '') + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + '</span>' : '');
     ltBannerEl.className = 'ltv-banner' + (showBanner ? ' is-on' : '');
     /* The next programme's line ends before the chips in the corner (as wide as they are). */
@@ -4231,8 +4324,9 @@
       : lt.panel && lt.col === 'tabs' ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Groups')) + '</span>' + '<span><span class="remote-key">OK</span>' + esc(T('Group options')) + '</span>' + '<span><span class="remote-key">▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
       : lt.panel ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span>' + (ltGroups().length > 1 ? '<span><span class="remote-key">◀</span>' + esc(T('Groups')) + '</span>' : '') + '<span><span class="remote-key">▶</span>' + esc(T('Options')) + '</span>'
         + '<span><span class="remote-key">OK</span>' + esc(T('Watch')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
-      : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
-      : showBanner ? '<span><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span>' + (ltPrev() >= 0 ? '<span><span class="remote-key">BACK</span>' + esc(FI.channel(ltPrev()).name) + '</span><span><span class="remote-key">2× BACK</span>' + esc(T('Home')) + '</span>' : '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
+      : lt.shifted ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.paused ? 'Go on' : 'Pause')) + '</span><span><span class="remote-key">▲</span>' + esc(T('Live')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
+      : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span>' + (lt.pauseAt >= 0 ? '<span><span class="remote-key">◀</span>' + esc(T('10 seconds back')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
+      : showBanner ? '<span><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span>' + (ltCanShift() ? '<span><span class="remote-key">◀</span>' + esc(T('10 seconds back')) + '</span>' : '') + (ltPrev() >= 0 ? '<span><span class="remote-key">BACK</span>' + esc(FI.channel(ltPrev()).name) + '</span><span><span class="remote-key">2× BACK</span>' + esc(T('Home')) + '</span>' : '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
       : lt.st === 'failed' || lt.st === 'reading' ? '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>' : '';
     setHTML(ltHint, hint);
     ltHint.className = 'ltv-hint' + (hint ? ' is-on' : '');

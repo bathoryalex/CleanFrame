@@ -2720,6 +2720,111 @@ try {
     await nav('ok');
   });
 
+  await run('Live TV: timeshift records to the USB drive and plays back from it', async () => {
+    await page();
+    /* A drive in memory like the owner's: sda2 refuses every write, sda1 takes them. Non-blocking
+       writes and reads, moves and deletes as Tizen 5.0 has them. */
+    await current.addInitScript(() => {
+      const files = window.__files = {};
+      const stor = p => /^removable_sda2/.test(p);
+      window.tizen.filesystem = {
+        listStorages(ok) { setTimeout(() => ok([{ label: 'removable_sda2', type: 'EXTERNAL', state: 'MOUNTED' }, { label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }]), 5); },
+        pathExists() { return false; },
+        createDirectory(p, mk, ok) { setTimeout(ok, 2); },
+        openFile(p, mode) {
+          if (mode === 'w') files[p] = { chunks: [] };
+          const f = files[p]; if (!f) throw { name: 'NotFoundError', message: p };
+          const all = () => { const n = f.chunks.reduce((a, c) => a + c.length, 0), out = new Uint8Array(n); let at = 0; f.chunks.forEach(c => { out.set(c, at); at += c.length; }); return out; };
+          const put = d => { if (stor(p)) throw { name: 'IOError', message: 'Error during file write.' }; f.chunks.push(new Uint8Array(d)); };
+          return { writeData: put, writeDataNonBlocking(d, ok, err) { setTimeout(() => { try { put(d); ok(); } catch (e) { err(e); } }, 1); },
+            readDataNonBlocking(ok) { const b = all(); setTimeout(() => ok(b), 3); }, readData() { return all(); }, seek() { return all().length; }, close() {} };
+        },
+        moveFile(a, b, over, ok, err) { setTimeout(() => { if (!files[a]) return err({ name: 'NotFoundError' }); files[b] = files[a]; delete files[a]; ok(); }, 1); },
+        deleteFile(p, ok) { delete files[p]; setTimeout(ok, 1); },
+        toURI(p) { return 'file:///opt/media/USBDriveA1/' + p.split('/').slice(1).join('/'); },
+        deleteDirectory(p, r, ok) { Object.keys(files).forEach(k => { if (k.indexOf(p + '/') === 0) delete files[k]; }); setTimeout(ok, 1); }
+      };
+    });
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', state: 'idle', opens: 0 };
+      window.webapis = { avplay: { open(u) { __av.url = u; __av.opens++; __av.state = 'open'; }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
+        setStreamingProperty() {}, setBufferingParam() {}, play() { __av.state = 'playing'; }, pause() { __av.state = 'paused'; }, stop() { __av.state = 'stopped'; }, close() { __av.state = 'closed'; } } };` }));
+    /* A live channel: three 2 s parts in its list, one more every 2 s (real parts, so hls.js really
+       plays them), and a second channel the same way. */
+    const parts = [...Array(10).keys()].map(i => readFileSync(root + 'scripts/fixtures/shift/s' + i + '.ts'));
+    const H = { 'Access-Control-Allow-Origin': '*' };
+    let t0 = 0;
+    await current.route('http://shift.example/**', route => { const u = route.request().url();
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U\n#EXTINF:-1 group-title="News",Harbour News\nhttp://shift.example/a/index.m3u8\n#EXTINF:-1 group-title="News",Bay Sport\nhttp://shift.example/b/index.m3u8\n' });
+      if (u.endsWith('/index.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=200000,RESOLUTION=640x360\nlo.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=1280x720\nhi.m3u8\n' });
+      if (u.endsWith('/hi.m3u8')) { if (!t0) t0 = Date.now(); const top = Math.min(9, 2 + Math.floor((Date.now() - t0) / 2000)), first = Math.max(0, top - 2);
+        return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:' + (100 + first) + '\n' + [...Array(top - first + 1).keys()].map(i => '#EXTINF:2.000,\nseg' + (100 + first + i) + '.ts').join('\n') + '\n' }); }
+      const m = /\/seg1(\d\d)\.ts$/.exec(u);
+      if (m) return route.fulfill({ headers: H, contentType: 'video/mp2t', body: parts[+m[1]] });
+      return route.fulfill({ status: 404, headers: H }); });
+    current.__expectedFailures.push('lo.m3u8');
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://shift.example/list.m3u8', last: 'http://shift.example/a/index.m3u8' }));
+      localStorage.setItem('cleanframe.shift.v1', JSON.stringify({ minutes: 30 }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    const look = () => current.evaluate(() => { const v = document.querySelector('video.ltv-shift-video'), q = s => (document.querySelector(s) || {}).textContent || '';
+      return { av: __av.state, avUrl: __av.url, video: !!v, t: v ? +v.currentTime.toFixed(1) : -1, paused: v ? v.paused : null, pos: FrameShift.position(), range: FrameShift.range(), st: FrameShift.status(),
+        bar: q('.ltv-shift-time'), hint: q('.ltv-hint'), status: q('.ltv-status'), files: Object.keys(__files).sort() }; });
+    await key(405);
+    await current.waitForFunction(() => window.__av && /a\/index\.m3u8$/.test(__av.url) && __av.state === 'playing');
+    await current.waitForFunction(() => FrameShift.status().seconds >= 4, null, { timeout: 15000 });
+    let r = await look();
+    check('While the channel plays live, it is recorded to the partition that takes files, best stream first', r.st.drive === 'removable_sda1' && r.files.includes('removable_sda1/HomeDeck-timeshift/g1p0.ts') && r.files.includes('removable_sda1/HomeDeck-timeshift/rec1.m3u8') && !r.files.some(f => /sda2/.test(f)), r);
+    check('The recorded list lists the parts it saved', await current.evaluate(() => { const f = __files['removable_sda1/HomeDeck-timeshift/rec1.m3u8']; const t = new TextDecoder().decode(f.chunks[0]); return /#EXT-X-MEDIA-SEQUENCE:0/.test(t) && /g1p0\.ts\n/.test(t) && /g1p1\.ts\n/.test(t); }));
+    await nav('right');
+    check('Live with a recording, the hints offer ◀ to go back', /10 seconds back/.test((await look()).hint), (await look()).hint);
+    await key(19);
+    await current.waitForTimeout(1500);
+    r = await look();
+    check('Pause: the TV’s player pauses (live, as before)', r.av === 'paused' && /Paused/.test(r.status), r);
+    await key(415);
+    await current.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && v.currentTime > 0.5 && !v.paused; }, null, { timeout: 20000 });
+    r = await look();
+    check('Play goes on from the recording: the TV’s player stops, hls.js plays the parts from the drive', r.av === 'closed' && r.video && r.pos >= 0, r);
+    check('The banner shows how far behind live it plays, with Live at the end of a bar', /^−0:\d\d$/.test(r.bar) && /Live/.test(r.hint) && /10 seconds/.test(r.hint), r);
+    await current.screenshot({ path: root + '.local/qa/timeshift.png' });
+    await current.waitForTimeout(3000);
+    const before = (await look()).pos;
+    await nav('left');
+    await current.waitForTimeout(800);
+    r = await look();
+    check('◀ goes 10 s back in the recording (no further than its start)', r.pos < before - 1 && r.pos >= r.range.start, [before, r]);
+    await key(19);
+    await current.waitForTimeout(400);
+    check('Pause pauses the recording', (await look()).paused === true && /Paused/.test((await look()).status));
+    await key(415);
+    await current.waitForTimeout(600);
+    check('Play goes on in it', (await look()).paused === false);
+    for (let i = 0; i < 6 && (await look()).video; i++) { await nav('right'); await current.waitForTimeout(300); }
+    r = await look();
+    check('▶ moves on, and reaching the end of the recording goes back to the TV’s player, live', !r.video && r.av === 'playing' && /a\/index\.m3u8$/.test(r.avUrl), r);
+    check('Going live keeps the same recording', r.files.includes('removable_sda1/HomeDeck-timeshift/rec1.m3u8'), r.files);
+    await nav('left');
+    await current.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && v.currentTime > 0.2; }, null, { timeout: 20000 });
+    check('From live, ◀ starts the recording 10 s back', (await look()).video);
+    await nav('up');
+    await current.waitForTimeout(300);
+    r = await look();
+    check('▲ goes back to live', !r.video && r.av === 'playing', r);
+    await key(427);
+    await current.waitForFunction(() => /b\/index\.m3u8$/.test(__av.url) && FrameShift.status().seconds >= 2, null, { timeout: 15000 });
+    r = await look();
+    check('Another channel: the old recording is deleted and the new one starts', !r.files.some(f => /\/g1p|rec1/.test(f)) && r.files.includes('removable_sda1/HomeDeck-timeshift/rec2.m3u8'), r.files);
+    await nav('back'); await nav('back');
+    await current.waitForTimeout(500);
+    r = await look();
+    check('Leaving Live TV deletes the recording', !r.files.some(f => /\.ts$|\.m3u8$/.test(f)) && (await state()).view !== 'livetv', r.files);
+    await group('connections'); await act('conn.livetv'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
+    check('Settings → Live TV has the timeshift row, with how long it keeps', (await call('actions')).includes('livetv.shift') && /Timeshift to a USB drive: 30 minutes/.test(await current.evaluate(() => document.body.textContent)));
+    await act('livetv.shift');
+    check('OK changes how long it keeps: 30 minutes, 1 hour, 2 hours, Off', /Timeshift to a USB drive: 1 hour/.test(await current.evaluate(() => document.body.textContent)) && await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.shift.v1')).minutes === 60));
+  });
+
   await run('The owner’s phone pages open only for the TVs listed in docs/lock.js', async () => {
     const key = 'TestTvKey_0123456789abcd', code = createHash('sha256').update(key).digest('hex').slice(0, 16).toUpperCase().match(/.{4}/g).join('-');
     const types = { html: 'text/html', js: 'application/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', json: 'application/json' };
