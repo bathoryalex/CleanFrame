@@ -785,6 +785,10 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.78.3
+
+- **Paused: a bar, not a box.** Pausing Live TV no longer puts a large *Paused* box in the middle of the picture. The pause shows in the bar above the banner instead: with a recording (timeshift on), the bar has a pause sign, how far behind live the picture is, and where it stands in the recorded stretch, with *Live* at the right end; paused from a recording, the same bar keeps counting how far behind live it is. With no recording, a small pill says *Paused* and for how long. The banner stays up while paused, so the recorder's chip can be read there too (no INFO key needed).
+
 ## 0.78.2
 
 - **Timeshift: the banner says what the recorder does.** With timeshift on, the banner's corner shows a red-dot chip with how much is recorded (*REC 3:12*, *REC starting*), or a warning chip with why nothing is (*Timeshift: no USB drive*, *USB not writable*, *not HLS*, *separate sound*, *encrypted*, *server not answering*, *write failed*), so it can be read without leaving Live TV (leaving deletes the recording). A recording that has not started playing 15 s after Play or ◀ says so in a note and goes back to live, instead of waiting on the spinner.

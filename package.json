@@ -1,6 +1,6 @@
 {
   "name": "cleanframe",
-  "version": "0.78.2",
+  "version": "0.78.3",
   "private": true,
   "description": "A highly customizable home screen for Samsung TVs with Alexa smart-home control, Spotify, kifli.hu delivery and calendar widgets.",
   "scripts": {

@@ -1812,7 +1812,7 @@ try {
     check('Each time the picture stops to load after it started is counted in the banner', await current.evaluate(() => document.querySelector('.ltv-q.is-warn').textContent === '2 stalls'));
     check('Play and pause belong to Live TV while it is open', await current.evaluate(() => ['MediaPlayPause', 'MediaPlay', 'MediaPause'].every(k => __keys.includes(k))));
     await key(10252);
-    check('Play/pause pauses the channel and says for how long', await current.evaluate(() => __av.calls.at(-1) === 'pause' && document.querySelector('.ltv-status.is-paused .ltv-paused') && /0:0\d/.test(document.querySelector('.ltv-paused-for').textContent) && document.querySelector('.ltv-banner').classList.contains('is-on')));
+    check('Play/pause pauses the channel and says for how long, in a small bar above the banner, with no box over the picture', await current.evaluate(() => __av.calls.at(-1) === 'pause' && !document.querySelector('.ltv-status').classList.contains('is-on') && document.querySelector('.ltv-banner .ltv-shift.is-paused.is-short .ltv-shift-ico svg') && /0:0\d/.test(document.querySelector('.ltv-shift-time').textContent) && document.querySelector('.ltv-banner').classList.contains('is-on')));
     await current.waitForTimeout(300);
     await current.screenshot({ path: out + 'livetv-paused.jpg', quality: 90 });
     await key(10252);
@@ -2769,7 +2769,7 @@ try {
     const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
     const look = () => current.evaluate(() => { const v = document.querySelector('video.ltv-shift-video'), q = s => (document.querySelector(s) || {}).textContent || '';
       return { av: __av.state, avUrl: __av.url, video: !!v, t: v ? +v.currentTime.toFixed(1) : -1, paused: v ? v.paused : null, pos: FrameShift.position(), range: FrameShift.range(), st: FrameShift.status(),
-        bar: q('.ltv-shift-time'), hint: q('.ltv-hint'), status: q('.ltv-status'), files: Object.keys(__files).sort() }; });
+        bar: q('.ltv-shift-time'), pbar: !!document.querySelector('.ltv-banner .ltv-shift.is-paused'), track: !!document.querySelector('.ltv-banner .ltv-shift-bar'), hint: q('.ltv-hint'), status: q('.ltv-status'), files: Object.keys(__files).sort() }; });
     await key(405);
     await current.waitForFunction(() => window.__av && /a\/index\.m3u8$/.test(__av.url) && __av.state === 'playing');
     await current.waitForFunction(() => FrameShift.status().seconds >= 4, null, { timeout: 15000 });
@@ -2783,7 +2783,8 @@ try {
     await key(19);
     await current.waitForTimeout(1500);
     r = await look();
-    check('Pause: the TV’s player pauses (live, as before)', r.av === 'paused' && /Paused/.test(r.status), r);
+    check('Pause: the TV’s player pauses (live, as before), and the bar shows where it paused and how far behind live, not a box over the picture', r.av === 'paused' && r.pbar && r.track && /^−0:0[1-9]$/.test(r.bar) && !r.status, r);
+    await current.screenshot({ path: root + '.local/qa/timeshift-paused.png' });
     await key(415);
     await current.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && v.currentTime > 0.5 && !v.paused; }, null, { timeout: 20000 });
     r = await look();
@@ -2798,7 +2799,8 @@ try {
     check('◀ goes 10 s back in the recording (no further than its start)', r.pos < before - 1 && r.pos >= r.range.start, [before, r]);
     await key(19);
     await current.waitForTimeout(400);
-    check('Pause pauses the recording', (await look()).paused === true && /Paused/.test((await look()).status));
+    r = await look();
+    check('Pause pauses the recording, and the bar says so', r.paused === true && r.pbar && r.track && !r.status, r);
     await key(415);
     await current.waitForTimeout(600);
     check('Play goes on in it', (await look()).paused === false);

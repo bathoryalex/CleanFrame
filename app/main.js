@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.78.2';
+  var APP_VERSION = '0.78.3';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2898,22 +2898,37 @@
   }
   /* Where live is in the recording: about where the TV's player would play now. */
   function ltLiveAt() { var r = SHIFT.range(); return r ? Math.max(r.start + 1, SHIFT.live() - SHIFT.lag()) : 0; }
-  /* How far behind live the recording plays, as -m:ss. */
+  /* Where in the recording the picture is: playing from it, or paused live (then where it paused,
+     or, paused before the recording had begun, about there). -1: nowhere in a recording. */
+  function ltShiftAt() {
+    if (!SHIFT) return -1;
+    if (lt.shifted) return SHIFT.position();
+    if (!lt.paused || !ltCanShift()) return -1;
+    return lt.pauseAt >= 0 ? lt.pauseAt : SHIFT.live() - SHIFT.lag() - (Date.now() - lt.paused) / 1000;
+  }
+  function ltMinSec(sec) { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + sec % 60; }
+  /* How far behind live the picture is, as -m:ss. */
   function ltBehind() {
-    var sec = SHIFT && lt.shifted ? Math.max(0, Math.round(ltLiveAt() - SHIFT.position())) : 0;
-    return '−' + Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + sec % 60;
+    var at = ltShiftAt();
+    /* Paused live, the picture stopped at live: it is as far behind as it has been paused (the recording
+       itself only grows a part at a time). */
+    if (!lt.shifted && lt.paused) return '−' + ltMinSec((Date.now() - lt.paused) / 1000);
+    return '−' + ltMinSec(at >= 0 ? ltLiveAt() - at : 0);
   }
-  /* The recorded stretch as a bar: the part kept, where playback is, and live at the right end. */
+  /* Above the banner while playing from the recording or paused: the recorded stretch as a bar, with
+     where the picture is and live at the right end. Paused with no recording: only for how long. */
   function ltShiftBar() {
-    var r = SHIFT && lt.shifted ? SHIFT.range() : null, at, w, end;
-    if (!r || r.end <= r.start) return '';
+    var at = ltShiftAt(), r = at >= 0 ? SHIFT.range() : null, w, end, ico = lt.paused ? '<span class="ltv-shift-ico">' + LT_ICON.pause + '</span>' : '';
+    if (!r || r.end <= r.start) {
+      if (!lt.paused || lt.shifted) return '';
+      return '<div class="ltv-shift is-paused is-short">' + ico + '<b>' + esc(T('Paused')) + '</b><span class="ltv-shift-time">' + esc(ltPausedFor()) + '</span></div>';
+    }
     end = ltLiveAt();
-    at = clamp((SHIFT.position() - r.start) / (end - r.start), 0, 1);
-    w = Math.round(at * 1000) / 10;
-    return '<div class="ltv-shift"><span class="ltv-shift-time">' + esc(ltBehind()) + '</span><span class="ltv-shift-bar"><span class="ltv-shift-fill" style="width:' + w + '%"></span><span class="ltv-shift-dot" style="left:' + w + '%"></span></span><span class="ltv-shift-live">' + esc(T('Live')) + '</span></div>';
+    w = Math.round(clamp((at - r.start) / (end - r.start), 0, 1) * 1000) / 10;
+    return '<div class="ltv-shift' + (lt.paused ? ' is-paused' : '') + '">' + ico + '<span class="ltv-shift-time">' + esc(ltBehind()) + '</span><span class="ltv-shift-bar"><span class="ltv-shift-fill" style="width:' + w + '%"></span><span class="ltv-shift-dot" style="left:' + w + '%"></span></span><span class="ltv-shift-live">' + esc(T('Live')) + '</span></div>';
   }
-  function ltPausedFor() { var sec = Math.floor((Date.now() - lt.paused) / 1000); return Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + sec % 60; }
-  function ltPausedTick() { var el = ltStatus && ltStatus.querySelector('.ltv-paused-for'); if (el) el.textContent = ltPausedFor(); }
+  function ltPausedFor() { return ltMinSec(Math.floor((Date.now() - lt.paused) / 1000)); }
+  function ltPausedTick() { ltShiftTick(); }
   function ltZap(d) {
     var list = (ltGroups()[lt.pg] || ltGroups()[0]).list, at = ltPos(list, lt.now);
     if (!list.length) return;
@@ -4317,12 +4332,13 @@
     wait = lt.st === 'loading' || lt.st === 'buffering' || lt.st === 'reading';
     msg = lt.st === 'failed' && !c ? livetvErrText(lt.why) + ' ' + T('OK tries again.')
       : lt.st === 'error' ? T('This channel does not play right now.') + (lt.why ? ' (' + lt.why + ')' : '') : lt.st === 'ended' ? T('The broadcast stopped.') : '';
-    status = lt.paused ? '<div class="ltv-paused"><span class="ltv-paused-ico">' + LT_ICON.pause + '</span><b>' + esc(T('Paused')) + '</b><span class="ltv-paused-for">' + esc(ltPausedFor()) + '</span></div>'
+    /* Paused: no box over the picture; the bar above the banner says it (ltShiftBar). */
+    status = lt.paused ? ''
       : wait ? ltSpinner(lt.st === 'reading' ? T('Reading the playlist…') : Date.now() - lt.tunedAt > 10000 ? T('Still connecting…') : '')
       : msg ? '<p>' + esc(msg) + '</p>' : '';
     setHTML(ltStatus, status);
     ltRenderRadio(c, !!c && lt.radio && lt.st !== 'error' && lt.st !== 'ended');
-    ltStatus.className = 'ltv-status' + (status ? ' is-on' : '') + (wait && !lt.paused ? ' is-wait' : '') + (lt.paused ? ' is-paused' : '');
+    ltStatus.className = 'ltv-status' + (status ? ' is-on' : '') + (wait && !lt.paused ? ' is-wait' : '');
     showBanner = !!c && !lt.panel && !lt.grid && (Date.now() < lt.banner || lt.st !== 'playing' || !!lt.paused);
     setHTML(ltBannerEl, c ? '<span class="ltv-bnum">' + esc(String(ltNum(c))) + '</span>' + ltLogo(c) + '<span class="ltv-bcopy"><b>' + esc(c.name) + (FI.isFav(c.n) ? LT_ICON.star : '') + '</b><i>' + esc((ltGroups()[lt.pg] || {}).name || '')
       + '</i></span>' + ltProgBlock(c.n)

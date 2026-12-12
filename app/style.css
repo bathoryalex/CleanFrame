@@ -1762,6 +1762,11 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-shift-fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:#f6f1e7}
 .ltv-shift-dot{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#f6f1e7}
 .ltv-shift-live{opacity:.62;font-weight:500}
+.ltv-shift-ico{display:flex;align-items:center;justify-content:center;flex:none;width:38px;height:38px;margin-left:-14px;border-radius:50%;background:#f6f1e7;color:#141210}
+.ltv-shift-ico svg{width:20px;height:20px}
+.ltv-shift.is-short{right:auto;gap:18px}
+.ltv-shift.is-short b{font-weight:600}
+.ltv-shift.is-short .ltv-shift-time{opacity:.7}
 .ltv-bnum{flex:none;min-width:72px;text-align:right;font-size:64px;font-weight:300;font-variant-numeric:tabular-nums}
 .ltv-logo{flex:none;position:relative;width:132px;height:88px;box-sizing:border-box;padding:10px 14px;border-radius:16px;background:var(--lt-glass);box-shadow:var(--lt-glass-edge);display:flex;align-items:center;justify-content:center;overflow:hidden}
 /* A faint light rim keeps dark logos readable on the glass; white ones do not need it and do not show it. */
@@ -1828,12 +1833,7 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-spin-arc{fill:none;stroke:#f6f1e7;stroke-width:7;stroke-linecap:round;stroke-dasharray:62 152}
 .ltv-spin p{padding:12px 28px;font-size:28px}
 @keyframes ltv-turn{to{transform:rotate(360deg)}}
-.ltv-status.is-wait,.ltv-status.is-paused{top:420px}
-.ltv-paused{display:inline-flex;align-items:center;gap:24px;padding:24px 40px 24px 28px;border-radius:30px;background:rgba(12,12,12,.8)}
-.ltv-paused-ico{display:flex;align-items:center;justify-content:center;width:84px;height:84px;border-radius:50%;background:#f6f1e7;color:#141210}
-.ltv-paused-ico svg{width:44px;height:44px}
-.ltv-paused b{font-size:40px;font-weight:600}
-.ltv-paused-for{font-size:34px;opacity:.7;font-variant-numeric:tabular-nums}
+.ltv-status.is-wait{top:420px}
 .ltv-ico{width:.8em;height:.8em;margin-right:.35em;vertical-align:-.04em;flex:none}
 .ltv-bcopy b .ltv-ico{margin:0 0 0 .3em;width:.6em;height:.6em;color:#f3c64d}
 .ltv-q.is-warn{background:rgba(229,160,72,.28)}
