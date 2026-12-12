@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.78.1';
+  var APP_VERSION = '0.78.2';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2587,7 +2587,7 @@
     mins = Math.floor(st.seconds / 60);
     return T('Recording to {0}: {1} kept', st.drive, mins ? T('{0} min', mins) : T('{0} s', Math.round(st.seconds))) + (st.mbps ? ' · ' + T('writes {0} MB/s', st.mbps.toFixed(1)) : '') + (st.skipped ? ' · ' + T('{0} gaps', st.skipped) : '');
   }
-  if (SHIFT) SHIFT.onChange(function () { if (top().id === 'settings' || top().id === 'appearance') render(); });
+  if (SHIFT) SHIFT.onChange(function () { if (top().id === 'settings' || top().id === 'appearance' || (top().id === 'livetv' && (Date.now() < lt.banner || lt.paused))) render(); });
   function livetvRefresh() { FI.load(true, function () { render(); }); render(); }
   /* A new playlist puts the tile on Home (at the end), when there is room. */
   function livetvAdded() {
@@ -2839,6 +2839,12 @@
     FI.stop();
     clearInterval(lt.shiftTimer); lt.shiftTimer = setInterval(ltShiftTick, 1000);
     lt.shifted = true; lt.st = 'loading'; lt.why = ''; lt.tunedAt = Date.now(); lt.info = null;
+    /* A recording that does not start playing in 15 s: say so and go back to live. */
+    clearTimeout(lt.shiftWait);
+    lt.shiftWait = setTimeout(function () {
+      if (top().id !== 'livetv' || lt.now !== n || !lt.shifted || lt.st === 'playing' || lt.paused) return;
+      ltNote(T('Timeshift stopped ({0}): back to live', T('the recording did not start playing'))); ltTune(n, lt.pg); render();
+    }, 15000);
     SHIFT.play(ltScreen, at, function (st, detail) {
       if (top().id !== 'livetv' || lt.now !== n || !lt.shifted) return;
       if (st === 'error') { ltNote(T('Timeshift stopped ({0}): back to live', detail)); ltTune(n, lt.pg); render(); return; }
@@ -2865,6 +2871,16 @@
     if (to < 0) return;
     if (d > 0 && to >= ltLiveAt() - 2) { ltGoLive(); return; }
     ltBanner(); render();
+  }
+  /* In the banner's corner: how much is recorded, or in two words why nothing is. */
+  function ltRecChip() {
+    var st, why, sec;
+    if (!SHIFT || !SHIFT.minutes()) return '';
+    st = SHIFT.status();
+    why = { noapi: 'no USB access', nodrive: 'no USB drive', nopart: 'USB not writable', nothls: 'not HLS', audio: 'separate sound', key: 'encrypted', format: 'format not recorded', server: 'server not answering', write: 'write failed' }[st.why];
+    if (why) return '<span class="ltv-q is-warn">' + esc(T('Timeshift: {0}', T(why))) + '</span>';
+    sec = Math.round(st.seconds);
+    return '<span class="ltv-q is-rec">' + esc(sec ? T('REC {0}', Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + sec % 60) : T('REC starting')) + '</span>';
   }
   /* A short note over the picture (the toasts of Home sit under Live TV). */
   function ltNote(text) {
@@ -4312,7 +4328,7 @@
       + '</i></span>' + ltProgBlock(c.n)
       /* The picture's size and the stalls come a moment after the picture: in their own corner, so nothing moves. */
       + ltShiftBar()
-      + '<span class="ltv-bmeta">' + (ltMoreAudio() ? '<span class="ltv-q is-audio">' + LT_ICON.audio + esc(ltAudioNow()) + '</span>' : '') + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + '</span>' : '');
+      + '<span class="ltv-bmeta">' + (ltMoreAudio() ? '<span class="ltv-q is-audio">' + LT_ICON.audio + esc(ltAudioNow()) + '</span>' : '') + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + ltRecChip() + '</span>' : '');
     ltBannerEl.className = 'ltv-banner' + (showBanner ? ' is-on' : '');
     /* The next programme's line ends before the chips in the corner (as wide as they are). */
     if (showBanner) { meta = ltBannerEl.querySelector('.ltv-bmeta'); next = ltBannerEl.querySelector('.ltv-epg-next'); if (meta && next) next.style.marginRight = (meta.offsetWidth ? meta.offsetWidth + 28 : 0) + 'px'; }

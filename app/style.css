@@ -1837,6 +1837,7 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-ico{width:.8em;height:.8em;margin-right:.35em;vertical-align:-.04em;flex:none}
 .ltv-bcopy b .ltv-ico{margin:0 0 0 .3em;width:.6em;height:.6em;color:#f3c64d}
 .ltv-q.is-warn{background:rgba(229,160,72,.28)}
+.ltv-q.is-rec::before{content:'';display:inline-block;width:12px;height:12px;margin-right:8px;border-radius:50%;background:#e5484d;vertical-align:1px}
 .ltv-q.is-audio{display:inline-flex;align-items:center;gap:8px;vertical-align:0}
 .ltv-q.is-audio svg{width:22px;height:22px;flex:none}
 .ltv-bmeta{position:absolute;right:44px;bottom:16px;display:flex;gap:10px;pointer-events:none}

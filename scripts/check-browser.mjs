@@ -2778,6 +2778,8 @@ try {
     check('The recorded list lists the parts it saved', await current.evaluate(() => { const f = __files['removable_sda1/HomeDeck-timeshift/rec1.m3u8']; const t = new TextDecoder().decode(f.chunks[0]); return /#EXT-X-MEDIA-SEQUENCE:0/.test(t) && /g1p0\.ts\n/.test(t) && /g1p1\.ts\n/.test(t); }));
     await nav('right');
     check('Live with a recording, the hints offer ◀ to go back', /10 seconds back/.test((await look()).hint), (await look()).hint);
+    const chip = await current.evaluate(() => (document.querySelector('.ltv-banner .ltv-q.is-rec') || {}).textContent || '');
+    check('The banner says how much is recorded', /^REC 0:\d\d$/.test(chip), chip);
     await key(19);
     await current.waitForTimeout(1500);
     r = await look();
