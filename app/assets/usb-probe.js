@@ -71,7 +71,7 @@
     var s = document.createElement('script'), fin = false;
     function finish() { if (!fin) { fin = true; done(window.Hls || null); } }
     s.onload = finish; s.onerror = finish; setTimeout(finish, 10000);
-    s.src = 'assets/lib/hls.light.min.js';
+    s.src = 'assets/lib/hls.min.js';
     document.head.appendChild(s);
   }
   var object = null;

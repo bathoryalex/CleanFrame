@@ -2834,7 +2834,9 @@
     if (html) el.outerHTML = html;
   }
   function ltShiftTo(at) {
-    var n = lt.now, r = SHIFT.range();
+    var n = lt.now, r = SHIFT.range(), t = lt.audio, k = t ? ltPos(t.list.map(function (x) { return x.index; }), t.cur) : -1;
+    /* A channel with separate sound plays the recording with the sound that played live. */
+    var sound = k >= 0 ? { lang: t.list[k].lang, at: k } : null;
     if (r) at = clamp(at, r.start, r.end - 1);
     FI.stop();
     clearInterval(lt.shiftTimer); lt.shiftTimer = setInterval(ltShiftTick, 1000);
@@ -2850,7 +2852,7 @@
       if (st === 'error') { ltNote(T('Timeshift stopped ({0}): back to live', detail)); ltTune(n, lt.pg); render(); return; }
       if (st === lt.st && detail === lt.why) return;
       lt.st = st; lt.why = detail; render();
-    });
+    }, sound);
     ltBanner(); render();
   }
   function ltGoLive() { ltTune(lt.now, lt.pg); render(); }

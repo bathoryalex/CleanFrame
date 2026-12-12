@@ -2829,7 +2829,7 @@ try {
     check('Paused, ▶ also starts the recording, from a little after the pause', (await look()).video);
     await nav('up'); await current.waitForTimeout(300);
     await key(427);
-    await current.waitForFunction(() => /b\/index\.m3u8$/.test(__av.url) && FrameShift.status().seconds >= 2, null, { timeout: 15000 });
+    await current.waitForFunction(() => /b\/index\.m3u8$/.test(__av.url) && FrameShift.ready(__av.url), null, { timeout: 15000 });
     r = await look();
     check('Another channel: the old recording is deleted and the new one starts', !r.files.some(f => /\/g1p|rec1/.test(f)) && r.files.includes('removable_sda1/HomeDeck-timeshift/rec2.m3u8'), r.files);
     await nav('back'); await nav('back');
@@ -2852,6 +2852,83 @@ try {
     check('Timeshift off: ◀ while paused says how to turn it on, over the picture, and nothing is recorded', note.on && /Timeshift to a USB drive/.test(note.text) && note.rec === 0, note);
   });
 
+  await run('Live TV: timeshift records a channel with separate sound tracks, and plays back the one chosen', async () => {
+    await page();
+    /* The same drive in memory as above (sda2 refuses writes, sda1 takes them). */
+    await current.addInitScript(() => {
+      const files = window.__files = {};
+      const stor = p => /^removable_sda2/.test(p);
+      window.tizen.filesystem = {
+        listStorages(ok) { setTimeout(() => ok([{ label: 'removable_sda2', type: 'EXTERNAL', state: 'MOUNTED' }, { label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }]), 5); },
+        pathExists() { return false; },
+        createDirectory(p, mk, ok) { setTimeout(ok, 2); },
+        openFile(p, mode) {
+          if (mode === 'w') files[p] = { chunks: [] };
+          const f = files[p]; if (!f) throw { name: 'NotFoundError', message: p };
+          const all = () => { const n = f.chunks.reduce((a, c) => a + c.length, 0), out = new Uint8Array(n); let at = 0; f.chunks.forEach(c => { out.set(c, at); at += c.length; }); return out; };
+          const put = d => { if (stor(p)) throw { name: 'IOError', message: 'Error during file write.' }; f.chunks.push(new Uint8Array(d)); };
+          return { writeData: put, writeDataNonBlocking(d, ok, err) { setTimeout(() => { try { put(d); ok(); } catch (e) { err(e); } }, 1); },
+            readDataNonBlocking(ok) { const b = all(); setTimeout(() => ok(b), 3); }, readData() { return all(); }, seek() { return all().length; }, close() {} };
+        },
+        moveFile(a, b, over, ok, err) { setTimeout(() => { if (!files[a]) return err({ name: 'NotFoundError' }); files[b] = files[a]; delete files[a]; ok(); }, 1); },
+        deleteFile(p, ok) { delete files[p]; setTimeout(ok, 1); },
+        toURI(p) { return 'file:///opt/media/USBDriveA1/' + p.split('/').slice(1).join('/'); },
+        deleteDirectory(p, r, ok) { Object.keys(files).forEach(k => { if (k.indexOf(p + '/') === 0) delete files[k]; }); setTimeout(ok, 1); }
+      };
+    });
+    /* The TV's player names two sound tracks, English and Hungarian, and plays the second. */
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', state: 'idle' };
+      window.webapis = { avplay: { open(u) { __av.url = u; __av.state = 'open'; }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
+        setStreamingProperty() {}, setBufferingParam() {}, play() { __av.state = 'playing'; }, pause() { __av.state = 'paused'; }, stop() { __av.state = 'stopped'; }, close() { __av.state = 'closed'; },
+        getTotalTrackInfo() { return [{ type: 'VIDEO', index: 0, extra_info: '{}' }, { type: 'AUDIO', index: 1, extra_info: '{"language":"eng"}' }, { type: 'AUDIO', index: 2, extra_info: '{"language":"hun"}' }]; },
+        getCurrentStreamInfo() { return [{ type: 'AUDIO', index: 2 }]; }, setSelectTrack() {} } };` }));
+    /* A live channel whose picture and two sound tracks come as three lists, with clock times; one
+       more 2 s part in each every 2 s. Real parts (a test picture, a 440 Hz and a 660 Hz tone). */
+    const fx = n => readFileSync(root + 'scripts/fixtures/shift-audio/' + n + '.ts');
+    const v = [...Array(10).keys()].map(i => fx('v' + i)), en = [...Array(10).keys()].map(i => fx('a' + i)), hu = [...Array(10).keys()].map(i => fx('b' + i));
+    const H = { 'Access-Control-Allow-Origin': '*' }, T0 = Date.parse('2026-12-12T18:00:00Z');
+    let t0 = 0;
+    const media = kind => { if (!t0) t0 = Date.now(); const top = Math.min(9, 2 + Math.floor((Date.now() - t0) / 2000)), first = Math.max(0, top - 2);
+      return '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:' + first + '\n' + [...Array(top - first + 1).keys()].map(i => '#EXT-X-PROGRAM-DATE-TIME:' + new Date(T0 + (first + i) * 2000).toISOString() + '\n#EXTINF:2.000,\n' + kind + (first + i) + '.ts').join('\n') + '\n'; };
+    await current.route('http://dub.example/**', route => { const u = route.request().url(), M = { headers: H, contentType: 'application/vnd.apple.mpegurl' };
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U\n#EXTINF:-1 group-title="Films",Dub Cinema\nhttp://dub.example/c/index.m3u8\n' });
+      if (u.endsWith('/index.m3u8')) return route.fulfill(Object.assign({ body: '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="audio_en.m3u8"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Magyar",LANGUAGE="hu",AUTOSELECT=YES,URI="audio_hu.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=300000,CODECS="avc1.42c00c,mp4a.40.2",RESOLUTION=320x180,AUDIO="aud"\nvideo.m3u8\n' }, M));
+      if (u.endsWith('/video.m3u8')) return route.fulfill(Object.assign({ body: media('v') }, M));
+      if (u.endsWith('/audio_en.m3u8')) return route.fulfill(Object.assign({ body: media('a') }, M));
+      if (u.endsWith('/audio_hu.m3u8')) return route.fulfill(Object.assign({ body: media('b') }, M));
+      const m = /\/([vab])(\d)\.ts$/.exec(u);
+      if (m) return route.fulfill({ headers: H, contentType: 'video/mp2t', body: { v, a: en, b: hu }[m[1]][+m[2]] });
+      return route.fulfill({ status: 404, headers: H }); });
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://dub.example/list.m3u8', last: 'http://dub.example/c/index.m3u8' }));
+      localStorage.setItem('cleanframe.shift.v1', JSON.stringify({ minutes: 30 }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    const D = 'removable_sda1/HomeDeck-timeshift/';
+    const text = n => current.evaluate(f => { const x = __files[f]; return x ? new TextDecoder().decode(x.chunks.reduce((a, c) => { const o = new Uint8Array(a.length + c.length); o.set(a); o.set(c, a.length); return o; }, new Uint8Array(0))) : ''; }, D + n);
+    await key(405);
+    await current.waitForFunction(() => window.__av && /c\/index\.m3u8$/.test(__av.url) && __av.state === 'playing');
+    await current.waitForFunction(id => FrameShift.ready(id) && FrameShift.status().seconds >= 4, 'http://dub.example/c/index.m3u8', { timeout: 20000 });
+    const files = await current.evaluate(() => Object.keys(__files).sort());
+    check('A channel with separate sound: the picture and each sound track are recorded, each with its own list', ['rec1.m3u8', 'rec1v.m3u8', 'rec1a0.m3u8', 'rec1a1.m3u8', 'g1p0.ts', 'g1a0p0.ts', 'g1a1p0.ts'].every(f => files.includes(D + f)), files);
+    const master = await text('rec1.m3u8');
+    check('The master list names the recorded sound tracks (with their names and languages) and the picture', /NAME="English",LANGUAGE="en".*URI="rec1a0\.m3u8"/.test(master) && /NAME="Magyar",LANGUAGE="hu".*URI="rec1a1\.m3u8"/.test(master)
+      && /#EXT-X-STREAM-INF:BANDWIDTH=300000,CODECS="avc1\.42c00c,mp4a\.40\.2",RESOLUTION=320x180,AUDIO="aud"\nrec1v\.m3u8/.test(master), master);
+    const vl = await text('rec1v.m3u8'), al = await text('rec1a1.m3u8');
+    const first = l => (/#EXT-X-PROGRAM-DATE-TIME:(\S+)/.exec(l) || [])[1];
+    check('The recorded lists keep the clock times, and the sound starts with the picture', !!first(vl) && Date.parse(first(al)) <= Date.parse(first(vl)), [vl, al]);
+    check('The banner says how much is recorded (no “separate sound” warning)', /^REC 0:\d\d$/.test(await current.evaluate(() => (document.querySelector('.ltv-banner .ltv-q.is-rec') || {}).textContent || '')));
+    await current.waitForTimeout(1600);
+    await key(19); await current.waitForTimeout(1200);
+    check('Pause shows the bar over the recording', await current.evaluate(() => !!document.querySelector('.ltv-banner .ltv-shift.is-paused .ltv-shift-bar')));
+    await key(415);
+    await current.waitForFunction(() => { const x = document.querySelector('video.ltv-shift-video'); return x && x.currentTime > 1.5 && !x.paused; }, null, { timeout: 25000 });
+    const snd = await current.evaluate(() => FrameShift.sound());
+    check('Played from the recording, picture and sound play together, with the sound that played live (Hungarian)', !!snd && snd.list.length === 2 && snd.cur === 1 && snd.list[1].lang === 'hu', snd);
+    await nav('up'); await current.waitForTimeout(300);
+    await nav('back'); await nav('back'); await current.waitForTimeout(500);
+    check('Leaving Live TV deletes every track of the recording', !(await current.evaluate(() => Object.keys(__files))).some(f => /\.ts$|\.m3u8$/.test(f)));
+  });
   await run('The owner’s phone pages open only for the TVs listed in docs/lock.js', async () => {
     const key = 'TestTvKey_0123456789abcd', code = createHash('sha256').update(key).digest('hex').slice(0, 16).toUpperCase().match(/.{4}/g).join('-');
     const types = { html: 'text/html', js: 'application/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', json: 'application/json' };
