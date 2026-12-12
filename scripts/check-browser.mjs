@@ -2952,6 +2952,14 @@ try {
         toURI(p) { return 'file:///opt/media/USBDriveA1/' + p.split('/').slice(1).join('/'); },
         deleteDirectory(p, r, ok) { Object.keys(files).forEach(k => { if (k.indexOf(p + '/') === 0) delete files[k]; }); setTimeout(ok, 1); }
       };
+      /* Tizen's alarms, and what HomeDeck was started with. */
+      window.__alarms = [];
+      window.tizen.alarm = { add(a, id, ac) { __alarms.push({ at: a.date.getTime(), id, data: ac && ac.data }); }, removeAll() { __alarms.length = 0; } };
+      window.tizen.AlarmAbsolute = function (d) { this.date = d; };
+      window.tizen.ApplicationControl = function (op, uri, mime, cat, data) { this.operation = op; this.data = data; };
+      window.tizen.ApplicationControlData = function (key, value) { this.key = key; this.value = value; };
+      const app = window.tizen.application.getCurrentApplication;
+      window.tizen.application.getCurrentApplication = () => Object.assign(app(), { getRequestedAppControl() { return window.__rc || null; }, hide() { window.__hid = (window.__hid || 0) + 1; } });
     });
     await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', state: 'idle' };
       window.webapis = { avplay: { open(u) { __av.url = u; __av.state = 'open'; }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
@@ -3007,6 +3015,10 @@ try {
     await nav('down', 'down', 'ok');
     l = await recs();
     check('Every episode: tomorrow’s Quiz Night on the same channel is planned too', l.some(x => x.kind === 'plan' && x.t === 'Quiz Night' && x.s === Math.floor(tomorrow / 1000) * 1000 && x.series) && l.some(x => x.kind === 'rec'), l);
+    await current.waitForTimeout(800);
+    const alarms = await current.evaluate(() => __alarms);
+    check('The TV is asked to start HomeDeck 90 seconds before the episode to come, saying why (none for the one under way)', alarms.length === 1 && alarms[0].at === Math.floor(tomorrow / 1000) * 1000 - 90000 && alarms[0].id === 'AlexFrmH01.FrameHome'
+      && alarms[0].data[0].key === 'homedeck.record', alarms);
     await nav('back');
     /* Recordings, from the channel's options (▶ in the list). */
     await nav('ok', 'right');
@@ -3014,21 +3026,33 @@ try {
     check('The channel’s options name Recordings, with how many', items.some(x => /^Recordings \(2\)$/.test(x)), items);
     for (let i = 0; i < items.length - 1; i++) await nav('down');
     await nav('ok');
-    let rows = await pick();
-    check('Recordings: the one under way first, then the one to come', rows.length === 2 && /Quiz Night.*Recording now/.test(rows[0]) && /Quiz Night.*Starts at Tomorrow/.test(rows[1]) && /series/.test(rows[1]), rows);
+    const rv = () => current.evaluate(() => ({ full: !!document.querySelector('.ltv-pick.is-on.is-full .lrv'), title: (document.querySelector('.lrv-head h1') || {}).textContent,
+      tabs: [...document.querySelectorAll('.lrv-tab')].map(t => t.textContent + (t.classList.contains('is-sel') ? '*' : '')),
+      rows: [...document.querySelectorAll('.lrv-list .lrv-row')].map(r => r.textContent + (r.classList.contains('is-focus') ? '*' : '')),
+      card: (document.querySelector('.lrv-side') || {}).textContent || '', hint: document.querySelector('.ltv-hint').textContent }));
+    let v = await rv();
+    check('Recordings is a page of its own, in four categories, at what is under way: the one recording first, then the one to come', v.full && v.title === 'Recordings' && same(v.tabs, ['Finished0', 'Scheduled2*', 'Series1', 'Not recorded0'])
+      && v.rows.length === 2 && /Quiz Night.*Recording now.*\*$/.test(v.rows[0]) && /^Tomorrow.*Quiz Night.*Starts at Tomorrow.*series$/.test(v.rows[1]) && /◀ ▶Categories/.test(v.hint), v);
+    check('The card beside it tells about the chosen one: the channel, how much is recorded so far', /Recording now/.test(v.card) && /Quiz TV/.test(v.card) && /Recorded so far/.test(v.card), v.card);
+    await nav('right');
+    v = await rv();
+    check('▶ goes to the next category: the series, with what it has planned', same(v.tabs, ['Finished0', 'Scheduled2', 'Series1*', 'Not recorded0']) && v.rows.length === 1 && /Quiz Night.*Quiz TV.*0 recorded · 2 planned/.test(v.rows[0]) && /Next/.test(v.card), v);
+    await nav('left');
     await current.screenshot({ path: root + '.local/qa/recordings.png' });
     await current.waitForFunction(() => { FrameRecord.tick(); return FrameRecord.list().some(x => x.kind === 'done'); }, null, { timeout: 45000, polling: 1000 });
     l = await recs();
     const done = l.find(x => x.kind === 'done');
     check('When it ends, it joins Recordings with its length', !!done && done.secs >= 4 && done.bytes > 0, l);
     check('Its lists are closed (they play as a whole)', /#EXT-X-ENDLIST/.test(await current.evaluate(d => new TextDecoder().decode(__files[d + 'r1.m3u8'].chunks[0]), D)));
-    for (let i = 0; i < 3 && !/\*$/.test((await pick()).find(r => /\d:\d\d · \d+ MB/.test(r)) || ''); i++) await nav('down');
-    rows = await pick();
-    check('In the list it shows its length and size', rows.some(r => /Quiz Night.*\d:\d\d · \d+ MB\*$/.test(r)), rows);
+    await nav('left');
+    v = await rv();
+    check('Finished: it shows its length and size, the card too', v.tabs[0] === 'Finished1*' && v.rows.length === 1 && /Quiz Night.*\d:\d\d · \d+ MB\*$/.test(v.rows[0]) && /Length/.test(v.card) && /Ready to play/.test(v.card) && /▶ ❚❚Play/.test(v.hint), v);
+    await nav('ok');
+    check('OK on a recording: play or delete, over Recordings', same((await pick()), ['Play*', 'Delete']) && await current.evaluate(() => !!document.querySelector('.ltv-pick.is-full .lrv') && !!document.querySelector('.lrv-over .ltp-card')), await pick());
     await nav('ok');
     await current.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && v.currentTime > 1 && !v.paused; }, null, { timeout: 20000 });
     const play = await current.evaluate(() => ({ av: __av.state, banner: document.querySelector('.ltv-banner').textContent, on: document.querySelector('.ltv-banner').classList.contains('is-on'), hint: document.querySelector('.ltv-hint').textContent }));
-    check('OK plays it from the drive in place of the channel, with its title and a bar with its length', /stopped|closed/.test(play.av) && /Quiz Night/.test(play.banner) && /Quiz TV/.test(play.banner) && /\d:\d\d\d:\d\d/.test(play.banner) && /BACKRecordings/.test(play.hint), play);
+    check('Play plays it from the drive in place of the channel, with its title and a bar with its length', /stopped|closed/.test(play.av) && /Quiz Night/.test(play.banner) && /Quiz TV/.test(play.banner) && /\d:\d\d\d:\d\d/.test(play.banner) && /BACKRecordings/.test(play.hint), play);
     await current.screenshot({ path: root + '.local/qa/recording-play.png' });
     const at = await current.evaluate(() => FrameShift.position());
     await key(19); await current.waitForTimeout(300);
@@ -3038,14 +3062,21 @@ try {
     check('◀ goes back in it', await current.evaluate(a => FrameShift.position() < a + 0.5, at));
     await nav('back');
     await current.waitForFunction(() => /a\/index\.m3u8$/.test(__av.url) && __av.state === 'playing' && !document.querySelector('video.ltv-shift-video'));
-    check('Back returns to Recordings, and the channel plays again', /Quiz Night/.test((await pick()).join(' ')));
-    await nav('right');
-    check('▶ on a recording: play or delete', same((await pick()), ['Play*', 'Delete']), await pick());
+    v = await rv();
+    check('Back returns to Recordings, at the same recording, and the channel plays again', v.tabs[0] === 'Finished1*' && /Quiz Night.*\*$/.test(v.rows[0]), v);
+    await key(415);
+    await current.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && v.currentTime > 0.5; }, null, { timeout: 20000 });
+    check('▶ ❚❚ in Recordings plays it at once', await current.evaluate(() => !!document.querySelector('.ltv-shift.is-file')));
+    await nav('back');
+    await current.waitForFunction(() => !document.querySelector('video.ltv-shift-video') && document.querySelector('.lrv'));
+    await nav('ok');
     await nav('down', 'ok');
     await current.waitForTimeout(300);
     l = await recs();
-    check('Delete removes it from the list and its files from the drive', !l.some(x => x.kind === 'done') && !(await files()).some(f => /^r1[-.v]/.test(f)), [l, await files()]);
+    v = await rv();
+    check('Delete removes it from the list and its files from the drive', !l.some(x => x.kind === 'done') && !(await files()).some(f => /^r1[-.v]/.test(f)) && v.tabs[0] === 'Finished0*' && !v.rows.length && /Nothing recorded yet/.test(await current.evaluate(() => document.querySelector('.lrv-list').textContent)), [l, await files(), v]);
     await nav('back');
+    check('Back closes Recordings', await current.evaluate(() => !document.querySelector('.ltv-pick.is-on')));
     /* A reminder can record instead. */
     await current.evaluate(() => { const n = FrameIPTV.byUrl('http://rec.example/b/index.m3u8'); FrameIPTV.toggleRemind(n, { s: Date.now() + 20000, e: Date.now() + 600000, t: 'Late Quiz' }); });
     await current.waitForFunction(() => document.querySelector('.ltv-alert.is-on') && /Late Quiz/.test(document.querySelector('.ltv-alert').textContent), null, { timeout: 30000 });
@@ -3053,6 +3084,11 @@ try {
     await nav('right');
     l = await recs();
     check('▶ records it, and the channel watched plays on', l.some(x => x.t === 'Late Quiz' && (x.kind === 'plan' || x.kind === 'rec')) && await current.evaluate(() => /a\/index\.m3u8$/.test(__av.url) && !document.querySelector('.ltv-alert.is-on')), l);
+    /* HomeDeck started for a recording while it is on screen: nothing changes; any other start goes Home. */
+    await current.evaluate(() => { window.__rc = { appControl: { operation: 'http://tizen.org/appcontrol/operation/default', data: [{ key: 'homedeck.record', value: ['1'] }] } }; window.dispatchEvent(new Event('appcontrol')); });
+    check('Started for a recording while it is watched: Live TV stays, and HomeDeck stays in front', await current.evaluate(() => !!document.querySelector('.ltv.is-on') && !window.__hid));
+    await current.evaluate(() => { window.__rc = { appControl: { operation: 'http://tizen.org/appcontrol/operation/default', data: [] } }; window.dispatchEvent(new Event('appcontrol')); });
+    check('Any other start returns to the Home screen as before', await current.evaluate(() => !document.querySelector('.ltv.is-on')));
   });
   await run('The owner’s phone pages open only for the TVs listed in docs/lock.js', async () => {
     const key = 'TestTvKey_0123456789abcd', code = createHash('sha256').update(key).digest('hex').slice(0, 16).toUpperCase().match(/.{4}/g).join('-');

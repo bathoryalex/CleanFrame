@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://local.frame-home/app" version="0.78.5" viewmodes="maximized">
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://local.frame-home/app" version="0.78.6" viewmodes="maximized">
   <tizen:application id="AlexFrmH01.FrameHome" package="AlexFrmH01" required_version="6.5"/>
   <content src="index.html"/>
   <access origin="https://api.open-meteo.com" subdomains="true"/>
@@ -45,5 +45,8 @@
   <!-- USB timeshift test (assets/usb-probe.js): a folder of its own on a USB drive, deleted afterwards. -->
   <tizen:privilege name="http://tizen.org/privilege/filesystem.read"/>
   <tizen:privilege name="http://tizen.org/privilege/filesystem.write"/>
-  <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+  <!-- Recordings (assets/recordings.js): HomeDeck asks to be started shortly before a planned recording, and keeps
+       running in the background (background-support) so a recording goes on while another app is open. -->
+  <tizen:privilege name="http://tizen.org/privilege/alarm"/>
+  <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="enable" encryption="disable" install-location="auto" hwkey-event="enable"/>
 </widget>
