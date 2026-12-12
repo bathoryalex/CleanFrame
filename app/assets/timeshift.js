@@ -123,7 +123,7 @@
   /* A recording: o.io and o.prepare(done(why, dir)) say where it goes; o.keep() the seconds kept (0: all);
      o.lname and o.sname name its lists and parts; o.tell() hears of every change. */
   function begin(url, o) {
-    var r = { url: url, io: o.io, dir: '', lname: o.lname, sname: o.sname, keep: o.keep || function () { return 0; }, tell: o.tell || function () {}, tracks: [], why: '', detail: '', busy: false, gone: false, done: false, timer: null, wrote: 0, wroteMs: 0, moveOk: true, behind: 0, master: '', stamp: 0, span: 0, order: 0, mastered: false };
+    var r = { url: url, io: o.io, dir: '', lname: o.lname, sname: o.sname, keep: o.keep || function () { return 0; }, tell: o.tell || function () {}, tracks: [], why: '', detail: '', busy: false, gone: false, done: false, timer: null, wrote: 0, wroteMs: 0, moveOk: true, behind: 0, master: '', stamp: 0, span: 0, order: 0, mastered: false, vars: [], vi: 0, downs: 0 };
     findDrive(function (why) {
       if (r.gone) return;
       if (why) { r.why = why; r.tell(); return; }
@@ -143,7 +143,7 @@
   function record2(r) { get(r.url, '', 15000, function (e, text, at) { if (r.gone) return; if (e) { retry(r, 10000, function () { record2(r); }); return; } start(r, text, at); }); }
   function retry(r, ms, fn) { clearTimeout(r.timer); if (r.done) return; r.timer = setTimeout(function () { if (!r.gone && !r.done) fn(); }, ms); }
   function track(r, kind, media, k) {
-    var t = { kind: kind, k: k, media: media, segs: [], queue: [], last: -1, n: 0, from: 0, discSeq: 0, target: 6, fails: 0, timer: null, ext: 'ts' };
+    var t = { kind: kind, k: k, media: media, segs: [], queue: [], last: -1, n: 0, from: 0, discSeq: 0, target: 6, fails: 0, timer: null, ext: 'ts', ver: 0, rs: [], since: 0, switched: false, lastPdt: 0 };
     t.prefix = r.sname + (kind === 'a' ? 'a' + k : '') + 'p';
     r.tracks.push(t);
     return t;
@@ -154,6 +154,8 @@
     if (!p.master) { track(r, 'v', at); take(r, vid(r), p); return; }
     v = p.variants.sort(function (a, b) { return b.bw - a.bw; })[0];
     if (!v) { r.why = 'nothls'; r.tell(); return; }
+    /* The streams it can step down to when the best one downloads too slowly: the same sound group. */
+    r.vars = p.variants.filter(function (x) { return (x.audio || '') === (v.audio || '') && x.url; });
     track(r, 'v', v.url);
     /* The best stream's sound group: the tracks with a list of their own are recorded; one without
        (its sound is in the picture's parts) stays in the master list as it is. */
@@ -174,8 +176,10 @@
   }
   function poll(r, t) {
     if (r.gone || r.done) return;
+    var ver = t.ver;
     get(t.media, '', 15000, function (e, text, at) {
-      if (r.gone || r.done) return;
+      if (r.gone || r.done || ver !== t.ver) return;
+      if ((e || !/^\s*#EXTM3U/.test(text || '')) && t.switched && r.vars.length > 1) { unstep(r, t); return; }
       if (e || !/^\s*#EXTM3U/.test(text || '')) { t.fails++; if (t.fails > 3) { r.why = 'server'; r.detail = e || 'not HLS'; r.tell(); } again(r, t, 3000); return; }
       t.media = at;
       take(r, t, parse(text, at));
@@ -191,7 +195,8 @@
     if (t.kind === 'a' && t.last < 0 && v.last < 0) { again(r, t, 500); return; }
     t.fails = 0; if (r.why === 'server') r.why = '';
     t.target = p.target || t.target;
-    if (t.last >= 0) fresh = p.segs.filter(function (s) { return s.seq > t.last; });
+    if (t.switched) fresh = afterSwitch(t, p, alone);
+    else if (t.last >= 0) fresh = p.segs.filter(function (s) { return s.seq > t.last; });
     else if (t.kind === 'v') { fresh = p.segs.slice(-2); r.stamp = fresh.length ? fresh[0].pdt : 0; r.span = fresh.reduce(function (a, s) { return a + s.dur; }, 0); }
     else if (r.stamp && p.segs.length && p.segs[0].pdt) fresh = p.segs.filter(function (s) { return s.pdt + s.dur * 1000 > r.stamp + 100; });
     else { for (i = p.segs.length - 1, sum = 0; i > 0 && sum < r.span; i--) sum += p.segs[i].dur; fresh = p.segs.slice(i); }
@@ -200,13 +205,58 @@
     fresh.forEach(function (s, j) {
       s.at = ++r.order;
       if (alone && t.last >= 0 && j === 0 && s.seq !== t.last + 1) s.disc = true;
+      if (t.mark) { s.disc = true; t.mark = false; }
       t.queue.push(s);
     });
-    if (fresh.length) t.last = fresh[fresh.length - 1].seq;
+    if (fresh.length) { t.last = fresh[fresh.length - 1].seq; t.lastPdt = fresh[fresh.length - 1].pdt || 0; }
     if (p.seq > t.last + 1 && t.last >= 0) t.last = p.seq - 1;
     pump(r);
     if (p.ended) return;
     again(r, t, Math.max(1000, t.target * 500));
+  }
+  /* The first reading of another stream of the same channel: its parts after the last one taken, by clock
+     time where the lists give it, otherwise by number (the streams of a live channel are numbered alike;
+     when they are not, it starts from its last two parts). With the picture alone the change is marked,
+     so the player starts the new picture size afresh. */
+  function afterSwitch(t, p, alone) {
+    var segs = p.segs, fresh, end = segs.length ? segs[segs.length - 1].seq : t.last;
+    t.switched = false;
+    if (t.lastPdt && segs.length && segs[0].pdt) {
+      fresh = segs.filter(function (s) { return s.pdt > t.lastPdt + 100; });
+      t.last = fresh.length ? fresh[0].seq - 1 : end;
+    } else if (segs.length && (end < t.last - 3 || segs[0].seq > t.last + 3)) {
+      fresh = segs.slice(-2); t.last = fresh.length ? fresh[0].seq - 1 : end;
+    } else fresh = segs.filter(function (s) { return s.seq > t.last; });
+    t.mark = alone;
+    return fresh;
+  }
+  /* How long a part of the picture took to download, against its length. Slower than half of it (the
+     TV's own player needs the rest of the line), or falling behind, or failing: the next lower stream.
+     Long fast again: the next higher one. */
+  var SLOW = 0.5, FAST = 0.2;
+  function judge(r, t, ratio) {
+    var n, sum = 0, max = 0;
+    if (r.vars.length < 2) return;
+    t.since++; t.rs.push(ratio); if (t.rs.length > 6) t.rs.shift();
+    n = Math.min(3, t.rs.length);
+    t.rs.slice(-n).forEach(function (x) { sum += x; });
+    t.rs.forEach(function (x) { max = Math.max(max, x); });
+    if (r.vi < r.vars.length - 1 && t.since >= 2 && (ratio >= 2 || (n >= 2 && sum / n > SLOW) || t.queue.length >= 3)) step(r, t, 1);
+    else if (r.vi > 0 && t.since >= 40 && t.rs.length >= 6 && max < FAST) step(r, t, -1);
+  }
+  function step(r, t, d) {
+    r.vi += d; t.dir = d; if (d > 0) r.downs++;
+    t.media = r.vars[r.vi].url; t.ver++; t.switched = t.last >= 0; t.since = 0; t.rs = [];
+    again(r, t, 0);
+    r.tell();
+  }
+  /* The stream stepped to does not answer: it is left out, and the one before it goes on. */
+  function unstep(r, t) {
+    var bad = r.vi;
+    r.vars.splice(bad, 1);
+    r.vi = Math.max(0, Math.min(t.dir > 0 ? bad - 1 : bad, r.vars.length - 1));
+    t.media = r.vars[r.vi].url; t.ver++; t.since = 0; t.rs = [];
+    again(r, t, 0);
   }
   /* One part at a time, across the tracks, the one waiting longest first: fetch it, save it, list it.
      When the drive falls behind, parts are skipped instead of piling up. */
@@ -221,8 +271,10 @@
     if (!t) return;
     s = t.queue.shift();
     r.busy = true;
+    var asked = now();
     get(s.url, 'arraybuffer', 30000, function (e, buf) {
       if (r.gone) return;
+      if (t.kind === 'v') judge(r, t, e ? 9 : (now() - asked) / Math.max(500, s.dur * 1000));
       if (e) { r.busy = false; if (alone && t.queue.length) t.queue[0].disc = true; pump(r); return; }
       var name = t.prefix + t.n + '.' + t.ext, at = now();
       r.io.write(r.dir, name, [new Uint8Array(buf)], function (e2) {
@@ -443,7 +495,7 @@
       var none = drive.state === 'none';
       if (!rec) return { on: on(), drive: drive.root, why: none ? drive.why : '', detail: none ? drive.detail : '', seconds: 0 };
       var r = range();
-      return { on: on(), drive: drive.root, why: rec.why || (none ? drive.why : ''), detail: rec.why ? rec.detail || '' : none ? drive.detail : '', seconds: r ? r.end - r.start : 0, mbps: rec.wroteMs ? rec.wrote / 1048.576 / rec.wroteMs : 0, skipped: rec.behind, tracks: rec.tracks.length };
+      return { on: on(), drive: drive.root, why: rec.why || (none ? drive.why : ''), detail: rec.why ? rec.detail || '' : none ? drive.detail : '', seconds: r ? r.end - r.start : 0, mbps: rec.wroteMs ? rec.wrote / 1048.576 / rec.wroteMs : 0, skipped: rec.behind, tracks: rec.tracks.length, level: rec.vars.length > 1 ? rec.vars[rec.vi].bw : 0, best: rec.vars.length > 1 ? rec.vars[0].bw : 0, lower: rec.downs };
     },
     /* The latest part's end: about where live is, as recorded. lag: how far the TV's player plays
        behind the newest part (it starts about three parts back). */

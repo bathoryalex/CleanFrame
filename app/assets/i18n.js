@@ -705,6 +705,7 @@ window.CleanFrameI18n = {
     'Recording to {0}: {1} kept': 'Felvétel ide: {0}, {1} megőrizve',
     'writes {0} MB/s': 'írás: {0} MB/s',
     '{0} gaps': '{0} kihagyás',
+    'lower quality ({0} Mbit/s), the line is slow': 'alacsonyabb minőség ({0} Mbit/s), lassú a net',
     'Timeshift stopped ({0}): back to live': 'Az időeltolás leállt ({0}): vissza az élő adásra',
     '10 seconds': '10 mp',
     '10 seconds back': '10 mp vissza',

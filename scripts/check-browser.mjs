@@ -2930,6 +2930,70 @@ try {
     await nav('back'); await nav('back'); await current.waitForTimeout(500);
     check('Leaving Live TV deletes every track of the recording', !(await current.evaluate(() => Object.keys(__files))).some(f => /\.ts$|\.m3u8$/.test(f)));
   });
+  await run('Live TV: timeshift steps down to a lower stream when the best one downloads too slowly', async () => {
+    await page();
+    await current.addInitScript(() => {
+      const files = window.__files = {};
+      const stor = p => /^removable_sda2/.test(p);
+      window.tizen.filesystem = {
+        listStorages(ok) { setTimeout(() => ok([{ label: 'removable_sda2', type: 'EXTERNAL', state: 'MOUNTED' }, { label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }]), 5); },
+        pathExists() { return false; },
+        createDirectory(p, mk, ok) { setTimeout(ok, 2); },
+        openFile(p, mode) {
+          if (mode === 'w') files[p] = { chunks: [] };
+          const f = files[p]; if (!f) throw { name: 'NotFoundError', message: p };
+          const all = () => { const n = f.chunks.reduce((a, c) => a + c.length, 0), out = new Uint8Array(n); let at = 0; f.chunks.forEach(c => { out.set(c, at); at += c.length; }); return out; };
+          const put = d => { if (stor(p)) throw { name: 'IOError', message: 'Error during file write.' }; f.chunks.push(new Uint8Array(d)); };
+          return { writeData: put, writeDataNonBlocking(d, ok, err) { setTimeout(() => { try { put(d); ok(); } catch (e) { err(e); } }, 1); },
+            readDataNonBlocking(ok) { const b = all(); setTimeout(() => ok(b), 3); }, readData() { return all(); }, seek() { return all().length; }, close() {} };
+        },
+        moveFile(a, b, over, ok, err) { setTimeout(() => { if (!files[a]) return err({ name: 'NotFoundError' }); files[b] = files[a]; delete files[a]; ok(); }, 1); },
+        deleteFile(p, ok) { delete files[p]; setTimeout(ok, 1); },
+        toURI(p) { return 'file:///opt/media/USBDriveA1/' + p.split('/').slice(1).join('/'); },
+        deleteDirectory(p, r, ok) { Object.keys(files).forEach(k => { if (k.indexOf(p + '/') === 0) delete files[k]; }); setTimeout(ok, 1); }
+      };
+    });
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', state: 'idle' };
+      window.webapis = { avplay: { open(u) { __av.url = u; __av.state = 'open'; }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
+        setStreamingProperty() {}, setBufferingParam() {}, play() { __av.state = 'playing'; }, pause() { __av.state = 'paused'; }, stop() { __av.state = 'stopped'; }, close() { __av.state = 'closed'; } } };` }));
+    /* A slow line: a part of the best stream takes 1.4 s for 2 s of picture; the lower one comes at once. */
+    const parts = [...Array(10).keys()].map(i => readFileSync(root + 'scripts/fixtures/shift/s' + i + '.ts'));
+    const H = { 'Access-Control-Allow-Origin': '*' }, got = { hi: 0, lo: 0 };
+    let t0 = 0;
+    const media = kind => { if (!t0) t0 = Date.now(); const top = Math.min(9, 2 + Math.floor((Date.now() - t0) / 2000)), first = Math.max(0, top - 2);
+      return '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:' + first + '\n' + [...Array(top - first + 1).keys()].map(i => '#EXTINF:2.000,\n' + kind + (first + i) + '.ts').join('\n') + '\n'; };
+    await current.route('http://slow.example/**', async route => { const u = route.request().url(), M = { headers: H, contentType: 'application/vnd.apple.mpegurl' };
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U\n#EXTINF:-1 group-title="News",Slow News\nhttp://slow.example/c/index.m3u8\n' });
+      if (u.endsWith('/index.m3u8')) return route.fulfill(Object.assign({ body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080\nhi.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1500000,RESOLUTION=960x540\nlo.m3u8\n' }, M));
+      if (u.endsWith('/hi.m3u8')) return route.fulfill(Object.assign({ body: media('hi') }, M));
+      if (u.endsWith('/lo.m3u8')) return route.fulfill(Object.assign({ body: media('lo') }, M));
+      const m = /\/(hi|lo)(\d)\.ts$/.exec(u);
+      if (m) { got[m[1]]++; if (m[1] === 'hi') await new Promise(ok => setTimeout(ok, 1400)); return route.fulfill({ headers: H, contentType: 'video/mp2t', body: parts[+m[2]] }); }
+      return route.fulfill({ status: 404, headers: H }); });
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://slow.example/list.m3u8', last: 'http://slow.example/c/index.m3u8' }));
+      localStorage.setItem('cleanframe.shift.v1', JSON.stringify({ minutes: 30 }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    await key(405);
+    await current.waitForFunction(() => window.__av && /c\/index\.m3u8$/.test(__av.url) && __av.state === 'playing');
+    await current.waitForFunction(() => FrameShift.status().level === 1500000, null, { timeout: 20000, polling: 300 });
+    const st = await current.evaluate(() => FrameShift.status()), at = st.seconds, hiSeen = got.hi;
+    check('The best stream first; slower than half its length, it steps down to the lower stream and says so', hiSeen >= 2 && st.best === 6000000 && st.level === 1500000 && st.lower === 1, st);
+    await current.waitForFunction(a => FrameShift.status().seconds >= a + 6, at, { timeout: 20000 });
+    const list = await current.evaluate(() => { const f = __files['removable_sda1/HomeDeck-timeshift/rec1.m3u8']; return new TextDecoder().decode(f.chunks.reduce((a, c) => { const o = new Uint8Array(a.length + c.length); o.set(a); o.set(c, a.length); return o; }, new Uint8Array(0))); });
+    const names = list.match(/g1p\d+\.ts/g) || [];
+    check('It records on from the lower stream (the parts already waiting from the best one first), the change marked, and none twice', got.lo >= 2 && /#EXT-X-DISCONTINUITY\n#EXTINF:2\.000,\ng1p\d+\.ts/.test(list) && got.hi <= hiSeen + 2 && names.length === new Set(names).size, [got, hiSeen, list]);
+    /* ▼ brings the banner back once it has gone; with the banner up, ▼ opens the list. */
+    await current.waitForFunction(() => !document.querySelector('.ltv-banner.is-on'), null, { timeout: 12000 });
+    await nav('down');
+    check('▼ brings the banner back without opening the list', await current.evaluate(() => !!document.querySelector('.ltv-banner.is-on') && !document.querySelector('.ltv.has-panel')));
+    await current.screenshot({ path: root + '.local/qa/live-hints.png', clip: { x: 0, y: 900, width: 1920, height: 180 } });
+    await nav('down');
+    check('▼ again, with the banner up, opens the channel list', await current.evaluate(() => !!document.querySelector('.ltv.has-panel')));
+    await nav('back');
+    await nav('back'); await nav('back');
+  });
   await run('Live TV: recordings from the programme table and a reminder, every episode of a series, Recordings, playback and delete', async () => {
     await page();
     await current.addInitScript(() => {
@@ -3086,7 +3150,7 @@ try {
     check('▶ records it, and the channel watched plays on', l.some(x => x.t === 'Late Quiz' && (x.kind === 'plan' || x.kind === 'rec')) && await current.evaluate(() => /a\/index\.m3u8$/.test(__av.url) && !document.querySelector('.ltv-alert.is-on')), l);
     /* The red key records what is on the channel watched; again, it stops. */
     await nav('left');
-    check('Watching, the hints offer the red key to record', /Record/.test(await current.evaluate(() => document.querySelector('.ltv-hint').textContent)) && await current.evaluate(() => !!document.querySelector('.ltv-hint .key-dot.key-red')),
+    check('Watching, the hints offer the red key to record', /Record/.test(await current.evaluate(() => document.querySelector('.ltv-hint').textContent)) && await current.evaluate(() => !!document.querySelector('.ltv-hint .remote-key.is-red')),
       await current.evaluate(() => document.querySelector('.ltv-hint').textContent));
     await key(403);
     await current.waitForFunction(() => FrameRecord.list().some(x => x.kind === 'rec' && x.t === 'Morning Show'), null, { timeout: 10000 });
@@ -3103,7 +3167,7 @@ try {
     await current.waitForFunction(() => document.querySelector('.ltv-grid.is-on'));
     for (let i = 0; i < 3 && (await grid()).row !== 'Quiz TV'; i++) await nav('down');
     for (let i = 0; i < 6 && (await grid()).title !== 'Quiz Night'; i++) await nav('right');
-    check('In the table the hints offer red too: tomorrow’s Quiz Night is planned (series), so red takes it back', /Do not record/.test((await grid()).hint) && await current.evaluate(() => !!document.querySelector('.ltv-hint .key-dot.key-red')), await grid());
+    check('In the table the hints offer red too: tomorrow’s Quiz Night is planned (series), so red takes it back', /Do not record/.test((await grid()).hint) && await current.evaluate(() => !!document.querySelector('.ltv-hint .remote-key.is-red')), await grid());
     const tq = x => x.kind === 'plan' && x.t === 'Quiz Night' && x.s === Math.floor(tomorrow / 1000) * 1000;
     await key(403);
     l = await recs();

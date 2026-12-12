@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.78.7';
+  var APP_VERSION = '0.78.8';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2588,7 +2588,7 @@
     if (why) return T(why) + (st.detail ? ' (' + st.detail + ')' : '');
     if (!st.seconds) return T('Records from when a channel plays in Live TV. OK changes it.');
     mins = Math.floor(st.seconds / 60);
-    return T('Recording to {0}: {1} kept', st.drive, mins ? T('{0} min', mins) : T('{0} s', Math.round(st.seconds))) + (st.mbps ? ' · ' + T('writes {0} MB/s', st.mbps.toFixed(1)) : '') + (st.skipped ? ' · ' + T('{0} gaps', st.skipped) : '');
+    return T('Recording to {0}: {1} kept', st.drive, mins ? T('{0} min', mins) : T('{0} s', Math.round(st.seconds))) + (st.mbps ? ' · ' + T('writes {0} MB/s', st.mbps.toFixed(1)) : '') + (st.skipped ? ' · ' + T('{0} gaps', st.skipped) : '') + (st.level && st.level < st.best ? ' · ' + T('lower quality ({0} Mbit/s), the line is slow', (st.level / 1e6).toFixed(1)) : '');
   }
   if (SHIFT) SHIFT.onChange(function () { if (top().id === 'settings' || top().id === 'appearance' || (top().id === 'livetv' && (Date.now() < lt.banner || lt.paused))) render(); });
   function livetvRefresh() { FI.load(true, function () { render(); }); render(); }
@@ -3024,6 +3024,8 @@
         if (k === 'back') ltBackKey();
         else if (k === 'chup') ltZap(1);
         else if (k === 'chdown') ltZap(-1);
+        /* ▼ brings back the banner (there is no INFO key on every remote); with the banner up, the list. */
+        else if (k === 'down' && Date.now() >= lt.banner && lt.now >= 0 && lt.st !== 'error' && lt.st !== 'ended') { ltBanner(); render(); }
         else if (k === 'ok' || k === 'up' || k === 'down') ltOpenPanel();
         else if (k === 'right' && ltMoreAudio() && ltOpenAudio(lt.now)) return;
         else if (k === 'left' || k === 'right') ltBanner();
@@ -3429,7 +3431,7 @@
   }
   function ltRedHint() {
     var t = recOn() && ltRedTarget(), l = t && ltRecLabel(t.n, t.p || null, true);
-    return l ? '<span><span class="key-dot key-red"></span>' + esc(l) + '</span>' : '';
+    return l ? '<span><span class="remote-key is-red"><i>●</i></span>' + esc(l) + '</span>' : '';
   }
   function ltProgOpts(n, p) {
     var c = FI.channel(n), now = Date.now(), x = c && REC.planned(c.url, p.s), sr = c && REC.seriesOf(c.url, p.t), out = [];
