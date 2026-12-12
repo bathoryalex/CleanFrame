@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.78.3';
+  var APP_VERSION = '0.78.4';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3005,6 +3005,8 @@
         if (lt.paused && k === 'ok') { ltResume(); return; }
         if (lt.shifted && (k === 'left' || k === 'right')) { ltSeek(k === 'left' ? -10 : 10); return; }
         if (lt.shifted && k === 'up') { ltGoLive(); return; }
+        /* ▼ only brings back the bar and the hints (to see where it plays), without moving. */
+        if (lt.shifted && k === 'down') { ltBanner(); render(); return; }
         if (SHIFT && (k === 'left' || (k === 'right' && lt.paused))) { ltSeek(k === 'left' ? -10 : 10); return; }
         if (k === 'back') ltBackKey();
         else if (k === 'chup') ltZap(1);
@@ -4375,7 +4377,8 @@
       : lt.panel && lt.col === 'tabs' ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Groups')) + '</span>' + '<span><span class="remote-key">OK</span>' + esc(T('Group options')) + '</span>' + '<span><span class="remote-key">▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
       : lt.panel ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span>' + (ltGroups().length > 1 ? '<span><span class="remote-key">◀</span>' + esc(T('Groups')) + '</span>' : '') + '<span><span class="remote-key">▶</span>' + esc(T('Options')) + '</span>'
         + '<span><span class="remote-key">OK</span>' + esc(T('Watch')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
-      : lt.shifted ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.paused ? 'Go on' : 'Pause')) + '</span><span><span class="remote-key">▲</span>' + esc(T('Live')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
+      /* Playing from the recording, the hints go with the banner (▼ brings both back). */
+      : lt.shifted ? (!showBanner ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.paused ? 'Go on' : 'Pause')) + '</span><span><span class="remote-key">▲</span>' + esc(T('Live')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
       : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span>' + (ltCanShift() ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
       : showBanner ? '<span><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span>' + (ltCanShift() ? '<span><span class="remote-key">◀</span>' + esc(T('10 seconds back')) + '</span>' : '') + (ltPrev() >= 0 ? '<span><span class="remote-key">BACK</span>' + esc(FI.channel(ltPrev()).name) + '</span><span><span class="remote-key">2× BACK</span>' + esc(T('Home')) + '</span>' : '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
       : lt.st === 'failed' || lt.st === 'reading' ? '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>' : '';

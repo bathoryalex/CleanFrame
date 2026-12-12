@@ -2804,6 +2804,12 @@ try {
     await key(415);
     await current.waitForTimeout(600);
     check('Play goes on in it', (await look()).paused === false);
+    await current.waitForTimeout(5600);
+    r = await look();
+    check('Playing from the recording, the hints go away with the banner', r.video && !r.paused && !r.hint && !(await current.evaluate(() => document.querySelector('.ltv-banner').classList.contains('is-on'))), r);
+    await nav('down');
+    r = await look();
+    check('▼ brings back the bar and the hints without moving or opening the list', r.video && /10 seconds/.test(r.hint) && /^−\d:\d\d$/.test(r.bar) && !(await current.evaluate(() => document.querySelector('.ltv').classList.contains('has-panel'))), r);
     for (let i = 0; i < 6 && (await look()).video; i++) { await nav('right'); await current.waitForTimeout(300); }
     r = await look();
     check('▶ moves on, and reaching the end of the recording goes back to the TV’s player, live', !r.video && r.av === 'playing' && /a\/index\.m3u8$/.test(r.avUrl), r);
