@@ -3023,7 +3023,7 @@ try {
     /* Recordings, from the channel's options (▶ in the list). */
     await nav('ok', 'right');
     const items = await current.evaluate(() => [...document.querySelectorAll('.ltv-menu.is-on .ltv-mi')].map(m => m.textContent));
-    check('The channel’s options name Recordings, with how many', items.some(x => /^Recordings \(2\)$/.test(x)), items);
+    check('The channel’s options name Recordings, with how many, and start with recording what is on', items.some(x => /^Recordings \(2\)$/.test(x)) && /^(Record: (Morning Show|Talk Hour|Quiz Night)|Stop recording)$/.test(items[0]), items);
     for (let i = 0; i < items.length - 1; i++) await nav('down');
     await nav('ok');
     const rv = () => current.evaluate(() => ({ full: !!document.querySelector('.ltv-pick.is-on.is-full .lrv'), title: (document.querySelector('.lrv-head h1') || {}).textContent,
@@ -3084,6 +3084,34 @@ try {
     await nav('right');
     l = await recs();
     check('▶ records it, and the channel watched plays on', l.some(x => x.t === 'Late Quiz' && (x.kind === 'plan' || x.kind === 'rec')) && await current.evaluate(() => /a\/index\.m3u8$/.test(__av.url) && !document.querySelector('.ltv-alert.is-on')), l);
+    /* The red key records what is on the channel watched; again, it stops. */
+    await nav('left');
+    check('Watching, the hints offer the red key to record', /Record/.test(await current.evaluate(() => document.querySelector('.ltv-hint').textContent)) && await current.evaluate(() => !!document.querySelector('.ltv-hint .key-dot.key-red')),
+      await current.evaluate(() => document.querySelector('.ltv-hint').textContent));
+    await key(403);
+    await current.waitForFunction(() => FrameRecord.list().some(x => x.kind === 'rec' && x.t === 'Morning Show'), null, { timeout: 10000 });
+    l = await recs();
+    check('Red: what is on now (Morning Show on Harbour News) records at once, and a note says so', l.some(x => x.kind === 'rec' && x.t === 'Morning Show' && x.c === 'Harbour News')
+      && /Recording: Morning Show/.test(await current.evaluate(() => document.body.textContent)), l);
+    await nav('left');
+    check('The hints then offer to stop it', /Stop recording/.test(await current.evaluate(() => document.querySelector('.ltv-hint').textContent)));
+    await key(403);
+    await current.waitForFunction(() => !FrameRecord.list().some(x => (x.kind === 'rec' || x.kind === 'plan') && x.t === 'Morning Show'), null, { timeout: 10000 });
+    check('Red again stops it', /Recording stopped: Morning Show/.test(await current.evaluate(() => document.body.textContent)));
+    /* In the table, red records the programme focused. */
+    await key(458);
+    await current.waitForFunction(() => document.querySelector('.ltv-grid.is-on'));
+    for (let i = 0; i < 3 && (await grid()).row !== 'Quiz TV'; i++) await nav('down');
+    for (let i = 0; i < 6 && (await grid()).title !== 'Quiz Night'; i++) await nav('right');
+    check('In the table the hints offer red too: tomorrow’s Quiz Night is planned (series), so red takes it back', /Do not record/.test((await grid()).hint) && await current.evaluate(() => !!document.querySelector('.ltv-hint .key-dot.key-red')), await grid());
+    const tq = x => x.kind === 'plan' && x.t === 'Quiz Night' && x.s === Math.floor(tomorrow / 1000) * 1000;
+    await key(403);
+    l = await recs();
+    check('Red in the table takes back the programme focused', !l.some(tq) && /Recording cancelled: Quiz Night/.test(await current.evaluate(() => document.body.textContent)), l);
+    await key(403);
+    l = await recs();
+    check('Red again plans it', l.some(tq) && /Recording planned: Quiz Night/.test(await current.evaluate(() => document.body.textContent)), l);
+    await nav('back');
     /* HomeDeck started for a recording while it is on screen: nothing changes; any other start goes Home. */
     await current.evaluate(() => { window.__rc = { appControl: { operation: 'http://tizen.org/appcontrol/operation/default', data: [{ key: 'homedeck.record', value: ['1'] }] } }; window.dispatchEvent(new Event('appcontrol')); });
     check('Started for a recording while it is watched: Live TV stays, and HomeDeck stays in front', await current.evaluate(() => !!document.querySelector('.ltv.is-on') && !window.__hid));

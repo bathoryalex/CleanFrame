@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.78.6';
+  var APP_VERSION = '0.78.7';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3000,7 +3000,9 @@
         return;
       }
       if (lt.alert && (k === 'ok' || k === 'back' || (k === 'right' && recOn()))) { ltAlertKey(k); return; }
+      if (lt.alert && k === 'red') { ltAlertKey('right'); return; }
       if (lt.recPlay) { ltRecPlayKey(k); return; }
+      if (k === 'red') { ltRedKey(); return; }
       /* A programme's options open over the table. */
       if (lt.pick && lt.pick.kind === 'prog') { ltPickKey(k); return; }
       if (lt.grid) { ltGridKey(k); return; }
@@ -3057,8 +3059,9 @@
   /* The options of the focused channel (Right in the channel list): favourite, hide, a name of one's own
      and the programme guide by hand (when the playlist names guide files). */
   function ltMenuItems(n) {
-    var out = [{ id: 'fav', label: T(FI.isFav(n) ? 'Remove from favourites' : 'Add to favourites') }, { id: 'hide', label: T(FI.isHidden(n) ? 'Show in the list again' : 'Hide from the list') },
-      { id: 'name', label: T('Rename') }];
+    var rec = recOn() ? ltRecLabel(n) : '', out = rec ? [{ id: 'recnow', label: rec }] : [];
+    out = out.concat([{ id: 'fav', label: T(FI.isFav(n) ? 'Remove from favourites' : 'Add to favourites') }, { id: 'hide', label: T(FI.isHidden(n) ? 'Show in the list again' : 'Hide from the list') },
+      { id: 'name', label: T('Rename') }]);
     if (FI.guide().files) out.push({ id: 'epg', label: T('Programme guide…') });
     out.push({ id: 'logo', label: T('Logo…') });
     out.push({ id: 'sets', label: T('Add to a group…') });
@@ -3073,7 +3076,7 @@
     else if (k === 'back' || k === 'left') lt.menu = null;
     else if (k === 'ok') {
       id = (items[lt.menu.i] || items[0]).id; lt.menu = null;
-      if (id === 'name') ltRename(n); else if (id === 'epg') ltOpenPick(n); else if (id === 'logo') ltOpenLogoPick(n); else if (id === 'sets') ltOpenSetPick(n); else if (id === 'audio') ltOpenAudio(n); else if (id === 'remove') ltRemoveOwn(n); else if (id === 'recs') ltOpenRecs(); else ltMark(id, n);
+      if (id === 'name') ltRename(n); else if (id === 'epg') ltOpenPick(n); else if (id === 'logo') ltOpenLogoPick(n); else if (id === 'sets') ltOpenSetPick(n); else if (id === 'audio') ltOpenAudio(n); else if (id === 'remove') ltRemoveOwn(n); else if (id === 'recs') ltOpenRecs(); else if (id === 'recnow') ltRecToggle(n); else ltMark(id, n);
     }
   }
   /* A channel of one's own leaves the list; the one playing stops when it is the one removed. Channels
@@ -3383,6 +3386,51 @@
      recording it, recording every episode. A reminder can record too (▶). Recordings (in the group
      options, OK on a tab) lists what is under way, to come and made: OK plays a recording from the
      drive, ▶ offers to stop, cancel or delete. */
+  /* The red key (and the first of a channel's options): records what is on now on the channel watched,
+     the one focused in the list, or the programme focused in the table; pressed again, it stops. Without a
+     programme guide it records an hour. */
+  function ltRecFind(c, p) {
+    var x = p ? REC.planned(c.url, p.s) : null;
+    if (!x && (!p || p.s <= Date.now())) REC.list().forEach(function (o) { if (!x && o.kind === 'rec' && o.u === c.url) x = o; });
+    return x;
+  }
+  function ltRecNowProg(n) { var on = FI.onAir(n); return on && on.now && on.now.e > Date.now() ? on.now : null; }
+  function ltRecLabel(n, p, short) {
+    var c = FI.channel(n), x;
+    if (!c) return '';
+    p = p || ltRecNowProg(n);
+    if (p && p.e <= Date.now()) return '';
+    x = ltRecFind(c, p);
+    if (x) return T(REC.isRecording(x.id) ? 'Stop recording' : 'Do not record');
+    return short ? T('Record') : p ? T('Record: {0}', p.t) : T('Record an hour');
+  }
+  function ltRecToggle(n, p) {
+    var c = FI.channel(n), now = Date.now(), x, guide;
+    if (!c) return;
+    p = p || ltRecNowProg(n); guide = !!p;
+    if (p && p.e <= now) { ltNote(T('This programme is over')); return; }
+    x = ltRecFind(c, p);
+    if (x) { ltNote(T(REC.isRecording(x.id) ? 'Recording stopped: {0}' : 'Recording cancelled: {0}', x.t)); REC.cancel(x.id); return; }
+    if (!p) p = { s: now, e: now + 3600000, t: c.name };
+    if (!REC.add({ s: p.s, e: p.e, t: p.t, d: p.d || '' }, { url: c.url, name: c.name })) return;
+    ltNote(guide ? T(p.s <= now ? 'Recording: {0}' : 'Recording planned: {0}', p.t) : T('Recording an hour of {0}', c.name));
+  }
+  /* Which channel and programme the red key means where the focus is now. */
+  function ltRedTarget() {
+    var gr = lt.grid, n, list;
+    if (lt.pick || lt.menu || lt.moving) return null;
+    if (gr) { n = ltGridList()[gr.row]; return n === undefined ? null : { n: n, p: ltGridAt(n, gr.t) }; }
+    if (lt.panel) { if (lt.col !== 'channels') return null; list = (ltGroups()[lt.g] || { list: [] }).list; return list[lt.i] === undefined ? null : { n: list[lt.i] }; }
+    return lt.now >= 0 ? { n: lt.now } : null;
+  }
+  function ltRedKey() {
+    var t = ltRedTarget();
+    if (t) ltRecToggle(t.n, t.p || null);
+  }
+  function ltRedHint() {
+    var t = recOn() && ltRedTarget(), l = t && ltRecLabel(t.n, t.p || null, true);
+    return l ? '<span><span class="key-dot key-red"></span>' + esc(l) + '</span>' : '';
+  }
   function ltProgOpts(n, p) {
     var c = FI.channel(n), now = Date.now(), x = c && REC.planned(c.url, p.s), sr = c && REC.seriesOf(c.url, p.t), out = [];
     if (p.s <= now) out.push({ id: 'watch', name: T('Watch') });
@@ -4618,18 +4666,18 @@
     hint = lt.recPlay ? (!showBanner ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.recPlay.paused ? 'Go on' : 'Pause')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Recordings')) + '</span>')
       : lt.pick && (lt.pick.kind === 'prog' || lt.pick.kind === 'recact') ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Back')) + '</span>'
       : lt.pick && lt.pick.kind === 'recs' ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Categories')) + '</span>' + (lt.pick.opts.length ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Options')) + '</span>' + ((lt.pick.opts[lt.pick.i] || {}).kind === 'done' ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Play')) + '</span>' : '') : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
-      : lt.grid && lt.grid.desc ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Scroll')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Programmes')) + '</span><span><span class="remote-key">OK</span>' + esc(ltGridOk(true)) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Back')) + '</span>'
-      : lt.grid ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Programmes')) + '</span><span><span class="remote-key">OK</span>' + esc(ltGridOk()) + '</span><span><span class="remote-key">OK</span>' + esc(T('Held: about the programme')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
+      : lt.grid && lt.grid.desc ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Scroll')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Programmes')) + '</span><span><span class="remote-key">OK</span>' + esc(ltGridOk(true)) + '</span>' + ltRedHint() + '<span><span class="remote-key">BACK</span>' + esc(T('Back')) + '</span>'
+      : lt.grid ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Programmes')) + '</span><span><span class="remote-key">OK</span>' + esc(ltGridOk()) + '</span><span><span class="remote-key">OK</span>' + esc(T('Held: about the programme')) + '</span>' + ltRedHint() + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.pick ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span>' + (lt.pick.kind ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('Letters')) + '</span>') + '<span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.menu ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.panel && lt.moving ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Move the group')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Done')) + '</span>'
       : lt.panel && lt.col === 'tabs' ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Groups')) + '</span>' + '<span><span class="remote-key">OK</span>' + esc(T('Group options')) + '</span>' + '<span><span class="remote-key">▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
       : lt.panel ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span>' + (ltGroups().length > 1 ? '<span><span class="remote-key">◀</span>' + esc(T('Groups')) + '</span>' : '') + '<span><span class="remote-key">▶</span>' + esc(T('Options')) + '</span>'
-        + '<span><span class="remote-key">OK</span>' + esc(T('Watch')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
+        + '<span><span class="remote-key">OK</span>' + esc(T('Watch')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + ltRedHint() + '<span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
       /* Playing from the recording, the hints go with the banner (▼ brings both back). */
       : lt.shifted ? (!showBanner ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.paused ? 'Go on' : 'Pause')) + '</span><span><span class="remote-key">▲</span>' + esc(T('Live')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
       : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span>' + (ltCanShift() ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
-      : showBanner ? '<span><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span>' + (ltCanShift() ? '<span><span class="remote-key">◀</span>' + esc(T('10 seconds back')) + '</span>' : '') + (ltPrev() >= 0 ? '<span><span class="remote-key">BACK</span>' + esc(FI.channel(ltPrev()).name) + '</span><span><span class="remote-key">2× BACK</span>' + esc(T('Home')) + '</span>' : '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
+      : showBanner ? '<span><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span>' + (ltCanShift() ? '<span><span class="remote-key">◀</span>' + esc(T('10 seconds back')) + '</span>' : '') + ltRedHint() + (ltPrev() >= 0 ? '<span><span class="remote-key">BACK</span>' + esc(FI.channel(ltPrev()).name) + '</span><span><span class="remote-key">2× BACK</span>' + esc(T('Home')) + '</span>' : '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
       : lt.st === 'failed' || lt.st === 'reading' ? '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>' : '';
     setHTML(ltHint, hint);
     ltHint.className = 'ltv-hint' + (hint ? ' is-on' : '');
@@ -6599,7 +6647,7 @@
     if (!k || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     ev.preventDefault();
     if (k === 'ok' || k === 'back' || SLOTS.indexOf(k) >= 0 || MEDIA[k]) { if (ev.repeat || heldKeys[code]) return; heldKeys[code] = true; }
-    if (top().id === 'livetv' && LIVE_KEYS[k]) { press(k); return; }
+    if (top().id === 'livetv' && (LIVE_KEYS[k] || (k === 'red' && recOn()))) { press(k); return; }
     if (k === 'ok' && top().id === 'livetv' && lt.grid && !lt.grid.desc) { ltHoldStart(code); return; }
     if (SLOTS.indexOf(k) >= 0) { if (top().id !== 'wifitype') colourKey(k); return; }
     if (MEDIA[k]) { if (top().id !== 'wifitype') spotifyKey(MEDIA[k]); return; }
