@@ -113,35 +113,47 @@
   function tell() { if (listener) try { listener(); } catch (e) { /* the screen redraws later */ } }
   function on() { return pref.minutes > 0 && !!io && !!fsys(); }
   function vid(r) { return r.tracks[0]; }
+  /* Timeshift: the channel that plays, into HomeDeck-timeshift, the last minutes kept. */
   function record(url) {
     if (!on() || !url) { stopRecording(); return; }
     if (rec && rec.url === url && !rec.gone) return;
     stopRecording();
-    var r = rec = { url: url, gen: ++gen, tracks: [], why: '', detail: '', busy: false, gone: false, timer: null, wrote: 0, wroteMs: 0, moveOk: true, behind: 0, master: '', stamp: 0, span: 0, order: 0, mastered: false };
+    rec = begin(url, { io: io, lname: 'rec' + (++gen), sname: 'g' + gen, keep: function () { return pref.minutes * 60; }, tell: tell, prepare: function (done) { done(null, drive.dir); } });
+  }
+  /* A recording: o.io and o.prepare(done(why, dir)) say where it goes; o.keep() the seconds kept (0: all);
+     o.lname and o.sname name its lists and parts; o.tell() hears of every change. */
+  function begin(url, o) {
+    var r = { url: url, io: o.io, dir: '', lname: o.lname, sname: o.sname, keep: o.keep || function () { return 0; }, tell: o.tell || function () {}, tracks: [], why: '', detail: '', busy: false, gone: false, done: false, timer: null, wrote: 0, wroteMs: 0, moveOk: true, behind: 0, master: '', stamp: 0, span: 0, order: 0, mastered: false };
     findDrive(function (why) {
       if (r.gone) return;
-      if (why) { r.why = why; tell(); return; }
-      get(url, '', 15000, function (e, text, at) {
+      if (why) { r.why = why; r.tell(); return; }
+      o.prepare(function (why2, dir, rio) {
         if (r.gone) return;
-        if (e) { r.why = 'server'; r.detail = e; tell(); retry(r, 5000, function () { r.why = ''; record2(r); }); return; }
-        start(r, text, at);
+        if (why2) { r.why = /^(noapi|nodrive|nopart)$/.test(why2) ? why2 : 'write'; r.detail = errText(why2); r.tell(); return; }
+        r.dir = dir; if (rio) r.io = rio;
+        get(url, '', 15000, function (e, text, at) {
+          if (r.gone) return;
+          if (e) { r.why = 'server'; r.detail = e; r.tell(); retry(r, 5000, function () { r.why = ''; record2(r); }); return; }
+          start(r, text, at);
+        });
       });
     });
+    return r;
   }
   function record2(r) { get(r.url, '', 15000, function (e, text, at) { if (r.gone) return; if (e) { retry(r, 10000, function () { record2(r); }); return; } start(r, text, at); }); }
-  function retry(r, ms, fn) { clearTimeout(r.timer); r.timer = setTimeout(function () { if (!r.gone) fn(); }, ms); }
+  function retry(r, ms, fn) { clearTimeout(r.timer); if (r.done) return; r.timer = setTimeout(function () { if (!r.gone && !r.done) fn(); }, ms); }
   function track(r, kind, media, k) {
     var t = { kind: kind, k: k, media: media, segs: [], queue: [], last: -1, n: 0, from: 0, discSeq: 0, target: 6, fails: 0, timer: null, ext: 'ts' };
-    t.prefix = 'g' + r.gen + (kind === 'a' ? 'a' + k : '') + 'p';
+    t.prefix = r.sname + (kind === 'a' ? 'a' + k : '') + 'p';
     r.tracks.push(t);
     return t;
   }
   function start(r, text, at) {
-    if (!/^\s*#EXTM3U/.test(text || '')) { r.why = 'nothls'; tell(); return; }
+    if (!/^\s*#EXTM3U/.test(text || '')) { r.why = 'nothls'; r.tell(); return; }
     var p = parse(text, at), v, sound, master;
     if (!p.master) { track(r, 'v', at); take(r, vid(r), p); return; }
     v = p.variants.sort(function (a, b) { return b.bw - a.bw; })[0];
-    if (!v) { r.why = 'nothls'; tell(); return; }
+    if (!v) { r.why = 'nothls'; r.tell(); return; }
     track(r, 'v', v.url);
     /* The best stream's sound group: the tracks with a list of their own are recorded; one without
        (its sound is in the picture's parts) stays in the master list as it is. */
@@ -161,20 +173,20 @@
     r.tracks.forEach(function (t) { poll(r, t); });
   }
   function poll(r, t) {
-    if (r.gone) return;
+    if (r.gone || r.done) return;
     get(t.media, '', 15000, function (e, text, at) {
-      if (r.gone) return;
-      if (e || !/^\s*#EXTM3U/.test(text || '')) { t.fails++; if (t.fails > 3) { r.why = 'server'; r.detail = e || 'not HLS'; tell(); } again(r, t, 3000); return; }
+      if (r.gone || r.done) return;
+      if (e || !/^\s*#EXTM3U/.test(text || '')) { t.fails++; if (t.fails > 3) { r.why = 'server'; r.detail = e || 'not HLS'; r.tell(); } again(r, t, 3000); return; }
       t.media = at;
       take(r, t, parse(text, at));
     });
   }
-  function again(r, t, ms) { clearTimeout(t.timer); t.timer = setTimeout(function () { if (!r.gone) poll(r, t); }, ms); }
+  function again(r, t, ms) { clearTimeout(t.timer); if (r.done) return; t.timer = setTimeout(function () { if (!r.gone) poll(r, t); }, ms); }
   /* New parts of the list, oldest first. On the first reading the picture takes its last two (so the
      recording starts about now) and a sound track the parts that cover the same time. A gap in the
      numbers is marked (for the picture alone), so the player does not mix the timelines. */
   function take(r, t, p) {
-    if (p.key || p.map || p.byterange) { r.why = p.key ? 'key' : 'format'; tell(); return; }
+    if (p.key || p.map || p.byterange) { r.why = p.key ? 'key' : 'format'; r.tell(); return; }
     var fresh, alone = r.tracks.length === 1, v = vid(r), sum, i, m;
     if (t.kind === 'a' && t.last < 0 && v.last < 0) { again(r, t, 500); return; }
     t.fails = 0; if (r.why === 'server') r.why = '';
@@ -200,6 +212,7 @@
      When the drive falls behind, parts are skipped instead of piling up. */
   function pump(r) {
     if (r.busy || r.gone) return;
+    if (r.done) { closeLists(r); return; }
     var alone = r.tracks.length === 1, t = null, s;
     r.tracks.forEach(function (x) {
       if (x.queue.length > 4) { x.queue = x.queue.slice(-2); if (alone) x.queue[0].disc = true; r.behind++; }
@@ -212,24 +225,24 @@
       if (r.gone) return;
       if (e) { r.busy = false; if (alone && t.queue.length) t.queue[0].disc = true; pump(r); return; }
       var name = t.prefix + t.n + '.' + t.ext, at = now();
-      io.write(drive.dir, name, [new Uint8Array(buf)], function (e2) {
-        if (r.gone) { io.drop(drive.dir + '/' + name); return; }
+      r.io.write(r.dir, name, [new Uint8Array(buf)], function (e2) {
+        if (r.gone) { r.io.drop(r.dir + '/' + name); return; }
         r.busy = false;
-        if (e2) { r.why = 'write'; r.detail = errText(e2); tell(); if (alone && t.queue.length) t.queue[0].disc = true; pump(r); return; }
+        if (e2) { r.why = 'write'; r.detail = errText(e2); r.tell(); if (alone && t.queue.length) t.queue[0].disc = true; pump(r); return; }
         r.wrote += buf.byteLength; r.wroteMs += now() - at;
         t.segs.push({ n: t.n++, dur: s.dur, disc: s.disc && t.segs.length > 0, name: name, from: t.from, pdt: s.pdt });
         t.from += s.dur;
         r.why = '';
-        trim(t);
-        list(r, t, function () { t.listed = true; writeMaster(r, function () { tell(); pump(r); }); });
+        trim(r, t);
+        list(r, t, function () { t.listed = true; writeMaster(r, function () { r.tell(); pump(r); }); });
       });
     });
   }
-  function keep() { return pref.minutes * 60; }
-  function trim(t) {
-    while (t.segs.length > 2 && t.from - t.segs[0].from > keep()) {
+  function trim(r, t) {
+    var keep = r.keep();
+    while (keep && t.segs.length > 2 && t.from - t.segs[0].from > keep) {
       var old = t.segs.shift();
-      io.drop(drive.dir + '/' + old.name);
+      r.io.drop(r.dir + '/' + old.name);
       if (old.disc) t.discSeq++;
     }
   }
@@ -241,17 +254,18 @@
       if (stamp && s.pdt) out.push('#EXT-X-PROGRAM-DATE-TIME:' + new Date(s.pdt).toISOString());
       out.push('#EXTINF:' + s.dur.toFixed(3) + ',', s.name);
     });
+    if (r.done) out.push('#EXT-X-ENDLIST');
     return out.join('\n') + '\n';
   }
-  /* rec<n>.m3u8 is what plays: the picture's list, or with separate sound the master list. */
-  function listName(r, t) { return 'rec' + r.gen + (!t || r.tracks.length === 1 && !r.master ? '' : t.kind === 'a' ? 'a' + t.k : 'v') + '.m3u8'; }
+  /* <lname>.m3u8 is what plays: the picture's list, or with separate sound the master list. */
+  function listName(r, t) { return r.lname + (!t || r.tracks.length === 1 && !r.master ? '' : t.kind === 'a' ? 'a' + t.k : 'v') + '.m3u8'; }
   /* A list is written beside and moved over the old one, so the player never reads half of it. */
   function save(r, name, text, done) {
-    if (!r.moveOk) { io.text(drive.dir, name, text, function () { done(); }); return; }
-    io.text(drive.dir, name + '.tmp', text, function (e) {
+    if (!r.moveOk) { r.io.text(r.dir, name, text, function () { done(); }); return; }
+    r.io.text(r.dir, name + '.tmp', text, function (e) {
       if (e) { done(); return; }
-      io.move(drive.dir + '/' + name + '.tmp', drive.dir + '/' + name, function (e2) {
-        if (e2) { r.moveOk = false; io.text(drive.dir, name, text, function () { done(); }); return; }
+      r.io.move(r.dir + '/' + name + '.tmp', r.dir + '/' + name, function (e2) {
+        if (e2) { r.moveOk = false; r.io.text(r.dir, name, text, function () { done(); }); return; }
         done();
       });
     });
@@ -265,20 +279,42 @@
   }
   /* Every track has a part, in a list on the drive. */
   function full(r) { return r.tracks.length > 0 && r.tracks.every(function (t) { return t.segs.length > 0 && t.listed; }); }
-  function stopRecording() {
-    var r = rec;
-    rec = null;
-    if (!r) return;
+  function stopRecording() { var r = rec; rec = null; if (r) drop(r); }
+  /* Stops a recording and deletes its files (only its own: the next one may be writing beside them). */
+  function drop(r) {
     r.gone = true; clearTimeout(r.timer);
     r.tracks.forEach(function (t) { clearTimeout(t.timer); });
-    /* Only this recording's files: the next one may already be writing beside them. */
-    if (drive.state === 'ok') {
-      r.tracks.forEach(function (t) {
-        t.segs.forEach(function (x) { io.drop(drive.dir + '/' + x.name); });
-        io.drop(drive.dir + '/' + listName(r, t)); io.drop(drive.dir + '/' + listName(r, t) + '.tmp');
-      });
-      io.drop(drive.dir + '/' + listName(r)); io.drop(drive.dir + '/' + listName(r) + '.tmp');
-    }
+    if (r.dir) remove(r.io, r.dir, summary(r));
+  }
+  /* What a recording left on the drive, enough to play it and to delete it later. */
+  function summary(r) {
+    var v = r.tracks.length ? vid(r) : null;
+    return { list: listName(r) , lists: r.tracks.map(function (t) { return listName(r, t); }), tracks: r.tracks.map(function (t) { return { p: t.prefix, ext: t.ext, first: t.segs.length ? t.segs[0].n : 0, last: t.n - 1 }; }),
+      secs: v && v.segs.length ? v.from - v.segs[0].from : 0, bytes: r.wrote, why: r.why, detail: r.detail || '' };
+  }
+  function remove(rio, dir, sm) {
+    var names = [sm.list, sm.list + '.tmp'];
+    (sm.lists || []).forEach(function (l) { names.push(l, l + '.tmp'); });
+    (sm.tracks || []).forEach(function (t) { for (var n = t.first; n <= t.last; n++) names.push(t.p + n + '.' + t.ext); });
+    names.forEach(function (x, i) { if (names.indexOf(x) === i) rio.drop(dir + '/' + x); });
+  }
+  /* Ends a recording: nothing more is fetched, the part being saved is finished, and every list gets
+     its end mark (so it plays as a whole, with its length known). done(summary). */
+  function finish(r, done) {
+    if (r.gone) { done(summary(r)); return; }
+    r.done = true; r.closed = done; clearTimeout(r.timer);
+    r.tracks.forEach(function (t) { clearTimeout(t.timer); t.queue = []; });
+    if (!r.busy) closeLists(r);
+  }
+  function closeLists(r) {
+    var left = r.tracks.filter(function (t) { return t.segs.length; }), cb = r.closed;
+    if (!cb) return;
+    r.closed = null; r.gone = true;
+    (function next() {
+      var t = left.shift();
+      if (!t) { if (r.master && !r.mastered && full(r)) save(r, listName(r), r.master, function () { cb(summary(r)); }); else cb(summary(r)); return; }
+      list(r, t, next);
+    }());
   }
 
   /* ---------- playing the recording ----------
@@ -306,14 +342,20 @@
   /* at: seconds since the recording started (as position() and live() give them); sound: the track
      that played live ({ lang, at }), for a channel with separate sound. */
   function play(host, at, on, sound) {
+    var r = rec;
+    if (!r || !full(r) || r.master && !r.mastered) { stopPlaying(); on('error', 'nothing recorded'); return; }
+    playFrom(host, { dir: r.dir, list: listName(r), origin: vid(r).segs[0].from, live: true }, at, on, sound);
+  }
+  /* Plays a list from the drive: src = { dir, list, origin (seconds of its first part), live (still
+     growing) }. A finished recording plays as a whole, with its length. */
+  function playFrom(host, src, at, on, sound) {
     stopPlaying();
-    var r = rec, p = pl = { on: on, video: null, hls: null, gen: r ? r.gen : 0, base: '', origin: r && full(r) ? vid(r).segs[0].from : 0, gone: false };
-    if (!r || !full(r) || r.master && !r.mastered) { emit('error', 'nothing recorded'); return; }
+    var p = pl = { on: on, video: null, hls: null, base: '', origin: src.origin || 0, live: !!src.live, gone: false };
     emit('loading');
     loadHls(function (Hls) {
       if (p.gone) return;
       if (!Hls || !Hls.isSupported()) { emit('error', 'hls.js'); return; }
-      io.uri(drive.dir, listName(r), function (e, uri) {
+      io.uri(src.dir, src.list, function (e, uri) {
         if (p.gone) return;
         if (e) { emit('error', errText(e)); return; }
         p.base = uri.slice(0, uri.lastIndexOf('/') + 1);
@@ -323,7 +365,7 @@
           var me = this, url = context.url, st = this.stats;
           if (url.indexOf(p.base) !== 0) { this.inner.load(context, config, callbacks); return; }
           st.loading.start = performance.now();
-          io.read(drive.dir + '/' + url.slice(p.base.length).replace(/[?#].*$/, ''), function (e2, bytes) {
+          io.read(src.dir + '/' + url.slice(p.base.length).replace(/[?#].*$/, ''), function (e2, bytes) {
             if (me.done || p.gone) return;
             if (e2) { callbacks.onError({ code: 404, text: errText(e2) }, context, null, st); return; }
             var data, i;
@@ -341,6 +383,7 @@
         v.className = 'ltv-video ltv-shift-video'; v.setAttribute('playsinline', '');
         v.addEventListener('playing', function () { if (!p.gone) emit('playing'); });
         v.addEventListener('waiting', function () { if (!p.gone) emit('buffering'); });
+        v.addEventListener('ended', function () { if (!p.gone) emit('ended'); });
         v.addEventListener('error', function () { if (!p.gone) emit('error', v.error ? 'MEDIA_ERR_' + v.error.code : 'video'); });
         host.appendChild(v);
         /* The list keeps growing: hls.js treats it as live, but must not jump to its end by itself. */
@@ -376,12 +419,14 @@
   function range() { var v = rec && full(rec) ? vid(rec) : null; return v ? { start: v.segs[0].from, end: v.from } : null; }
   /* Moves by `d` seconds within what is recorded; gives the new position, or -1. */
   function seek(d) {
-    var r = range(), to;
-    if (!pl || !pl.video || !r) return -1;
+    var r = pl && !pl.live ? { start: 0, end: length() + 1 } : range(), to;
+    if (!pl || !pl.video || !r || r.end <= 1) return -1;
     to = Math.max(r.start + 1, Math.min(r.end - 1, position() + d));
     pl.video.currentTime = Math.max(0, to - pl.origin);
     return to;
   }
+  /* A finished recording's length in seconds (0 until known). */
+  function length() { var d = pl && pl.video ? pl.video.duration : 0; return d && isFinite(d) ? d : 0; }
   function pause() { if (pl && pl.video) { pl.video.pause(); return true; } return false; }
   function resume() { if (pl && pl.video) { var q = pl.video.play(); if (q && q.catch) q.catch(function () { /* stays paused */ }); return true; } return false; }
 
@@ -409,6 +454,11 @@
     sound: function () { var h = pl && pl.hls; return h && h.audioTracks && h.audioTracks.length > 1 ? { list: h.audioTracks.map(function (t) { return { lang: t.lang || '', name: t.name || '' }; }), cur: h.audioTrack } : null; },
     position: position, range: range, seek: seek, pause: pause, resume: resume,
     onChange: function (fn) { listener = fn; },
+    /* For assets/recordings.js: recordings of its own (begin, finish, drop), deleting what one left
+       (remove), the drive (drive), and playing a finished one (playFrom, length). */
+    begin: begin, finish: finish, drop: drop, remove: remove, summary: summary, length: length, playFrom: playFrom,
+    drive: function (done) { findDrive(function (why) { done(why, drive.root); }); },
+    io: function (dir) { var x = window.FrameUsbIo ? window.FrameUsbIo(dir) : null; if (x) { x.how = io.how; x.chunk = io.chunk; } return x; },
     stop: stop
   };
   function stop() { stopPlaying(); stopRecording(); }

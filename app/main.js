@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.78.4';
+  var APP_VERSION = '0.78.5';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -51,6 +51,9 @@
   var LIVETV_PAGE = window.FrameFork && window.FrameFork.livetvPage || '', FI = window.FrameIPTV && LIVETV_PAGE ? window.FrameIPTV : null;
   /* Timeshift to a USB drive: the Samsung TV only (the Android box will record on its own storage). */
   var SHIFT = FI && window.FrameShift && !window.HomeDeckAndroid ? window.FrameShift : null;
+  /* Recordings (assets/recordings.js): planned from the programme table, made to the USB drive. */
+  var REC = SHIFT && window.FrameRecord ? window.FrameRecord : null;
+  function recOn() { return !!(REC && REC.supported()); }
   var LIVE_APP = FI ? { id: 'livetv', name: 'Live TV', brand: 'livetv', appId: 'homedeck.livetv', mark: true, internal: true } : null;
   if (LIVE_APP) APPS.push(LIVE_APP);
   var custom = { urls: null, stamp: 0, phase: 'idle', name: '', busy: false, queued: null, seen: {}, sets: {}, lost: false, percent: 0, stillMsg: null, link: 'idle', detail: '', relay: null };
@@ -2526,7 +2529,7 @@
      channel list over the picture and Back leaves. The list has the playlist's groups on the left and their
      channels on the right; only the rows in view are drawn, so long playlists stay quick. */
   var lt = { phase: '', url: '', detail: '', pair: null, err: '', added: null, st: '', why: '', panel: false, col: 'channels', g: 0, i: 0, pg: 0, now: -1, banner: 0, bannerTimer: null, keys: false,
-    menu: null, grid: null, paused: 0, pauseAt: -1, shifted: false, pauseTimer: null, resumed: 0, tunedAt: 0, slowTimer: null, info: null, pick: null, back: null, hold: null, moving: false, alert: null, audio: null, radio: false, song: '', songFor: -1, prev: '', prevG: 0, backTimer: null };
+    menu: null, grid: null, paused: 0, pauseAt: -1, shifted: false, recPlay: null, pauseTimer: null, resumed: 0, tunedAt: 0, slowTimer: null, info: null, pick: null, back: null, hold: null, moving: false, alert: null, audio: null, radio: false, song: '', songFor: -1, prev: '', prevG: 0, backTimer: null };
   var LT_ROWS = 11, LIVE_KEYS = { chup: 1, chdown: 1, guide: 1, playpause: 1, play: 1, pause: 1, info: 1, ffwd: 1, rew: 1 }, LIVE_MEDIA = { playpause: 'MediaPlayPause', play: 'MediaPlay', pause: 'MediaPause', info: 'Info', ffwd: 'MediaFastForward', rew: 'MediaRewind' }, ltCache = { at: -1, lang: '', marks: -1, groups: null };
   var LOGO_ROWS = 7, LTG_ROWS = 7, GRID_SPAN = 150 * 60000, GRID_STEP = 30 * 60000, GRID_W = 1372, PICK_ROWS = 9, LT_NAME_MAX = 40;
   function liveOn() { return !!(FI && FI.connected()); }
@@ -2874,13 +2877,15 @@
     if (d > 0 && to >= ltLiveAt() - 2) { ltGoLive(); return; }
     ltBanner(); render();
   }
-  /* In the banner's corner: how much is recorded, or in two words why nothing is. */
+  /* In the banner's corner: why nothing is recorded (always), or how much is (paused or playing from it). */
   function ltRecChip() {
     var st, why, sec;
     if (!SHIFT || !SHIFT.minutes()) return '';
     st = SHIFT.status();
     why = { noapi: 'no USB access', nodrive: 'no USB drive', nopart: 'USB not writable', nothls: 'not HLS', audio: 'separate sound', key: 'encrypted', format: 'format not recorded', server: 'server not answering', write: 'write failed' }[st.why];
     if (why) return '<span class="ltv-q is-warn">' + esc(T('Timeshift: {0}', T(why))) + '</span>';
+    /* How much is recorded matters only to go back in it: paused, or playing from it. */
+    if (!lt.paused && !lt.shifted) return '';
     sec = Math.round(st.seconds);
     return '<span class="ltv-q is-rec">' + esc(sec ? T('REC {0}', Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + sec % 60) : T('REC starting')) + '</span>';
   }
@@ -2920,6 +2925,7 @@
   /* Above the banner while playing from the recording or paused: the recorded stretch as a bar, with
      where the picture is and live at the right end. Paused with no recording: only for how long. */
   function ltShiftBar() {
+    if (lt.recPlay) return ltRecBar();
     var at = ltShiftAt(), r = at >= 0 ? SHIFT.range() : null, w, end, ico = lt.paused ? '<span class="ltv-shift-ico">' + LT_ICON.pause + '</span>' : '';
     if (!r || r.end <= r.start) {
       if (!lt.paused || lt.shifted) return '';
@@ -2952,7 +2958,7 @@
   /* Stops the picture (leaving, the Home button, the app going to the background). */
   function ltHalt() {
     if (!FI) return;
-    ltShiftOff(); if (SHIFT) SHIFT.stop();
+    ltShiftOff(); lt.recPlay = null; if (SHIFT) SHIFT.stop();
     FI.stop(); ltSongStop(); lt.radio = false; lt.now = -1; lt.panel = false; lt.st = ''; lt.menu = null; lt.grid = null; lt.pick = null; lt.info = null; lt.moving = false; ltHoldEnd();
     clearTimeout(lt.bannerTimer); lt.bannerTimer = null; lt.banner = 0;
     clearTimeout(lt.slowTimer); lt.slowTimer = null; ltUnpause(); lt.resumed = 0;
@@ -2993,7 +2999,10 @@
         else if (k === 'ok' && lt.st === 'failed') ltLoad(true);
         return;
       }
-      if (lt.alert && (k === 'ok' || k === 'back')) { ltAlertKey(k); return; }
+      if (lt.alert && (k === 'ok' || k === 'back' || (k === 'right' && recOn()))) { ltAlertKey(k); return; }
+      if (lt.recPlay) { ltRecPlayKey(k); return; }
+      /* A programme's options open over the table. */
+      if (lt.pick && lt.pick.kind === 'prog') { ltPickKey(k); return; }
       if (lt.grid) { ltGridKey(k); return; }
       if (lt.pick) { ltPickKey(k); return; }
       if (k === 'guide') { ltOpenGrid(); return; }
@@ -3041,7 +3050,7 @@
       else if (z === 'ltgroup') { lt.g = i; lt.i = Math.max(0, ltPos(ltGroups()[i].list, lt.now)); lt.col = ltGroups()[i].list.length ? 'channels' : 'tabs'; lt.menu = null; }
       else if (z === 'ltch') { lt.col = 'channels'; lt.i = i; lt.menu = null; this.key(t, 'ok'); }
       else if (z === 'ltmenu') { lt.menu.i = i; this.key(t, 'ok'); }
-      else if (z === 'ltalert') this.key(t, i ? 'back' : 'ok');
+      else if (z === 'ltalert') this.key(t, i === 2 ? 'right' : i ? 'back' : 'ok');
       else if (z === 'ltgrid') { lt.grid.row = Math.floor(i / 1000); lt.grid.t = lt.grid.cells[i] || lt.grid.t; this.key(t, 'ok'); }
     }
   };
@@ -3055,6 +3064,7 @@
     out.push({ id: 'sets', label: T('Add to a group…') });
     if (n === lt.now && ltMoreAudio()) out.push({ id: 'audio', label: T('Sound track…') });
     if ((FI.channel(n) || {}).own) out.push({ id: 'remove', label: T('Remove this channel') });
+    if (recOn()) out.push({ id: 'recs', label: T('Recordings') + (REC.count() ? ' (' + REC.count() + ')' : '') });
     return out;
   }
   function ltMenuKey(k, n) {
@@ -3063,7 +3073,7 @@
     else if (k === 'back' || k === 'left') lt.menu = null;
     else if (k === 'ok') {
       id = (items[lt.menu.i] || items[0]).id; lt.menu = null;
-      if (id === 'name') ltRename(n); else if (id === 'epg') ltOpenPick(n); else if (id === 'logo') ltOpenLogoPick(n); else if (id === 'sets') ltOpenSetPick(n); else if (id === 'audio') ltOpenAudio(n); else if (id === 'remove') ltRemoveOwn(n); else ltMark(id, n);
+      if (id === 'name') ltRename(n); else if (id === 'epg') ltOpenPick(n); else if (id === 'logo') ltOpenLogoPick(n); else if (id === 'sets') ltOpenSetPick(n); else if (id === 'audio') ltOpenAudio(n); else if (id === 'remove') ltRemoveOwn(n); else if (id === 'recs') ltOpenRecs(); else ltMark(id, n);
     }
   }
   /* A channel of one's own leaves the list; the one playing stops when it is the one removed. Channels
@@ -3101,6 +3111,7 @@
      All channels and Hidden stay where they are. */
   function ltTabItems() {
     var g = ltGroups()[lt.g] || {}, out = [], hidden = FI.tabs().hidden.length;
+    if (recOn()) out.push({ id: 'recs', label: T('Recordings') + (REC.count() ? ' (' + REC.count() + ')' : '') });
     if (g.custom) out.push({ id: 'name', label: T('Rename') }, { id: 'move', label: T('Move') }, g.set ? { id: 'drop', label: T('Delete this group') } : { id: 'hide', label: T('Hide this group') });
     if (hidden) out.push({ id: 'unhide', label: T(hidden === 1 ? 'Show {0} hidden group' : 'Show {0} hidden groups', hidden) });
     out.push({ id: 'sort', label: T('Order: {0}', ltSortName()) });
@@ -3114,6 +3125,7 @@
       id = (items[lt.menu.i] || items[0]).id; lt.menu = null;
       tabs = FI.tabs();
       if (id === 'sort') { ltResort(); lt.menu = { i: items.length - 1, tab: true }; return; }
+      if (id === 'recs') { ltOpenRecs(); return; }
       if (id === 'name') ltRenameTab(g);
       else if (id === 'move') lt.moving = true;
       else if (id === 'drop') { FI.dropSet(g.set); ltTabsChanged(''); }
@@ -3244,11 +3256,14 @@
   function ltLetter(o) { return o.id && o.id !== '-' && !o.sug ? String(o.name).charAt(0).toUpperCase() : ''; }
   function ltPickKey(k) {
     var p = lt.pick, max = p.opts.length - 1, i, l;
+    if (p.kind === 'recact' && k !== 'up' && k !== 'down') { ltRecActKey(k); return; }
     if (k === 'back' || k === 'guide') lt.pick = null;
     else if (k === 'up' || k === 'down') p.i = clamp(p.i + (k === 'up' ? -1 : 1), 0, max);
     else if (k === 'chup' || k === 'chdown') p.i = clamp(p.i + (k === 'chup' ? -PICK_ROWS : PICK_ROWS), 0, max);
     else if (p.kind === 'logo') { if (k === 'ok') { FI.setLogo(p.n, p.opts[p.i].id); lt.pick = null; } }
     else if (p.kind === 'sets') ltSetPickKey(k);
+    else if (p.kind === 'prog') ltProgKey(k);
+    else if (p.kind === 'recs') ltRecsKey(k);
     else if (p.kind === 'audio') { if (k === 'ok') { FI.chooseAudio(p.n, p.opts[p.i].id); lt.pick = null; lt.audio = FI.audio(); ltBanner(); } }
     else if (k === 'right') {
       l = ltLetter(p.opts[p.i]);
@@ -3286,6 +3301,8 @@
        programme before or after, Back returns to the table. */
     if (gr.desc) {
       if (k === 'back' || k === 'info') { gr.desc = null; return; }
+      /* OK in the description: what can be done with it (recording, a reminder). */
+      if (k === 'ok' && recOn() && p && p.e > now) { ltOpenProgOpts(n, p); return; }
       if (k === 'up' || k === 'down') { gr.desc.y = Math.max(0, gr.desc.y + (k === 'up' ? -96 : 96)); return; }
       if (k === 'chup' || k === 'chdown') return;
       if (k === 'left' || k === 'right') gr.desc.y = 0;
@@ -3302,14 +3319,16 @@
       nx = nx[nx.length - 1];
       /* Without an earlier programme in the guide, half an hour back. */
       gr.t = Math.max(min, nx ? nx.s : p ? p.s - GRID_STEP : ltFloor(gr.t) === gr.t ? gr.t - GRID_STEP : ltFloor(gr.t));
-    } else if (k === 'ok' && p && p.s > now) { FI.toggleRemind(n, p); return; }
+    } else if (k === 'ok' && p && p.s > now) { if (recOn()) ltOpenProgOpts(n, p); else FI.toggleRemind(n, p); return; }
     else if (k === 'ok') { lt.grid = null; if (n !== lt.now || lt.st === 'error' || lt.st === 'ended') ltTune(n, gr.group); else lt.panel = false; return; }
     if (gr.t < gr.start) gr.start = ltFloor(gr.t);
     while (gr.t >= gr.start + GRID_SPAN - GRID_STEP) gr.start += GRID_STEP;
   }
   /* OK on a programme that has not started sets a reminder (or takes it back); on others it watches. */
-  function ltGridOk() {
+  function ltGridOk(desc) {
     var gr = lt.grid, n = ltGridList()[gr.row], p = ltGridAt(n, gr.t);
+    if (desc && recOn() && p && p.e > Date.now()) return T('Options');
+    if (p && p.s > Date.now() && recOn()) return T('Remind or record');
     return p && p.s > Date.now() ? T(FI.reminded(n, p.s) ? 'No reminder' : 'Remind me') : T('Watch');
   }
 
@@ -3338,6 +3357,8 @@
     var a = lt.alert, gs, g;
     lt.alert = null;
     FI.dropRemind(a);
+    /* ▶: recorded instead (to the USB drive), without switching. */
+    if (k === 'right') { REC.add({ s: a.s, e: a.e, t: a.t }, { url: a.u, name: a.c }); ltNote(T('Recording: {0}', a.t)); return; }
     if (k !== 'ok') return;
     a.n = FI.byUrl(a.u);
     if (a.n < 0) return;
@@ -3352,10 +3373,163 @@
     c = FI.channel(a.n) || { name: a.c, n: -1 };
     setHTML(el, '<div class="lta-card"><div class="lta-head">' + ltLogo(c) + '<div class="lta-copy"><p>' + LT_ICON.bell + esc(a.s > now ? T('Starts at {0} on {1}', ltClock(a.s), c.name) : T('Started at {0} on {1}', ltClock(a.s), c.name)) + '</p>'
       + '<h2>' + esc(a.t) + '</h2></div></div><div class="lta-acts"><span class="lta-btn is-focus" data-z="ltalert" data-i="0" data-action="livetv.alert.0"><span class="remote-key">OK</span>' + esc(T('Switch to it')) + '</span>'
-      + '<span class="lta-btn" data-z="ltalert" data-i="1" data-action="livetv.alert.1"><span class="remote-key">BACK</span>' + esc(T('Not now')) + '</span></div></div>');
+      + '<span class="lta-btn" data-z="ltalert" data-i="1" data-action="livetv.alert.1"><span class="remote-key">BACK</span>' + esc(T('Not now')) + '</span>'
+      + (recOn() ? '<span class="lta-btn" data-z="ltalert" data-i="2" data-action="livetv.alert.2"><span class="remote-key">▶</span>' + esc(T('Record')) + '</span>' : '') + '</div></div>');
     el._on = true;
     el.className = 'ltv-alert is-on';
   }
+  /* ---------- recordings (assets/recordings.js) ----------
+     OK on a programme to come in the table (or OK in a programme's description) offers: a reminder,
+     recording it, recording every episode. A reminder can record too (▶). Recordings (in the group
+     options, OK on a tab) lists what is under way, to come and made: OK plays a recording from the
+     drive, ▶ offers to stop, cancel or delete. */
+  function ltProgOpts(n, p) {
+    var c = FI.channel(n), now = Date.now(), x = c && REC.planned(c.url, p.s), sr = c && REC.seriesOf(c.url, p.t), out = [];
+    if (p.s <= now) out.push({ id: 'watch', name: T('Watch') });
+    else out.push({ id: 'remind', name: T(FI.reminded(n, p.s) ? 'No reminder' : 'Remind me') });
+    out.push({ id: 'rec', name: x ? T(REC.isRecording(x.id) ? 'Stop recording' : 'Do not record') : T(p.s <= now ? 'Record from now' : 'Record') });
+    out.push({ id: 'series', name: T(sr ? 'Stop recording the series' : 'Record every episode'), note: sr ? '' : T('{0} on {1}', p.t, c.name) });
+    return out;
+  }
+  function ltOpenProgOpts(n, p) {
+    lt.pick = { kind: 'prog', n: n, p: { s: p.s, e: p.e, t: p.t }, opts: ltProgOpts(n, p), i: 0 };
+  }
+  function ltProgKey(k) {
+    var pk = lt.pick, c = FI.channel(pk.n), id, x, sr;
+    if (k !== 'ok') return;
+    id = pk.opts[pk.i].id; lt.pick = null;
+    if (!c) return;
+    if (id === 'watch') { lt.grid = null; if (pk.n !== lt.now || lt.st === 'error' || lt.st === 'ended') ltTune(pk.n, lt.pg); else lt.panel = false; return; }
+    if (id === 'remind') { FI.toggleRemind(pk.n, pk.p); return; }
+    if (id === 'rec') {
+      x = REC.planned(c.url, pk.p.s);
+      if (x) REC.cancel(x.id); else { REC.add(pk.p, { url: c.url, name: c.name }); ltNote(T('Recording planned: {0}', pk.p.t)); }
+      return;
+    }
+    sr = REC.seriesOf(c.url, pk.p.t);
+    if (sr) REC.cancelSeries(sr.id); else { REC.addSeries(pk.p, { url: c.url, name: c.name }); ltNote(T('Every episode of {0} is recorded', pk.p.t)); }
+  }
+  function ltRenderProgOpts(pk) {
+    var c = FI.channel(pk.n) || { name: '' }, html = '';
+    pk.i = clamp(pk.i, 0, pk.opts.length - 1);
+    pk.opts.forEach(function (o, i) {
+      html += '<div class="ltp-row' + (i === pk.i ? ' is-focus' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.prog.' + o.id + '"><span class="ltp-tick">' + (o.id === 'remind' ? LT_ICON.bell : o.id === 'watch' ? LT_ICON.tv : LT_ICON.rec) + '</span>'
+        + '<b>' + esc(o.name) + '</b>' + (o.note ? '<i>' + esc(o.note) + '</i>' : '') + '</div>';
+    });
+    setHTML(ltPickEl, '<div class="ltp-card"><div class="ltp-head">' + ltLogo(c) + '<div><p>' + esc(c.name + ' · ' + ltDayName(pk.p.s) + ' ' + ltClock(pk.p.s) + '–' + ltClock(pk.p.e)) + '</p><h2>' + esc(pk.p.t) + '</h2></div></div><div class="ltp-list">' + html + '</div>'
+      + '<p class="ltp-note">' + esc(T('Recordings go to the USB drive while HomeDeck runs.')) + '</p></div>');
+  }
+  /* The list of recordings: under way, to come, made. */
+  function ltOpenRecs() { lt.panel = false; lt.menu = null; lt.banner = 0; lt.pick = { kind: 'recs', opts: REC.list(), i: 0 }; }
+  function ltRecWhen(o) { return ltDayName(o.s) + ' ' + ltClock(o.s) + '–' + ltClock(o.e); }
+  function ltRecSize(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1048576)) + ' MB'; }
+  function ltRecWhy(o) {
+    return T({ missed: 'not recorded: HomeDeck was not running', noapi: 'no USB access', nodrive: 'no USB drive', nopart: 'USB not writable', nothls: 'not HLS', key: 'encrypted', format: 'format not recorded', server: 'server not answering', write: 'write failed', empty: 'nothing was recorded' }[o.why] || o.why || 'nothing was recorded');
+  }
+  function ltRecNote(o) {
+    if (o.kind === 'rec') return T('Recording now · {0}', ltMinSec(o.secs)) + (o.why ? ' · ' + ltRecWhy(o) : '');
+    if (o.kind === 'plan') return T('Starts at {0}', ltDayName(o.s) + ' ' + ltClock(o.s)) + (o.series ? ' · ' + T('series') : '');
+    if (o.kind === 'failed') return ltRecWhy(o);
+    return ltMinSec(o.secs) + (o.bytes ? ' · ' + ltRecSize(o.bytes) : '') + (o.note === 'cut' ? ' · ' + T('cut short') : '');
+  }
+  function ltRenderRecs(pk) {
+    var html = '', first, i, o, rows = 7;
+    pk.opts = REC.list();
+    pk.i = clamp(pk.i, 0, Math.max(0, pk.opts.length - 1));
+    first = clamp(pk.i - Math.floor(rows / 2), 0, Math.max(0, pk.opts.length - rows));
+    for (i = first; i < Math.min(pk.opts.length, first + rows); i++) {
+      o = pk.opts[i];
+      html += '<div class="ltp-row ltr-row is-' + o.kind + (i === pk.i ? ' is-focus' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.recs.' + i + '"><span class="ltp-tick">' + (o.kind === 'done' ? LT_ICON.play : o.kind === 'failed' ? LT_ICON.hidden : o.kind === 'plan' ? LT_ICON.epg : LT_ICON.rec) + '</span>'
+        + '<span class="ltr-copy"><b>' + esc(o.t || T('Untitled')) + '</b><em>' + esc(o.c + ' · ' + ltRecWhen(o)) + '</em></span><i>' + esc(ltRecNote(o)) + '</i></div>';
+    }
+    setHTML(ltPickEl, '<div class="ltp-card is-recs"><div class="ltp-head"><span class="ltr-ico">' + LT_ICON.rec + '</span><div><p>' + esc(T('USB drive')) + '</p><h2>' + esc(T('Recordings')) + '</h2></div>'
+      + (pk.opts.length ? '<span class="ltp-count">' + esc(T('{0} of {1}', pk.i + 1, pk.opts.length)) + '</span>' : '') + '</div><div class="ltp-list">' + html + '</div>'
+      + (pk.opts.length ? '' : '<p class="ltp-empty">' + esc(T('Nothing recorded yet. In the programme table, OK on a programme to come records it.')) + '</p>') + '</div>');
+  }
+  function ltRecsKey(k) {
+    var pk = lt.pick, o = pk.opts[pk.i];
+    if (!o) return;
+    if (k === 'ok' && o.kind === 'done') { ltPlayRec(o); return; }
+    if (k === 'ok' || k === 'right') lt.pick = { kind: 'recact', o: o, opts: ltRecActs(o), i: 0, back: pk.i };
+  }
+  function ltRecActs(o) {
+    if (o.kind === 'done') return [{ id: 'play', name: T('Play') }, { id: 'del', name: T('Delete') }];
+    if (o.kind === 'failed') return [{ id: 'del', name: T('Remove from the list') }];
+    if (o.kind === 'rec') return [{ id: 'watch', name: T('Watch the channel') }, { id: 'stop', name: T('Stop recording') }];
+    return [{ id: 'stop', name: T('Do not record') }].concat(o.series ? [{ id: 'series', name: T('Stop recording the series') }] : []);
+  }
+  function ltRecActKey(k) {
+    var pk = lt.pick, o = pk.o, id, n;
+    if (k === 'back' || k === 'left') { lt.pick = { kind: 'recs', opts: REC.list(), i: pk.back }; return; }
+    if (k !== 'ok') return;
+    id = pk.opts[pk.i].id;
+    lt.pick = { kind: 'recs', opts: REC.list(), i: pk.back };
+    if (id === 'play') ltPlayRec(o);
+    else if (id === 'del') REC.remove(o.id);
+    else if (id === 'stop') REC.cancel(o.id);
+    else if (id === 'series') REC.cancelSeries(o.series);
+    else if (id === 'watch') { n = FI.byUrl(o.u); lt.pick = null; if (n >= 0) ltTune(n, lt.pg); }
+  }
+  function ltRenderRecAct(pk) {
+    var html = '';
+    pk.i = clamp(pk.i, 0, pk.opts.length - 1);
+    pk.opts.forEach(function (x, i) {
+      html += '<div class="ltp-row' + (i === pk.i ? ' is-focus' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.recact.' + x.id + '"><span class="ltp-tick">' + (x.id === 'play' ? LT_ICON.play : x.id === 'del' ? LT_ICON.drop : LT_ICON.rec) + '</span><b>' + esc(x.name) + '</b></div>';
+    });
+    setHTML(ltPickEl, '<div class="ltp-card"><div class="ltp-head"><span class="ltr-ico">' + LT_ICON.rec + '</span><div><p>' + esc(pk.o.c + ' · ' + ltRecWhen(pk.o)) + '</p><h2>' + esc(pk.o.t || T('Untitled')) + '</h2></div></div><div class="ltp-list">' + html + '</div>'
+      + '<p class="ltp-note">' + esc(ltRecNote(pk.o)) + '</p></div>');
+  }
+  /* A recording plays from the drive in place of the channel; Back returns to Recordings (and the channel). */
+  function ltPlayRec(o) {
+    lt.pick = null; lt.panel = false; lt.grid = null;
+    ltShiftOff(); ltUnpause();
+    FI.stop();
+    lt.recPlay = { id: o.id, t: o.t, c: o.c, s: o.s, st: 'loading', why: '', paused: false };
+    lt.st = 'loading';
+    clearInterval(lt.shiftTimer); lt.shiftTimer = setInterval(ltShiftTick, 1000);
+    ltBanner();
+    REC.play(ltScreen, o.id, 0, function (st, detail) {
+      var rp = lt.recPlay;
+      if (!rp || rp.id !== o.id || top().id !== 'livetv') return;
+      if (st === 'ended') { ltStopRec(); render(); return; }
+      if (st === 'error') { ltStopRec(); ltNote(T('The recording does not play ({0})', detail)); render(); return; }
+      rp.st = st; rp.why = detail; render();
+    });
+  }
+  function ltStopRec() {
+    var rp = lt.recPlay;
+    if (!rp) return;
+    lt.recPlay = null;
+    SHIFT.stopPlaying();
+    clearInterval(lt.shiftTimer); lt.shiftTimer = null;
+    if (lt.now >= 0) ltTune(lt.now, lt.pg); else lt.st = 'list';
+    lt.pick = { kind: 'recs', opts: REC.list(), i: Math.max(0, ltPos(REC.list().map(function (x) { return x.id; }), rp.id)) };
+  }
+  function ltRecPlayKey(k) {
+    var rp = lt.recPlay;
+    if (k === 'back') { ltStopRec(); return; }
+    if (k === 'left' || k === 'right' || k === 'rew' || k === 'ffwd') { SHIFT.seek(k === 'left' ? -10 : k === 'right' ? 10 : k === 'rew' ? -60 : 60); ltBanner(); return; }
+    if (k === 'playpause' || k === 'play' || k === 'pause' || k === 'ok') {
+      if (rp.paused && k !== 'pause') { SHIFT.resume(); rp.paused = false; }
+      else if (!rp.paused && k !== 'play') { if (SHIFT.pause()) rp.paused = true; }
+      ltBanner(); return;
+    }
+    ltBanner();
+  }
+  /* The bar over a recording that plays: where it is, and its length. */
+  function ltRecBar() {
+    var rp = lt.recPlay, len = SHIFT.length(), at = Math.max(0, SHIFT.position()), w = len ? Math.round(clamp(at / len, 0, 1) * 1000) / 10 : 0;
+    return '<div class="ltv-shift is-file' + (rp.paused ? ' is-paused' : '') + '">' + (rp.paused ? '<span class="ltv-shift-ico">' + LT_ICON.pause + '</span>' : '') + '<span class="ltv-shift-time">' + esc(ltMinSec(at)) + '</span><span class="ltv-shift-bar"><span class="ltv-shift-fill" style="width:' + w + '%"></span><span class="ltv-shift-dot" style="left:' + w + '%"></span></span><span class="ltv-shift-live">' + esc(len ? ltMinSec(len) : '') + '</span></div>';
+  }
+  function ltRecBanner() {
+    var rp = lt.recPlay;
+    return '<span class="ltv-bnum ltr-bico">' + LT_ICON.rec + '</span><span class="ltv-bcopy"><b>' + esc(rp.t || T('Untitled')) + '</b><i>' + esc(rp.c + ' · ' + ltDayName(rp.s) + ' ' + ltClock(rp.s)) + '</i></span>' + ltRecBar();
+  }
+  if (REC) {
+    REC.setGuide(function (u, from, to) { var n = FI.ready() ? FI.byUrl(u) : -1; return n < 0 ? [] : FI.schedule(n, from, to); });
+    REC.onChange(function () { if (top().id === 'livetv' && (lt.grid || (lt.pick && (lt.pick.kind === 'recs' || lt.pick.kind === 'recact')))) render(); });
+  }
+
   /* OK held in the table opens the programme's whole description; a short press watches it, on release. */
   function ltHoldStart(code) {
     ltHoldEnd();
@@ -4300,6 +4474,9 @@
   var LT_ICON = {
     star: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z" fill="currentColor"/></svg>',
     hidden: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.2A10.6 10.6 0 0 1 12 5c5 0 9 4.2 10 7-.4 1.1-1.2 2.4-2.3 3.6M6.4 6.4C4.3 7.8 2.7 9.9 2 12c1 2.8 5 7 10 7 1.9 0 3.6-.6 5.1-1.5M9.9 9.9a3 3 0 0 0 4.2 4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    rec: '<svg class="ltv-ico ltv-rec" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5" fill="currentColor"/></svg>',
+    play: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12Z" fill="currentColor"/></svg>',
+    tv: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 20h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1.4" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1.4" fill="currentColor"/></svg>',
     name: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     epg: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 9h4M14 9h3M7 13h7M17 13h0M7 16.5h3M13 16.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -4315,6 +4492,7 @@
     audio: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     remove: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
+  LT_ICON.recs = LT_ICON.rec;
   /* A ring that turns while the channel tunes; the compositor alone moves it. */
   function ltSpinner(text) {
     return '<div class="ltv-spin"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="ltv-spin-track" cx="40" cy="40" r="34"/><circle class="ltv-spin-arc" cx="40" cy="40" r="34"/></svg>'
@@ -4333,18 +4511,19 @@
     if (!on) { if (ltAlertEl && ltAlertEl._on) ltRenderAlert(); return; }
     if (lt.back) ltReturn();
     c = lt.now >= 0 ? FI.channel(lt.now) : null;
-    wait = lt.st === 'loading' || lt.st === 'buffering' || lt.st === 'reading';
-    msg = lt.st === 'failed' && !c ? livetvErrText(lt.why) + ' ' + T('OK tries again.')
+    /* A recording that plays from the drive (Recordings) has its own banner and bar. */
+    wait = lt.recPlay ? lt.recPlay.st === 'loading' || lt.recPlay.st === 'buffering' : lt.st === 'loading' || lt.st === 'buffering' || lt.st === 'reading';
+    msg = lt.recPlay ? '' : lt.st === 'failed' && !c ? livetvErrText(lt.why) + ' ' + T('OK tries again.')
       : lt.st === 'error' ? T('This channel does not play right now.') + (lt.why ? ' (' + lt.why + ')' : '') : lt.st === 'ended' ? T('The broadcast stopped.') : '';
     /* Paused: no box over the picture; the bar above the banner says it (ltShiftBar). */
-    status = lt.paused ? ''
+    status = (lt.recPlay ? lt.recPlay.paused : lt.paused) ? ''
       : wait ? ltSpinner(lt.st === 'reading' ? T('Reading the playlist…') : Date.now() - lt.tunedAt > 10000 ? T('Still connecting…') : '')
       : msg ? '<p>' + esc(msg) + '</p>' : '';
     setHTML(ltStatus, status);
-    ltRenderRadio(c, !!c && lt.radio && lt.st !== 'error' && lt.st !== 'ended');
+    ltRenderRadio(c, !!c && !lt.recPlay && lt.radio && lt.st !== 'error' && lt.st !== 'ended');
     ltStatus.className = 'ltv-status' + (status ? ' is-on' : '') + (wait && !lt.paused ? ' is-wait' : '');
-    showBanner = !!c && !lt.panel && !lt.grid && (Date.now() < lt.banner || lt.st !== 'playing' || !!lt.paused);
-    setHTML(ltBannerEl, c ? '<span class="ltv-bnum">' + esc(String(ltNum(c))) + '</span>' + ltLogo(c) + '<span class="ltv-bcopy"><b>' + esc(c.name) + (FI.isFav(c.n) ? LT_ICON.star : '') + '</b><i>' + esc((ltGroups()[lt.pg] || {}).name || '')
+    showBanner = lt.recPlay ? !lt.pick && (Date.now() < lt.banner || lt.recPlay.st !== 'playing' || lt.recPlay.paused) : !!c && !lt.panel && !lt.grid && (Date.now() < lt.banner || lt.st !== 'playing' || !!lt.paused);
+    setHTML(ltBannerEl, lt.recPlay ? ltRecBanner() : c ? '<span class="ltv-bnum">' + esc(String(ltNum(c))) + '</span>' + ltLogo(c) + '<span class="ltv-bcopy"><b>' + esc(c.name) + (FI.isFav(c.n) ? LT_ICON.star : '') + '</b><i>' + esc((ltGroups()[lt.pg] || {}).name || '')
       + '</i></span>' + ltProgBlock(c.n)
       /* The picture's size and the stalls come a moment after the picture: in their own corner, so nothing moves. */
       + ltShiftBar()
@@ -4371,7 +4550,10 @@
     ltRenderGrid();
     ltRenderPick();
     ltRenderAlert();
-    hint = lt.grid && lt.grid.desc ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Scroll')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Programmes')) + '</span><span><span class="remote-key">OK</span>' + esc(ltGridOk()) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Back')) + '</span>'
+    hint = lt.recPlay ? (!showBanner ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.recPlay.paused ? 'Go on' : 'Pause')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Recordings')) + '</span>')
+      : lt.pick && (lt.pick.kind === 'prog' || lt.pick.kind === 'recact') ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Back')) + '</span>'
+      : lt.pick && lt.pick.kind === 'recs' ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span>' + (lt.pick.opts.length ? '<span><span class="remote-key">OK</span>' + esc(T((lt.pick.opts[lt.pick.i] || {}).kind === 'done' ? 'Play' : 'Options')) + '</span><span><span class="remote-key">▶</span>' + esc(T('Options')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
+      : lt.grid && lt.grid.desc ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Scroll')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Programmes')) + '</span><span><span class="remote-key">OK</span>' + esc(ltGridOk(true)) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Back')) + '</span>'
       : lt.grid ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Programmes')) + '</span><span><span class="remote-key">OK</span>' + esc(ltGridOk()) + '</span><span><span class="remote-key">OK</span>' + esc(T('Held: about the programme')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.pick ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span>' + (lt.pick.kind ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('Letters')) + '</span>') + '<span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.menu ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
@@ -4432,6 +4614,10 @@
     if (p.kind === 'logo') { ltRenderLogoPick(p); return; }
     if (p.kind === 'sets') { ltRenderSetPick(p); return; }
     if (p.kind === 'audio') { ltRenderAudioPick(p); return; }
+    if (p.kind === 'prog' || p.kind === 'recs' || p.kind === 'recact') {
+      if (p.kind === 'prog') ltRenderProgOpts(p); else if (p.kind === 'recs') ltRenderRecs(p); else ltRenderRecAct(p);
+      ltPickEl._on = true; ltPickEl.className = 'ltv-pick is-on' + (p.kind === 'prog' ? ' is-top' : ''); return;
+    }
     c = FI.channel(p.n); cur = FI.pairedGuide(p.n);
     p.i = clamp(p.i, 0, p.opts.length - 1);
     first = clamp(p.i - Math.floor(PICK_ROWS / 2), 0, Math.max(0, p.opts.length - PICK_ROWS));
@@ -4498,7 +4684,8 @@
     ch = FI.channel(list[gr.row]);
     gr.cells = {};
     info = '<div class="ltg-info">' + ltLogo(ch) + '<div class="ltg-copy"><p class="ltg-when">' + esc(ch.name) + (focus ? ' · ' + esc(ltDayName(focus.s)) + ' ' + esc(ltClock(focus.s) + '–' + ltClock(focus.e)) : '') + (focus && focus.s <= now && focus.e > now ? '<span class="ltg-live">' + esc(T('Now')) + '</span>' : '')
-      + (focus && FI.reminded(list[gr.row], focus.s) ? '<span class="ltg-live is-remind">' + LT_ICON.bell + esc(T('Reminder')) + '</span>' : '') + '</p>'
+      + (focus && FI.reminded(list[gr.row], focus.s) ? '<span class="ltg-live is-remind">' + LT_ICON.bell + esc(T('Reminder')) + '</span>' : '')
+      + (focus && REC && REC.planned(ch.url, focus.s) ? '<span class="ltg-live is-rec">' + LT_ICON.rec + esc(T(REC.seriesOf(ch.url, focus.t) ? 'Recorded (series)' : 'Recorded')) + '</span>' : '') + '</p>'
       + '<h2>' + esc(focus ? focus.t : FI.hasGuide(list[gr.row]) ? T('No programme in the guide for this time') : T('No programme guide for this channel')) + '</h2>'
       + (focus && focus.d ? '<p class="ltg-desc">' + esc(focus.d) + '</p>' : '') + '</div></div>';
     html = info + '<div class="ltg-head"><span class="ltg-day">' + esc(ltDayName(gr.start)) + '</span><div class="ltg-ticks">';
@@ -4512,7 +4699,7 @@
       progs.forEach(function (p, j) {
         var l = Math.max(0, ltGridX(p.s, gr.start)), r = Math.min(GRID_W, ltGridX(p.e, gr.start)), on = i === gr.row && focus === p;
         cellId = i * 1000 + j; gr.cells[cellId] = p.s;
-        html += '<div class="ltg-cell' + (on ? ' is-focus' : '') + (p.e <= now ? ' is-past' : p.s <= now ? ' is-live' : '') + (p.s > now && FI.reminded(n, p.s) ? ' is-remind' : '') + '" data-z="ltgrid" data-i="' + cellId + '" style="left:' + l + 'px;width:' + Math.max(0, r - l - 6) + 'px"><b>' + (p.s > now && FI.reminded(n, p.s) ? LT_ICON.bell : '') + esc(p.t) + '</b><i>' + esc(ltClock(p.s)) + '</i></div>';
+        html += '<div class="ltg-cell' + (on ? ' is-focus' : '') + (p.e <= now ? ' is-past' : p.s <= now ? ' is-live' : '') + (p.s > now && FI.reminded(n, p.s) ? ' is-remind' : '') + (REC && p.e > now && REC.planned(ch.url, p.s) ? ' is-rec' : '') + '" data-z="ltgrid" data-i="' + cellId + '" style="left:' + l + 'px;width:' + Math.max(0, r - l - 6) + 'px"><b>' + (REC && p.e > now && REC.planned(ch.url, p.s) ? LT_ICON.rec : '') + (p.s > now && FI.reminded(n, p.s) ? LT_ICON.bell : '') + esc(p.t) + '</b><i>' + esc(ltClock(p.s)) + '</i></div>';
       });
       html += '</div></div>';
     }

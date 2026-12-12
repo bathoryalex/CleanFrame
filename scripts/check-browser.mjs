@@ -2778,10 +2778,11 @@ try {
     check('The recorded list lists the parts it saved', await current.evaluate(() => { const f = __files['removable_sda1/HomeDeck-timeshift/rec1.m3u8']; const t = new TextDecoder().decode(f.chunks[0]); return /#EXT-X-MEDIA-SEQUENCE:0/.test(t) && /g1p0\.ts\n/.test(t) && /g1p1\.ts\n/.test(t); }));
     await nav('right');
     check('Live with a recording, the hints offer ◀ to go back', /10 seconds back/.test((await look()).hint), (await look()).hint);
-    const chip = await current.evaluate(() => (document.querySelector('.ltv-banner .ltv-q.is-rec') || {}).textContent || '');
-    check('The banner says how much is recorded', /^REC 0:\d\d$/.test(chip), chip);
+    check('Watching live, the banner does not show the recording', !(await current.evaluate(() => document.querySelector('.ltv-banner .ltv-q.is-rec'))));
     await key(19);
     await current.waitForTimeout(1500);
+    const chip = await current.evaluate(() => (document.querySelector('.ltv-banner .ltv-q.is-rec') || {}).textContent || '');
+    check('Paused, the banner says how much is recorded', /^REC 0:\d\d$/.test(chip), chip);
     r = await look();
     check('Pause: the TV’s player pauses (live, as before), and the bar shows where it paused and how far behind live, not a box over the picture', r.av === 'paused' && r.pbar && r.track && /^−0:0[1-9]$/.test(r.bar) && !r.status, r);
     await current.screenshot({ path: root + '.local/qa/timeshift-paused.png' });
@@ -2917,9 +2918,9 @@ try {
     const vl = await text('rec1v.m3u8'), al = await text('rec1a1.m3u8');
     const first = l => (/#EXT-X-PROGRAM-DATE-TIME:(\S+)/.exec(l) || [])[1];
     check('The recorded lists keep the clock times, and the sound starts with the picture', !!first(vl) && Date.parse(first(al)) <= Date.parse(first(vl)), [vl, al]);
-    check('The banner says how much is recorded (no “separate sound” warning)', /^REC 0:\d\d$/.test(await current.evaluate(() => (document.querySelector('.ltv-banner .ltv-q.is-rec') || {}).textContent || '')));
     await current.waitForTimeout(1600);
     await key(19); await current.waitForTimeout(1200);
+    check('Paused, the banner says how much is recorded (no “separate sound” warning)', /^REC 0:\d\d$/.test(await current.evaluate(() => (document.querySelector('.ltv-banner .ltv-q.is-rec') || {}).textContent || '')));
     check('Pause shows the bar over the recording', await current.evaluate(() => !!document.querySelector('.ltv-banner .ltv-shift.is-paused .ltv-shift-bar')));
     await key(415);
     await current.waitForFunction(() => { const x = document.querySelector('video.ltv-shift-video'); return x && x.currentTime > 1.5 && !x.paused; }, null, { timeout: 25000 });
@@ -2928,6 +2929,130 @@ try {
     await nav('up'); await current.waitForTimeout(300);
     await nav('back'); await nav('back'); await current.waitForTimeout(500);
     check('Leaving Live TV deletes every track of the recording', !(await current.evaluate(() => Object.keys(__files))).some(f => /\.ts$|\.m3u8$/.test(f)));
+  });
+  await run('Live TV: recordings from the programme table and a reminder, every episode of a series, Recordings, playback and delete', async () => {
+    await page();
+    await current.addInitScript(() => {
+      const files = window.__files = {};
+      const stor = p => /^removable_sda2/.test(p);
+      window.tizen.filesystem = {
+        listStorages(ok) { setTimeout(() => ok([{ label: 'removable_sda2', type: 'EXTERNAL', state: 'MOUNTED' }, { label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }]), 5); },
+        pathExists() { return false; },
+        createDirectory(p, mk, ok) { setTimeout(ok, 2); },
+        openFile(p, mode) {
+          if (mode === 'w') files[p] = { chunks: [] };
+          const f = files[p]; if (!f) throw { name: 'NotFoundError', message: p };
+          const all = () => { const n = f.chunks.reduce((a, c) => a + c.length, 0), out = new Uint8Array(n); let at = 0; f.chunks.forEach(c => { out.set(c, at); at += c.length; }); return out; };
+          const put = d => { if (stor(p)) throw { name: 'IOError', message: 'Error during file write.' }; f.chunks.push(new Uint8Array(d)); };
+          return { writeData: put, writeDataNonBlocking(d, ok, err) { setTimeout(() => { try { put(d); ok(); } catch (e) { err(e); } }, 1); },
+            readDataNonBlocking(ok) { const b = all(); setTimeout(() => ok(b), 3); }, readData() { return all(); }, seek() { return all().length; }, close() {} };
+        },
+        moveFile(a, b, over, ok, err) { setTimeout(() => { if (!files[a]) return err({ name: 'NotFoundError' }); files[b] = files[a]; delete files[a]; ok(); }, 1); },
+        deleteFile(p, ok) { delete files[p]; setTimeout(ok, 1); },
+        toURI(p) { return 'file:///opt/media/USBDriveA1/' + p.split('/').slice(1).join('/'); },
+        deleteDirectory(p, r, ok) { Object.keys(files).forEach(k => { if (k.indexOf(p + '/') === 0) delete files[k]; }); setTimeout(ok, 1); }
+      };
+    });
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', state: 'idle' };
+      window.webapis = { avplay: { open(u) { __av.url = u; __av.state = 'open'; }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
+        setStreamingProperty() {}, setBufferingParam() {}, play() { __av.state = 'playing'; }, pause() { __av.state = 'paused'; }, stop() { __av.state = 'stopped'; }, close() { __av.state = 'closed'; }, getCurrentStreamInfo() { return []; } } };` }));
+    /* Two live channels (real 2 s parts, one more every 2 s) and a guide: a short quiz soon on the
+       second channel, and the same quiz again tomorrow. */
+    const parts = [...Array(10).keys()].map(i => readFileSync(root + 'scripts/fixtures/shift/s' + i + '.ts'));
+    const now = Date.now(), stamp = t => new Date(t + 3600000).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0100';
+    const quiz = now + 30000, quizEnd = now + 40000, tomorrow = now + 86400000;
+    const playlist = ['#EXTM3U x-tvg-url="http://rec.example/guide.xml.gz"',
+      '#EXTINF:-1 tvg-id="HN.hu" group-title="News",Harbour News', 'http://rec.example/a/index.m3u8',
+      '#EXTINF:-1 tvg-id="QZ.hu" group-title="Shows",Quiz TV', 'http://rec.example/b/index.m3u8'].join('\n') + '\n';
+    const prog = (ch, a, b, t) => '  <programme start="' + stamp(a) + '" stop="' + stamp(b) + '" channel="' + ch + '"><title>' + t + '</title></programme>\n';
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n  <channel id="HN.hu"><display-name>Harbour News</display-name></channel>\n  <channel id="QZ.hu"><display-name>Quiz TV</display-name></channel>\n'
+      + prog('HN.hu', now - 1800000, now + 3 * 3600000, 'Morning Show') + prog('QZ.hu', now - 1800000, quiz, 'Talk Hour') + prog('QZ.hu', quiz, quizEnd, 'Quiz Night')
+      + prog('QZ.hu', quizEnd, tomorrow, 'Films') + prog('QZ.hu', tomorrow, tomorrow + 1800000, 'Quiz Night') + '</tv>\n';
+    const H = { 'Access-Control-Allow-Origin': '*' }, t0 = {};
+    await current.route('http://rec.example/**', route => { const u = route.request().url(), m = /\/([ab])\/(index\.m3u8|seg(\d+)\.ts)$/.exec(u);
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: playlist });
+      if (u.endsWith('.xml.gz')) return route.fulfill({ headers: H, contentType: 'application/octet-stream', body: gzipSync(Buffer.from(xml)) });
+      if (m && m[2] === 'index.m3u8') { t0[m[1]] = t0[m[1]] || Date.now(); const top = Math.min(9, 2 + Math.floor((Date.now() - t0[m[1]]) / 2000)), first = Math.max(0, top - 2);
+        return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:' + first + '\n' + [...Array(top - first + 1).keys()].map(i => '#EXTINF:2.000,\nseg' + (first + i) + '.ts').join('\n') + '\n' }); }
+      if (m) return route.fulfill({ headers: H, contentType: 'video/mp2t', body: parts[+m[3]] });
+      return route.fulfill({ status: 404, headers: H }); });
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://rec.example/list.m3u8', last: 'http://rec.example/a/index.m3u8' }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    const D = 'removable_sda1/HomeDeck-recordings/';
+    const pick = () => current.evaluate(() => [...document.querySelectorAll('.ltv-pick.is-on .ltp-row')].map(r => r.textContent + (r.classList.contains('is-focus') ? '*' : '')));
+    const recs = () => current.evaluate(() => FrameRecord.list());
+    const files = () => current.evaluate(d => Object.keys(__files).filter(f => f.indexOf(d) === 0).map(f => f.slice(d.length)).sort(), D);
+    await current.evaluate(() => FrameRecord.setTiming(60000, 2000));
+    await key(405);
+    await current.waitForFunction(() => window.__av && /a\/index\.m3u8$/.test(__av.url) && __av.state === 'playing');
+    await current.waitForFunction(() => FrameIPTV.guide().state === 'ready', null, { timeout: 15000 });
+    await key(458);
+    await current.waitForFunction(() => document.querySelector('.ltv-grid.is-on'));
+    const grid = () => current.evaluate(() => ({ row: (document.querySelector('.ltg-row.is-focus .ltv-name') || {}).textContent, title: document.querySelector('.ltg-info h2').textContent, hint: document.querySelector('.ltv-hint').textContent, info: document.querySelector('.ltg-info .ltg-when').textContent }));
+    for (let i = 0; i < 3 && (await grid()).row !== 'Quiz TV'; i++) await nav('down');
+    await nav('right');
+    check('In the table, a programme to come: OK says it reminds or records', (await grid()).title === 'Quiz Night' && /OKRemind or record/.test((await grid()).hint), await grid());
+    await nav('ok');
+    check('OK offers a reminder, recording it and recording every episode, over the table', same((await pick()).map(x => x.replace(/Quiz Night.*$/, 'Quiz Night')), ['Remind me*', 'Record', 'Record every episodeQuiz Night']) && await current.evaluate(() => document.querySelector('.ltv-grid.is-on') && document.querySelector('.ltv-pick.is-on.is-top')), await pick());
+    await nav('down', 'ok');
+    let l = await recs();
+    check('Record: the programme is planned, and the table marks it', l.length === 1 && l[0].t === 'Quiz Night' && l[0].c === 'Quiz TV' && /Recorded/.test((await grid()).info)
+      && await current.evaluate(() => !!document.querySelector('.ltg-cell.is-focus.is-rec .ltv-rec')), [l, await grid()]);
+    await current.waitForFunction(() => { FrameRecord.tick(); return FrameRecord.list().some(x => x.kind === 'rec' && x.secs >= 2); }, null, { timeout: 20000, polling: 1000 });
+    check('A minute before it starts, it records to the drive, in a folder of its own', (await files()).includes('r1-p0.ts') && (await files()).includes('r1.m3u8'), await files());
+    await nav('ok');
+    check('Its options now offer to stop recording it', same((await pick()).map(x => x.replace(/Quiz Night.*$/, 'Quiz Night')), ['Remind me*', 'Stop recording', 'Record every episodeQuiz Night']), await pick());
+    await nav('down', 'down', 'ok');
+    l = await recs();
+    check('Every episode: tomorrow’s Quiz Night on the same channel is planned too', l.some(x => x.kind === 'plan' && x.t === 'Quiz Night' && x.s === Math.floor(tomorrow / 1000) * 1000 && x.series) && l.some(x => x.kind === 'rec'), l);
+    await nav('back');
+    /* Recordings, from the channel's options (▶ in the list). */
+    await nav('ok', 'right');
+    const items = await current.evaluate(() => [...document.querySelectorAll('.ltv-menu.is-on .ltv-mi')].map(m => m.textContent));
+    check('The channel’s options name Recordings, with how many', items.some(x => /^Recordings \(2\)$/.test(x)), items);
+    for (let i = 0; i < items.length - 1; i++) await nav('down');
+    await nav('ok');
+    let rows = await pick();
+    check('Recordings: the one under way first, then the one to come', rows.length === 2 && /Quiz Night.*Recording now/.test(rows[0]) && /Quiz Night.*Starts at Tomorrow/.test(rows[1]) && /series/.test(rows[1]), rows);
+    await current.screenshot({ path: root + '.local/qa/recordings.png' });
+    await current.waitForFunction(() => { FrameRecord.tick(); return FrameRecord.list().some(x => x.kind === 'done'); }, null, { timeout: 45000, polling: 1000 });
+    l = await recs();
+    const done = l.find(x => x.kind === 'done');
+    check('When it ends, it joins Recordings with its length', !!done && done.secs >= 4 && done.bytes > 0, l);
+    check('Its lists are closed (they play as a whole)', /#EXT-X-ENDLIST/.test(await current.evaluate(d => new TextDecoder().decode(__files[d + 'r1.m3u8'].chunks[0]), D)));
+    for (let i = 0; i < 3 && !/\*$/.test((await pick()).find(r => /\d:\d\d · \d+ MB/.test(r)) || ''); i++) await nav('down');
+    rows = await pick();
+    check('In the list it shows its length and size', rows.some(r => /Quiz Night.*\d:\d\d · \d+ MB\*$/.test(r)), rows);
+    await nav('ok');
+    await current.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && v.currentTime > 1 && !v.paused; }, null, { timeout: 20000 });
+    const play = await current.evaluate(() => ({ av: __av.state, banner: document.querySelector('.ltv-banner').textContent, on: document.querySelector('.ltv-banner').classList.contains('is-on'), hint: document.querySelector('.ltv-hint').textContent }));
+    check('OK plays it from the drive in place of the channel, with its title and a bar with its length', /stopped|closed/.test(play.av) && /Quiz Night/.test(play.banner) && /Quiz TV/.test(play.banner) && /\d:\d\d\d:\d\d/.test(play.banner) && /BACKRecordings/.test(play.hint), play);
+    await current.screenshot({ path: root + '.local/qa/recording-play.png' });
+    const at = await current.evaluate(() => FrameShift.position());
+    await key(19); await current.waitForTimeout(300);
+    check('Pause pauses it, and the bar says so', await current.evaluate(() => document.querySelector('video.ltv-shift-video').paused && !!document.querySelector('.ltv-shift.is-file.is-paused')));
+    await key(415); await current.waitForTimeout(300);
+    await nav('left');
+    check('◀ goes back in it', await current.evaluate(a => FrameShift.position() < a + 0.5, at));
+    await nav('back');
+    await current.waitForFunction(() => /a\/index\.m3u8$/.test(__av.url) && __av.state === 'playing' && !document.querySelector('video.ltv-shift-video'));
+    check('Back returns to Recordings, and the channel plays again', /Quiz Night/.test((await pick()).join(' ')));
+    await nav('right');
+    check('▶ on a recording: play or delete', same((await pick()), ['Play*', 'Delete']), await pick());
+    await nav('down', 'ok');
+    await current.waitForTimeout(300);
+    l = await recs();
+    check('Delete removes it from the list and its files from the drive', !l.some(x => x.kind === 'done') && !(await files()).some(f => /^r1[-.v]/.test(f)), [l, await files()]);
+    await nav('back');
+    /* A reminder can record instead. */
+    await current.evaluate(() => { const n = FrameIPTV.byUrl('http://rec.example/b/index.m3u8'); FrameIPTV.toggleRemind(n, { s: Date.now() + 20000, e: Date.now() + 600000, t: 'Late Quiz' }); });
+    await current.waitForFunction(() => document.querySelector('.ltv-alert.is-on') && /Late Quiz/.test(document.querySelector('.ltv-alert').textContent), null, { timeout: 30000 });
+    check('A reminder offers to record (▶)', /▶Record/.test(await current.evaluate(() => document.querySelector('.ltv-alert').textContent)));
+    await nav('right');
+    l = await recs();
+    check('▶ records it, and the channel watched plays on', l.some(x => x.t === 'Late Quiz' && (x.kind === 'plan' || x.kind === 'rec')) && await current.evaluate(() => /a\/index\.m3u8$/.test(__av.url) && !document.querySelector('.ltv-alert.is-on')), l);
   });
   await run('The owner’s phone pages open only for the TVs listed in docs/lock.js', async () => {
     const key = 'TestTvKey_0123456789abcd', code = createHash('sha256').update(key).digest('hex').slice(0, 16).toUpperCase().match(/.{4}/g).join('-');

@@ -1897,6 +1897,21 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-grid.has-more .ltg-info,.ltv-grid.has-more .ltg-head,.ltv-grid.has-more .ltg-rows{opacity:.35}
 .ltv-pick{position:absolute;inset:0;z-index:2;display:none;background:rgba(6,6,6,.7);align-items:center;justify-content:center}
 .ltv-pick.is-on{display:flex}
+.ltv-pick.is-top{z-index:5}
+.ltv-rec{color:#e5484d}
+.ltr-ico{display:flex;align-items:center;justify-content:center;width:84px;height:84px;border-radius:24px;background:rgba(246,241,231,.08)}
+.ltr-ico .ltv-ico{width:40px;height:40px;margin:0}
+.ltp-card.is-recs{width:1280px}
+.ltr-row{height:84px}
+.ltr-copy{display:flex;flex-direction:column;min-width:0}
+.ltr-copy b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltr-copy em{font-style:normal;font-size:21px;opacity:.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltr-row.is-failed .ltr-copy,.ltr-row.is-failed i{opacity:.6}
+.ltr-row.is-rec i{opacity:.85;color:#f08b8e}
+.ltr-bico{display:flex;align-items:center;justify-content:center}
+.ltr-bico .ltv-ico{width:48px;height:48px;margin:0}
+.ltg-live.is-rec .ltv-ico{width:22px;height:22px;margin:0 6px 0 0}
+.ltg-cell b .ltv-rec{width:20px;height:20px;margin:0 6px 0 0;vertical-align:-3px}
 .ltp-card{width:1100px;box-sizing:border-box;padding:38px 40px 30px;border-radius:30px;background:#1d1c1a;box-shadow:0 30px 80px rgba(0,0,0,.55)}
 .ltp-head{display:flex;align-items:center;gap:28px;margin:0 6px 22px}
 .ltp-head p{margin:0;font-size:24px;opacity:.65}
