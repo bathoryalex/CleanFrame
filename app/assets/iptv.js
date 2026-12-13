@@ -87,12 +87,16 @@
   /* The sound track chosen for a channel: 'lang:hun' (its language), or 'at:2' (its place) without one. */
   state.audio = mapOf(state.audio, 40);
   if (typeof state.foundAt !== 'number') state.foundAt = 0;
-  /* Seconds the TV loads ahead before it plays: more rides out a slow server, but tunes slower. */
-  var BUFFERS = [6, 15, 30];
-  if (BUFFERS.indexOf(state.buf) < 0) state.buf = 6;
+  /* Seconds the TV loads ahead before it plays: more rides out a slow server, but tunes slower.
+     0 = automatic: 6 seconds, and for a channel that keeps stopping 15, then 30 from then on (state.slow,
+     by stream address). 6 was the setting before 0.79 and becomes automatic once (bufv). */
+  var BUFFERS = [0, 6, 15, 30], AHEAD = [6, 15, 30];
+  if (state.bufv !== 2) { if (state.buf === 6 || state.buf === undefined) state.buf = 0; state.bufv = 2; }
+  if (BUFFERS.indexOf(state.buf) < 0) state.buf = 0;
+  state.slow = mapOf(state.slow, 3);
   var marksAt = 1;
   function persist() {
-    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 6, names: state.names || {}, epg: state.epg || {}, logo: state.logo || {}, remind: state.remind || [], tabs: state.tabs, sets: state.sets || [], sort: state.sort || 'list', found: state.found || {}, foundAt: state.foundAt || 0, audio: state.audio || {} })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
+    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 0, bufv: 2, slow: state.slow || {}, names: state.names || {}, epg: state.epg || {}, logo: state.logo || {}, remind: state.remind || [], tabs: state.tabs, sets: state.sets || [], sort: state.sort || 'list', found: state.found || {}, foundAt: state.foundAt || 0, audio: state.audio || {} })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
   }
   function marked(kind, n) { var c = channel(n); return !!c && (state[kind] || []).indexOf(c.url) >= 0; }
   function toggleMark(kind, n) {
@@ -334,7 +338,7 @@
     progress(0, entries.length);
     while (next < Math.min(3, entries.length)) one(next++);
   }
-  function forget() { stop(); state = { url: '', own: [], fav: [], hide: [], buf: 6, names: {}, epg: {}, logo: {}, remind: [], tabs: tabsOf(null), sets: [], sort: 'list', found: {}, foundAt: 0, audio: {} }; marksAt++; base = null; list = null; guide.by = null; guide.of = null; guide.state = 'none'; guide.list = []; guide.run++; persist(); }
+  function forget() { stop(); state = { url: '', own: [], fav: [], hide: [], buf: 0, bufv: 2, slow: {}, names: {}, epg: {}, logo: {}, remind: [], tabs: tabsOf(null), sets: [], sort: 'list', found: {}, foundAt: 0, audio: {} }; marksAt++; base = null; list = null; guide.by = null; guide.of = null; guide.state = 'none'; guide.list = []; guide.run++; persist(); }
   /* A name of one's own for channel n; '' (or the playlist's own) goes back to the playlist's. */
   function rename(n, name) {
     var c = channel(n);
@@ -606,8 +610,26 @@
   function emit(st, detail) { if (player.on) player.on(st, detail || ''); }
   /* host: the element the picture sits in. The AVPlay picture is drawn under the page, behind an
      <object type="application/avplayer"> that must exist while it plays; the page above it stays clear. */
+  /* How many seconds the player loads ahead for this channel. */
+  function aheadFor(url) { return state.buf || +state.slow[url] || AHEAD[0]; }
+  /* Automatic: a channel that stops twice within two minutes of playing loads more ahead from then on
+     (6 -> 15 -> 30 s), and starts again at once with it. The server is slow, not the line: a deeper
+     buffer rides out the moments it sends late, at the price of a later start. */
+  function stalled(url, again) {
+    var now = Date.now(), at = player.ahead, next;
+    player.stalls++;
+    if (now - (player.resumedAt || 0) < 15000) return; /* waking from a pause is not the server */
+    player.stallAt = (player.stallAt || []).filter(function (t) { return now - t < 120000; });
+    player.stallAt.push(now);
+    if (state.buf || player.stallAt.length < 2 || at >= AHEAD[AHEAD.length - 1]) return;
+    next = AHEAD[AHEAD.indexOf(at) + 1] || AHEAD[AHEAD.length - 1];
+    state.slow[url] = String(next);
+    trimSlow(); persist();
+    setTimeout(function () { if (player.url === url) { emit('ahead', String(next)); again(); } }, 0);
+  }
+  function trimSlow() { var k = Object.keys(state.slow); if (k.length > 300) k.slice(0, k.length - 300).forEach(function (u) { delete state.slow[u]; }); }
   function play(url, host, on) {
-    player.on = on; player.url = url; player.stalls = 0; player.played = false;
+    player.on = on; player.url = url; player.stalls = 0; player.played = false; player.stallAt = []; player.pct = -1;
     loadWebapis(function () {
       if (player.url !== url) return;
       var a = av();
@@ -624,6 +646,7 @@
     if (player.object.parentNode !== host) host.appendChild(player.object);
     try { a.stop(); } catch (e) { /* idle */ }
     try { a.close(); } catch (e) { /* idle */ }
+    player.played = false; player.stallAt = []; player.pct = -1; player.ahead = aheadFor(url);
     try {
       a.open(url);
       a.setDisplayRect(0, 0, 1920, 1080);
@@ -631,10 +654,11 @@
       /* Start an adaptive stream at its best quality instead of its lowest, and keep a few seconds in
          hand, so a slow moment on the server does not freeze or blur the picture at once. */
       try { a.setStreamingProperty('ADAPTIVE_INFO', 'STARTBITRATE=HIGHEST'); } catch (e) { /* not adaptive, or an older TV */ }
-      try { a.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', state.buf || 6); a.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', state.buf || 6); } catch (e) { /* the TV's own */ }
+      try { a.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', player.ahead); a.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', player.ahead); } catch (e) { /* the TV's own */ }
       a.setListener({
-        onbufferingstart: function () { if (player.url === url) { if (player.played) player.stalls++; emit('buffering'); } },
-        onbufferingcomplete: function () { if (player.url === url) emit('playing'); },
+        onbufferingstart: function () { if (player.url === url) { player.pct = 0; emit('buffering'); if (player.played) stalled(url, function () { playAv(a, url, host); }); } },
+        onbufferingprogress: function (pc) { if (player.url === url) player.pct = +pc || 0; },
+        onbufferingcomplete: function () { if (player.url === url) { player.pct = -1; emit('playing'); } },
         onstreamcompleted: function () { if (player.url === url) emit('ended'); },
         onerror: function (e) { if (player.url === url) emit('error', String(e && (e.name || e) || '')); }
       });
@@ -674,7 +698,7 @@
   function resume() {
     var a = av(), p;
     try {
-      if (player.mode === 'avplay' && a) { a.play(); emit('playing'); return true; }
+      if (player.mode === 'avplay' && a) { player.resumedAt = Date.now(); a.play(); emit('playing'); return true; }
       if (player.mode === 'video' && player.video) { p = player.video.play(); if (p && p.catch) p.catch(function () { emit('error', 'resume'); }); return true; }
     } catch (e) { /* below */ }
     return false;
@@ -802,8 +826,13 @@
     marksAt: function () { return marksAt; },
     /* How often the picture stopped to load since the channel started. */
     stalls: function () { return player.stalls || 0; },
-    buffer: function () { return state.buf || 6; },
-    nextBuffer: function () { state.buf = BUFFERS[(BUFFERS.indexOf(state.buf) + 1) % BUFFERS.length]; persist(); return state.buf; },
+    /* The setting: 0 = automatic. Changing it forgets which channels were found slow. */
+    buffer: function () { return state.buf || 0; },
+    nextBuffer: function () { state.buf = BUFFERS[(BUFFERS.indexOf(state.buf) + 1) % BUFFERS.length]; state.slow = {}; persist(); return state.buf; },
+    /* How many channels load more ahead (automatic), and how far ahead the one playing loads, with how
+       much of it is in (0-100, -1 when it is not loading). */
+    slowCount: function () { return state.buf ? 0 : Object.keys(state.slow).length; },
+    ahead: function () { return player.mode === 'avplay' ? { secs: player.ahead || aheadFor(player.url), pct: player.pct } : null; },
     /* Loads the TV's player while the playlist is read, so the first channel starts sooner. */
     prepare: function () { loadWebapis(function () {}); },
     onAir: onAir, schedule: schedule, hasGuide: function (n) { return !!(guide.by && guide.by[n]); },

@@ -42,6 +42,8 @@ final class NativePlayer {
     /** android.js numbers each open(); events carry the number, so a late one from the last stream is dropped. */
     private volatile int gen;
     private boolean prepared, buffering, wantPlay;
+    private MediaItem item;
+    private long aheadMs;
     private volatile String total = "[]", currentInfo = "[]";
     /** Every track by the index the page knows it under: its group and its place in the group. */
     private volatile List<int[]> where = new ArrayList<>();
@@ -141,12 +143,24 @@ final class NativePlayer {
             p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon().clearOverrides().build());
             MediaItem.Builder b = new MediaItem.Builder().setUri(Uri.parse(u));
             if (u.toLowerCase().contains(".m3u8") || u.toLowerCase().contains("type=m3u")) b.setMimeType(MimeTypes.APPLICATION_M3U8);
-            p.setMediaItem(b.build());
+            item = b.build(); aheadMs = 0;
+            p.setMediaItem(item);
             surface.setVisibility(View.VISIBLE);
         }});
     }
     void prepare() {
-        main.post(new Runnable() { @Override public void run() { ExoPlayer p = player(); p.setPlayWhenReady(wantPlay); p.prepare(); } });
+        main.post(new Runnable() { @Override public void run() {
+            ExoPlayer p = player();
+            // More than the usual few seconds ahead (iptv.js, a channel that keeps stopping): a live stream
+            // then plays that far behind its live edge, as far as the stream's list reaches back.
+            if (item != null && aheadMs > 6000)
+                p.setMediaItem(item.buildUpon().setLiveConfiguration(new MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(aheadMs + 4000).build()).build());
+            p.setPlayWhenReady(wantPlay); p.prepare();
+        } });
+    }
+    /** Seconds to load ahead, set between open and prepare (webapis.avplay.setBufferingParam). */
+    void ahead(final int secs) {
+        main.post(new Runnable() { @Override public void run() { aheadMs = Math.max(0, Math.min(secs, 60)) * 1000L; } });
     }
     void play() {
         main.post(new Runnable() { @Override public void run() { wantPlay = true; player().setPlayWhenReady(true); } });

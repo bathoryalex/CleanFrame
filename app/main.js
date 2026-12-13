@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.78.9';
+  var APP_VERSION = '0.79.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2564,7 +2564,8 @@
       { id: 'livetv-list', title: T('Playlist'), items: [
         { action: 'livetv.open', label: T('Open Live TV'), description: livetvLine() },
         FI.hasPlaylist() ? { action: 'livetv.refresh', label: T('Read the playlist again'), description: FI.loading() ? T('Reading…') : FI.readAt() ? T('Read at {0}', fmtHM(FI.readAt())) : FI.error() ? livetvErrText(FI.error()) : T('When Live TV opens') } : null,
-        { action: 'livetv.buffer', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later. OK changes it.') },
+        FI.buffer() ? { action: 'livetv.buffer', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later. OK changes it.') }
+          : { action: 'livetv.buffer', label: T('Load ahead: automatic'), description: T('Channels start after 6 seconds; one that keeps stopping loads 15, then 30 seconds ahead from then on ({0} so far). OK changes it.', FI.slowCount()) },
         { action: 'livetv.connect', label: T('Add from the phone'), description: T('A new playlist, or single channels. The TV checks them first.') },
         SHIFT && SHIFT.supported() ? { action: 'livetv.shift', label: T('Timeshift to a USB drive: {0}', shiftName()), description: shiftLine() } : null,
         window.FrameUsbProbe && !window.HomeDeckAndroid ? { action: 'livetv.usbprobe', label: T('USB timeshift test'), description: T('Whether this TV can record Live TV to a USB drive and play it back. Takes about a minute.') } : null,
@@ -2711,8 +2712,11 @@
     /* After a while the spinner says it is still trying. */
     clearTimeout(lt.slowTimer);
     lt.slowTimer = setTimeout(function () { lt.slowTimer = null; if (top().id === 'livetv' && lt.now === n) render(); }, 10500);
+    ltAheadWatch(n);
     FI.play(c.url, ltScreen, function (st, detail) {
       if (top().id !== 'livetv' || lt.now !== n) return;
+      /* Automatic load-ahead: the channel kept stopping, so it starts again loading more ahead. */
+      if (st === 'ahead') { lt.tunedAt = Date.now(); lt.info = null; ltNote(T('This channel’s server sends the picture late: it now loads {0} seconds ahead, so it does not stop.', detail)); ltAheadWatch(n); render(); return; }
       /* A channel paused for longer than its stream keeps goes back to live. */
       if (st === 'error' && lt.resumed && Date.now() - lt.resumed < 20000) { lt.resumed = 0; ltTune(n, lt.pg); render(); return; }
       if (st === lt.st && detail === lt.why) return;
@@ -2722,6 +2726,17 @@
     });
     /* Timeshift: the channel is recorded to the USB drive while it plays (the same channel goes on). */
     if (SHIFT) SHIFT.record(c.url);
+  }
+  /* While a channel loads more than 6 s ahead, the spinner counts it in each second it waits. */
+  function ltAheadWatch(n) {
+    clearInterval(lt.aheadTimer); lt.aheadTimer = null;
+    if (!FI.ahead) return;
+    lt.aheadTimer = setInterval(function () {
+      var x;
+      if (top().id !== 'livetv' || lt.now !== n) { clearInterval(lt.aheadTimer); lt.aheadTimer = null; return; }
+      x = FI.ahead();
+      if (x && x.secs > 6 && !lt.recPlay && !lt.paused && (lt.st === 'loading' || lt.st === 'buffering')) render();
+    }, 1000);
   }
   /* Pause and go on: the TV holds what it has buffered; a channel paused for too long starts again live. */
   function ltPause() {
@@ -4672,9 +4687,20 @@
     return '<div class="ltv-spin"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="ltv-spin-track" cx="40" cy="40" r="34"/><circle class="ltv-spin-arc" cx="40" cy="40" r="34"/></svg>'
       + (text ? '<p>' + esc(text) + '</p>' : '') + '</div>';
   }
+  /* Under the spinner: nothing for a recording (it plays from the drive); how far it has loaded for a
+     channel that loads more ahead; that the server is late when a playing channel stops; after 10 s
+     that it is still connecting. */
+  function ltWaitText() {
+    var a = lt.recPlay ? null : FI.ahead && FI.ahead();
+    if (lt.recPlay) return '';
+    if (a && a.secs > 6) return T('Loading {0} seconds ahead…', a.secs) + (a.pct > 0 && a.pct < 100 ? ' ' + Math.round(a.pct) + '%' : '');
+    if (lt.st === 'buffering' && FI.stalls()) return T('The server sends the picture late…');
+    return Date.now() - lt.tunedAt > 10000 ? T('Still connecting…') : '';
+  }
   function ltQuality(info) {
     if (!info) return '';
-    return (info.h >= 2000 ? '4K' : info.h + 'p') + (info.kbps ? ' · ' + (info.kbps / 1000).toFixed(1) + ' Mbit/s' : '');
+    var a = FI.ahead && FI.ahead();
+    return (info.h >= 2000 ? '4K' : info.h + 'p') + (info.kbps ? ' · ' + (info.kbps / 1000).toFixed(1) + ' Mbit/s' : '') + (a && a.secs > 6 ? ' · ' + T('{0} s ahead', a.secs) : '');
   }
   function renderLiveTv(t) {
     var on = t.id === 'livetv', av = on && FI && FI.mode() === 'avplay', gs, g, chans, groupsCol, c, msg, hint, showBanner, wait, status, meta, next;
@@ -4691,7 +4717,7 @@
       : lt.st === 'error' ? T('This channel does not play right now.') + (lt.why ? ' (' + lt.why + ')' : '') : lt.st === 'ended' ? T('The broadcast stopped.') : '';
     /* Paused: no box over the picture; the bar above the banner says it (ltShiftBar). */
     status = (lt.recPlay ? lt.recPlay.paused : lt.paused) ? ''
-      : wait ? ltSpinner(lt.st === 'reading' ? T('Reading the playlist…') : !lt.recPlay && Date.now() - lt.tunedAt > 10000 ? T('Still connecting…') : '')
+      : wait ? ltSpinner(lt.st === 'reading' ? T('Reading the playlist…') : ltWaitText())
       : msg ? '<p>' + esc(msg) + '</p>' : '';
     setHTML(ltStatus, status);
     ltRenderRadio(c, !!c && !lt.recPlay && lt.radio && lt.st !== 'error' && lt.st !== 'ended');

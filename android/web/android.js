@@ -41,7 +41,9 @@
   window.webapis = window.webapis || {};
   window.webapis.avplay = {
     open: function (url) { gen++; prepared = null; listener = null; state = 'IDLE'; B.avOpen(String(url), gen); },
-    setDisplayRect: noop, setDisplayMethod: noop, setStreamingProperty: noop, setBufferingParam: noop,
+    setDisplayRect: noop, setDisplayMethod: noop, setStreamingProperty: noop,
+    /* Seconds to load ahead: a live stream then plays that far behind its live edge (NativePlayer.ahead). */
+    setBufferingParam: function (kind, unit, secs) { if (kind === 'PLAYER_BUFFER_FOR_PLAY' && B.avAhead) B.avAhead(+secs || 0); },
     setListener: function (l) { listener = l || null; },
     prepareAsync: function (ok, err) { prepared = { ok: ok, err: err }; B.avPrepare(); },
     play: function () { state = 'PLAYING'; B.avPlay(); },

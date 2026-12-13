@@ -1810,6 +1810,19 @@ try {
     await current.evaluate(() => { __av.l.onbufferingstart(); __av.l.onbufferingcomplete(); __av.l.onbufferingstart(); __av.l.onbufferingcomplete(); });
     await current.waitForFunction(() => document.querySelector('.ltv-q.is-warn'));
     check('Each time the picture stops to load after it started is counted in the banner', await current.evaluate(() => document.querySelector('.ltv-q.is-warn').textContent === '2 stalls'));
+    /* Automatic load-ahead: two stops within two minutes start the channel again, loading 15 s ahead. */
+    await current.waitForFunction(() => __av.props.includes('PLAYER_BUFFER_FOR_PLAY:15'));
+    await current.waitForFunction(() => document.querySelector('.ltv-banner .ltv-q:not(.is-warn):not(.is-audio)'));
+    check('A channel that stops twice soon starts again loading 15 seconds ahead, says why, and keeps it for that channel', await current.evaluate(() => __av.calls.filter(c => c === 'open').length >= 2
+      && /server sends the picture late: it now loads 15 seconds ahead/.test(document.querySelector('.ltv-note').textContent)
+      && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).slow['http://iptv.example/live/m1.m3u8'] === '15'
+      && document.querySelector('.ltv-banner .ltv-q:not(.is-warn):not(.is-audio)').textContent === '720p · 3.0 Mbit/s · 15 s ahead'),
+      await current.evaluate(() => [__av.props, (document.querySelector('.ltv-note') || {}).textContent, (document.querySelector('.ltv-banner .ltv-q:not(.is-warn)') || {}).textContent]));
+    await current.evaluate(() => { __av.l.onbufferingstart(); __av.l.onbufferingprogress(40); });
+    await current.waitForFunction(() => /Loading 15 seconds ahead… 40%/.test(document.querySelector('.ltv-status').textContent), null, { timeout: 3000 }).catch(() => {});
+    check('While it loads, the spinner counts it in, not “Still connecting”', await current.evaluate(() => /^Loading 15 seconds ahead… 40%$/.test(document.querySelector('.ltv-status').textContent.trim())), await current.evaluate(() => document.querySelector('.ltv-status').textContent));
+    await current.evaluate(() => { __av.l.onbufferingcomplete(); });
+    check('One more stop alone does not start it again', await current.evaluate(() => __av.calls.filter(c => c === 'open').length === 2 && !__av.props.includes('PLAYER_BUFFER_FOR_PLAY:30')), await current.evaluate(() => __av.calls));
     check('Play and pause belong to Live TV while it is open', await current.evaluate(() => ['MediaPlayPause', 'MediaPlay', 'MediaPause'].every(k => __keys.includes(k))));
     await key(10252);
     check('Play/pause pauses the channel and says for how long, in a small bar above the banner, with no box over the picture', await current.evaluate(() => __av.calls.at(-1) === 'pause' && !document.querySelector('.ltv-status').classList.contains('is-on') && document.querySelector('.ltv-banner .ltv-shift.is-paused.is-short .ltv-shift-ico svg') && /0:0\d/.test(document.querySelector('.ltv-shift-time').textContent) && document.querySelector('.ltv-banner').classList.contains('is-on')));
@@ -1939,6 +1952,9 @@ try {
     check('Without the browser’s own unpacking, the built-in inflate gives the same text (stored, fast and best compression)', back.every(t => t === xml.repeat(60)), back.map(t => t && t.length));
     await nav('back');
     await group('connections'); await act('conn.livetv');
+    check('Load ahead is automatic, and says how many channels load more', await current.evaluate(() => /Load ahead: automatic.*\(1 so far\)/.test(document.querySelector('[data-action="livetv.buffer"]').textContent)), await current.evaluate(() => document.querySelector('[data-action="livetv.buffer"]').textContent));
+    await act('livetv.buffer');
+    check('OK sets it to 6 seconds for every channel and forgets the slow ones', await current.evaluate(() => /Load ahead: 6 seconds/.test(document.querySelector('[data-action="livetv.buffer"]').textContent) && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).buf === 6 && !Object.keys(JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).slow).length));
     await act('livetv.buffer');
     check('Load ahead goes from 6 to 15 seconds and is kept', await current.evaluate(() => /Load ahead: 15 seconds/.test(document.querySelector('[data-action="livetv.buffer"]').textContent) && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).buf === 15));
     check('Settings say how many channels the guide covers', await current.evaluate(() => /5 channels · iptv\.example · Programme guide for 3 channels/.test(document.querySelector('[data-action="livetv.open"]').textContent)), await current.evaluate(() => document.querySelector('[data-action="livetv.open"]').textContent));

@@ -123,6 +123,7 @@ final class Bridge {
     // ---------- Live TV (android.js turns these into webapis.avplay) ----------
     @JavascriptInterface public void avOpen(String url, int gen) { act.player.open(url, gen); }
     @JavascriptInterface public void avPrepare() { act.player.prepare(); }
+    @JavascriptInterface public void avAhead(int secs) { act.player.ahead(secs); }
     @JavascriptInterface public void avPlay() { act.player.play(); }
     @JavascriptInterface public void avPause() { act.player.pause(); }
     @JavascriptInterface public void avStop() { act.player.stop(); }

@@ -792,6 +792,12 @@ window.CleanFrameI18n = {
     'More rides out a slow server, but channels start later. OK changes it.': 'Több idő kibírja a lassú szervert, de a csatornák később indulnak. Az OK gomb váltja.',
     '{0} stall': '{0} akadás',
     '{0} stalls': '{0} akadás',
+    'Loading {0} seconds ahead…': '{0} másodperc előtöltése…',
+    'The server sends the picture late…': 'A szerver késve küldi a képet…',
+    '{0} s ahead': '{0} mp előtöltés',
+    'This channel’s server sends the picture late: it now loads {0} seconds ahead, so it does not stop.': 'Ennek a csatornának a szervere késve küldi a képet: mostantól {0} másodpercet tölt előre, hogy ne akadjon.',
+    'Load ahead: automatic': 'Előtöltés: automatikus',
+    'Channels start after 6 seconds; one that keeps stopping loads 15, then 30 seconds ahead from then on ({0} so far). OK changes it.': 'A csatornák 6 másodperc után indulnak; amelyik többször megakad, onnantól 15, majd 30 másodpercet tölt előre (eddig {0}). Az OK gomb váltja.',
     /* Live TV: several sources, checked (0.70) */
     'Checking the addresses: {0} of {1}…': 'A címek ellenőrzése: {0} / {1}…',
     'Paste your M3U playlist address, or the addresses of single channels, one per line.': 'Illeszd be az M3U-listád címét, vagy egyes csatornák címeit, soronként egyet.',
