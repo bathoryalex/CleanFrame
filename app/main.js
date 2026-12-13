@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.3';
+  var APP_VERSION = '0.80.4';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -49,6 +49,8 @@
   var BKK_PAGE = window.FrameFork && window.FrameFork.bkkPage || '', FT = window.FrameBKK && BKK_PAGE ? window.FrameBKK : null;
   /* Live TV (assets/iptv.js): a HomeDeck tile among the apps, not an app on the TV. */
   var LIVETV_PAGE = window.FrameFork && window.FrameFork.livetvPage || '', FI = window.FrameIPTV && LIVETV_PAGE ? window.FrameIPTV : null;
+  /* Film ratings in the guide (assets/ratings.js), with the user's own OMDb key. */
+  var RATINGS_PAGE = window.FrameFork && window.FrameFork.ratingsPage || '', FR = FI && window.FrameRatings && RATINGS_PAGE ? window.FrameRatings : null;
   /* Timeshift to a USB drive; on Android to a USB drive or the box's own storage (android/web/android.js). */
   var SHIFT = FI && window.FrameShift ? window.FrameShift : null;
   /* The same words for the TV and, where they differ, for the Android box. */
@@ -1426,6 +1428,8 @@
     else if (item.action === 'livetv.reclate') { REC.nextLate(); render(); }
     else if (item.action === 'livetv.shift') { SHIFT.nextMinutes(); if (SHIFT.minutes() && lt.now >= 0 && FI.channel(lt.now)) SHIFT.record(FI.channel(lt.now).url); render(); }
     else if (item.action === 'livetv.usbprobe') openUsbProbe();
+    else if (item.action === 'livetv.ratings') openPair('ratings');
+    else if (item.action === 'livetv.ratingsForget') { FR.forget(); render(); }
     else if (item.action === 'livetv.sort') { FI.nextSort(); ltCache.at = -1; render(); }
     else if (item.action === 'livetv.tabs') { FI.setTabs(null); ltCache.at = -1; render(); }
     else if (item.action === 'livetv.forget') openMessage('livetvOut');
@@ -2470,6 +2474,7 @@
      calendar: the route in its own colours, where it goes, and the next departures in minutes. OK on the
      panel opens every departure at those stops for the next hour and a half. */
   var tr = { stops: [], err: '', at: 0, timer: null, tick: null, pair: null, phase: 'idle', url: '', detail: '' };
+  var rt = { pair: null, phase: 'idle', url: '', detail: '' };
   function bkkOn() { return !!(FT && FT.connected()); }
   function transitVisible() { return !!(bkkOn() && S.c.bkkShow !== 'off' && FT.picks().length); }
   function trErrText(err) { return err === 'key' ? T('BKK did not accept the API key. Choose the departures again in Settings.') : err === 'busy' ? T('BKK asks to wait a little.') : T('BKK didn’t answer ({0}).', err); }
@@ -2575,10 +2580,18 @@
         recOn() ? { action: 'livetv.reclate', label: T('Recordings go on after the end: {0} min', REC.late()), description: T('Programmes often run later than the guide says. OK changes it (3, 15, 30 or 60 minutes); it applies to what records now too.') } : null,
         window.FrameUsbProbe ? { action: 'livetv.usbprobe', label: T(TB('USB timeshift test', 'Timeshift storage test')), description: T(TB('Whether this TV can record Live TV to a USB drive and play it back. Takes about a minute.', 'Whether this box can record Live TV to a USB drive or its own storage and play it back. Takes about a minute.')) } : null,
         { action: 'livetv.sort', label: T('Channel order: {0}', ltSortName()), description: T('In every group. OK changes it.') },
+        FR ? { action: 'livetv.ratings', label: T(FR.connected() ? 'Film ratings in the guide: on' : 'Film ratings in the guide: off'), description: ratingsLine() } : null,
         livetvTabsItem()].filter(Boolean),
         reason: T('CH + and CH − change the channel, OK opens the channel list and Back returns to Home. A remote button can open Live TV: Connections → Remote buttons.') },
-      { id: 'livetv-account', title: T('Address'), items: [{ action: 'livetv.forget', label: T(FI.hasPlaylist() ? 'Forget the playlist' : 'Forget my channels'), description: FI.ownCount() ? T('HomeDeck forgets the address and your {0} own channels', FI.ownCount()) : T('HomeDeck forgets the address') }] }
+      { id: 'livetv-account', title: T('Address'), items: [FR && FR.connected() ? { action: 'livetv.ratingsForget', label: T('Forget the OMDb key'), description: T('The guide then shows no ratings') } : null, { action: 'livetv.forget', label: T(FI.hasPlaylist() ? 'Forget the playlist' : 'Forget my channels'), description: FI.ownCount() ? T('HomeDeck forgets the address and your {0} own channels', FI.ownCount()) : T('HomeDeck forgets the address') }].filter(Boolean) }
     ];
+  }
+  /* What the ratings row says: how to turn them on, or how they are doing. */
+  function ratingsLine() {
+    if (!FR.connected()) return T('IMDb and Metacritic scores beside films and series in the guide, with your own free OMDb key. OK connects it from the phone.');
+    if (FR.bad()) return T('OMDb no longer accepts the key. OK sends a new one from the phone.');
+    if (FR.limited()) return T('OMDb’s daily limit is used up; scores come again later. OK sends another key.');
+    return T('Scores of {0} programmes known · {1} lookups today. OK sends another key.', FR.known(), FR.usedToday());
   }
   /* The group tabs as the playlist has them again: hidden ones back, names and order undone. */
   function livetvTabsItem() {
@@ -3871,6 +3884,10 @@
     if (svc === 'bkk') return { st: tr, page: BKK_PAGE, title: 'BKK departures',
       steps: ['Scan the code with your phone.', 'Enter your FUTÁR API key (free at opendata.bkk.hu), find your stops and choose up to three routes.', 'Send them to the TV.'],
       note: 'The API key and the routes are encrypted on your phone with a key from this QR code before they pass through ntfy.sh. HomeDeck only reads departures.', done: 'Done. The next departures show on Home under the calendar.' };
+    if (svc === 'ratings') return { st: rt, page: RATINGS_PAGE, title: 'Film ratings in the guide',
+      steps: ['Scan the code with your phone.', 'Get a free OMDb API key at omdbapi.com; it comes by email.', 'Paste the key on the page and send it to the TV.'],
+      note: 'The key is encrypted on your phone with a key from this QR code before it passes through ntfy.sh. HomeDeck sends OMDb only the titles in the guide.',
+      done: 'Done. The guide shows IMDb and Metacritic scores of films and series OMDb finds.', failed: 'OMDb did not accept this key. Check it in the email, then OK shows a new code.' };
     if (svc === 'kifli') return { st: kif, page: KIFLI_PAGE, title: 'Connect Kifli',
       steps: ['Scan the code with your phone.', 'Sign in to Kifli from the page that opens and allow access.', 'Kifli then opens a page that does not load. Copy its address, paste it on the HomeDeck page and send it.'],
       note: 'Your password goes only to Kifli. HomeDeck only reads your upcoming delivery; it cannot order, change or cancel anything.', done: 'Connected. Your next delivery shows on Home beside the song.' };
@@ -3884,7 +3901,7 @@
   }
   function openPair(svc) {
     var p = pairInfo(svc), st = p.st;
-    if (svc === 'calendar' ? !FC : svc === 'spotify' ? !FS : svc === 'kifli' ? !FK : svc === 'bkk' ? !FT : svc === 'livetv' ? !FI : !FA) return;
+    if (svc === 'calendar' ? !FC : svc === 'spotify' ? !FS : svc === 'kifli' ? !FK : svc === 'bkk' ? !FT : svc === 'livetv' ? !FI : svc === 'ratings' ? !FR : !FA) return;
     if (st.pair) st.pair();
     st.phase = 'waiting'; st.url = ''; st.detail = '';
     if (!(top().id === 'pair' && top().mode === svc)) push({ id: 'pair', mode: svc, f: {} });
@@ -3892,12 +3909,12 @@
     function onCode() { st.phase = 'registering'; render(); }
     function done(err, id) {
       st.pair = null; st.phase = err ? 'failed' : 'done'; st.detail = err || ''; st.err = ''; st.added = err ? null : id || null;
-      if (svc === 'livetv') { if (!err) livetvAdded(); } else if (svc === 'alexa') alexa.list = null; else if (svc === 'calendar') { if (!err) calendarPoll(15 * 60 * 1000); } else if (svc === 'kifli') { if (!err) kifliPoll(true); } else if (svc === 'bkk') { if (!err) { tr.stops = FT.last().stops; tr.at = FT.last().at; tr.err = ''; transitPoll(60000); } } else if (!err) spotifyPoll(true);
+      if (svc === 'livetv') { if (!err) livetvAdded(); } else if (svc === 'ratings') { /* the guide asks when it shows a programme */ } else if (svc === 'alexa') alexa.list = null; else if (svc === 'calendar') { if (!err) calendarPoll(15 * 60 * 1000); } else if (svc === 'kifli') { if (!err) kifliPoll(true); } else if (svc === 'bkk') { if (!err) { tr.stops = FT.last().stops; tr.at = FT.last().at; tr.err = ''; transitPoll(60000); } } else if (!err) spotifyPoll(true);
       render();
     }
     st.prog = null;
     st.pair = svc === 'livetv' ? FI.pair(LIVETV_PAGE, RELAY, onUrl, onCode, function (err) { done(err ? livetvErrShort(err) : null); },
-      { progress: function (n, all) { st.prog = all > 1 || n < all ? [n, all] : null; render(); }, review: function (r) { st.prog = null; push({ id: 'ltreview', r: r, top: 0, f: { zone: 'list', i: 0, a: 0 } }); render(); } }) : svc === 'calendar' ? FC.pair(CAL_PAGE, RELAY, onUrl, onCode, done) : svc === 'spotify' ? FS.pair(RELAY, onUrl, onCode, done) : svc === 'kifli' ? FK.pair(RELAY, onUrl, onCode, done) : svc === 'bkk' ? FT.pair(BKK_PAGE, RELAY, onUrl, onCode, done) : FA.pair(ALEXA_PAGE, RELAY, onUrl, onCode, done);
+      { progress: function (n, all) { st.prog = all > 1 || n < all ? [n, all] : null; render(); }, review: function (r) { st.prog = null; push({ id: 'ltreview', r: r, top: 0, f: { zone: 'list', i: 0, a: 0 } }); render(); } }) : svc === 'calendar' ? FC.pair(CAL_PAGE, RELAY, onUrl, onCode, done) : svc === 'spotify' ? FS.pair(RELAY, onUrl, onCode, done) : svc === 'kifli' ? FK.pair(RELAY, onUrl, onCode, done) : svc === 'bkk' ? FT.pair(BKK_PAGE, RELAY, onUrl, onCode, done) : svc === 'ratings' ? FR.pair(RATINGS_PAGE, RELAY, onUrl, onCode, done) : FA.pair(ALEXA_PAGE, RELAY, onUrl, onCode, done);
   }
   function closePair(svc) { var st = pairInfo(svc).st; if (st.pair) { st.pair(); st.pair = null; } pop(); }
   V.pair = {
@@ -4955,6 +4972,23 @@
     diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - today.getTime()) / 86400000);
     return diff === 0 ? T('Today') : diff === 1 ? T('Tomorrow') : diff === -1 ? T('Yesterday') : (WEEKDAYS[S.c.lang] || WEEKDAYS.en)[d.getDay()];
   }
+  /* IMDb and Metacritic scores of the programme in focus (assets/ratings.js), asked for once the focus
+     rests on it, so moving along the guide asks for nothing. */
+  var ltRateTimer = 0, ltRateFor = null;
+  function ltScores(p) {
+    var r, out = '';
+    if (!FR || !p) return '';
+    r = FR.of(p);
+    if (!r && ltRateFor !== p) {
+      ltRateFor = p; clearTimeout(ltRateTimer);
+      ltRateTimer = setTimeout(function () { if (lt.grid && ltRateFor === p && !FR.want(p)) ltRateFor = null; }, 700);
+    }
+    if (!r || r.wait || r.none) return '';
+    if (r.imdb) out += '<span class="ltg-score is-imdb"><b>IMDb</b>' + esc(r.imdb) + '</span>';
+    if (r.meta) out += '<span class="ltg-score is-meta is-' + (+r.meta >= 61 ? 'good' : +r.meta >= 40 ? 'mixed' : 'bad') + '"><b>Metacritic</b>' + esc(r.meta) + '</span>';
+    return out;
+  }
+  if (FR) FR.onChange(function () { if (lt.grid) ltRenderGrid(); if ((top().id === 'settings' || top().id === 'appearance') && top().group === 'livetv') render(); });
   function ltRenderGrid() {
     var gr = lt.grid, list, first, html, i, x, n, ch, progs, focus, end, now = Date.now(), info, cellId;
     if (!ltGridEl) return;
@@ -4968,7 +5002,7 @@
     gr.cells = {};
     info = '<div class="ltg-info">' + ltLogo(ch) + '<div class="ltg-copy"><p class="ltg-when">' + esc(ch.name) + (focus ? ' · ' + esc(ltDayName(focus.s)) + ' ' + esc(ltClock(focus.s) + '–' + ltClock(focus.e)) : '') + (focus && focus.s <= now && focus.e > now ? '<span class="ltg-live">' + esc(T('Now')) + '</span>' : '')
       + (focus && FI.reminded(list[gr.row], focus.s) ? '<span class="ltg-live is-remind">' + LT_ICON.bell + esc(T('Reminder')) + '</span>' : '')
-      + (focus && REC && REC.planned(ch.url, focus.s) ? '<span class="ltg-live is-rec">' + LT_ICON.rec + esc(T(REC.seriesOf(ch.url, focus.t) ? 'Recorded (series)' : 'Recorded')) + '</span>' : '') + '</p>'
+      + (focus && REC && REC.planned(ch.url, focus.s) ? '<span class="ltg-live is-rec">' + LT_ICON.rec + esc(T(REC.seriesOf(ch.url, focus.t) ? 'Recorded (series)' : 'Recorded')) + '</span>' : '') + ltScores(focus) + '</p>'
       + '<h2>' + esc(focus ? focus.t : FI.hasGuide(list[gr.row]) ? T('No programme in the guide for this time') : T('No programme guide for this channel')) + '</h2>'
       + (focus && focus.d ? '<p class="ltg-desc">' + esc(focus.d) + '</p>' : '') + '</div></div>';
     html = info + '<div class="ltg-head"><span class="ltg-day">' + esc(ltDayName(gr.start)) + '</span><div class="ltg-ticks">';
@@ -4990,7 +5024,7 @@
     if (gr.desc) {
       ch = FI.channel(list[gr.row]);
       html += '<div class="ltg-more"><div class="ltg-more-card"><div class="ltg-more-head">' + ltLogo(ch) + '<div class="ltg-copy"><p class="ltg-when">' + esc(ch.name) + (focus ? ' · ' + esc(ltDayName(focus.s)) + ' ' + esc(ltClock(focus.s) + '–' + ltClock(focus.e)) : '')
-        + (focus && focus.s <= now && focus.e > now ? '<span class="ltg-live">' + esc(T('Now')) + '</span>' : '') + '</p><h2>' + esc(focus ? focus.t : T('No programme in the guide for this time')) + '</h2></div></div>'
+        + (focus && focus.s <= now && focus.e > now ? '<span class="ltg-live">' + esc(T('Now')) + '</span>' : '') + ltScores(focus) + '</p><h2>' + esc(focus ? focus.t : T('No programme in the guide for this time')) + '</h2></div></div>'
         + '<div class="ltg-more-text" id="ltgMoreText">' + (focus && focus.d ? esc(focus.d) : '<span class="ltg-more-none">' + esc(T('The guide has no description of this programme.')) + '</span>') + '</div></div></div>';
     }
     setHTML(ltGridEl, html);

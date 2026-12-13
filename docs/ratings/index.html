@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../lock.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#11171a">
+<title>HomeDeck · Film ratings</title>
+<style>
+  /* HomeDeck film ratings helper. The TV's channel and a 32-byte key arrive in the URL fragment, which
+     browsers never send to a server. Your OMDb API key is encrypted here (keystream = SHA-256(key |
+     nonce | counter)) before it passes through ntfy.sh; only the TV has the key. The page tries the key
+     once with OMDb itself before sending it. */
+  :root {
+    --bg: #f2efe8; --card: #ffffff; --ink: #1d1a16; --mute: rgba(29, 26, 22, .62); --line: rgba(29, 26, 22, .12);
+    --accent: #1d1a16; --accent-ink: #f2efe8; --ok: #2f8a4c; --warn: #a2560f; --track: rgba(29, 26, 22, .10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #11171a; --card: #1b2327; --ink: #f4f4f1; --mute: rgba(244, 244, 241, .64); --line: rgba(244, 244, 241, .12);
+      --accent: #f3f3ef; --accent-ink: #141618; --ok: #7fd18b; --warn: #e9a35b; --track: rgba(244, 244, 241, .12); }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { min-height: 100vh; background: var(--bg); color: var(--ink); font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  main { max-width: 520px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 20px; }
+  h1 { font-size: 22px; line-height: 1.2; font-weight: 650; letter-spacing: -.3px; }
+  .sub { color: var(--mute); font-size: 15px; margin-top: 4px; }
+  .card { background: var(--card); border-radius: 22px; padding: 18px; box-shadow: 0 1px 0 var(--line), 0 10px 30px rgba(0, 0, 0, .06); display: flex; flex-direction: column; gap: 12px; }
+  h2 { font-size: 17px; font-weight: 650; }
+  .step { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 14px; margin-right: 8px; }
+  p { font-size: 15px; }
+  .note { color: var(--mute); font-size: 13px; }
+  .row { display: flex; gap: 10px; }
+  a.button, button { appearance: none; border: 0; font: inherit; font-weight: 600; border-radius: 16px; min-height: 52px; padding: 0 16px; display: flex; align-items: center; justify-content: center; width: 100%; cursor: pointer; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  a.button { background: var(--accent); color: var(--accent-ink); }
+  button.soft { background: var(--track); color: var(--ink); min-height: 44px; font-size: 15px; }
+  button.send { background: var(--accent); color: var(--accent-ink); }
+  button:disabled { opacity: .45; cursor: default; }
+  textarea { width: 100%; min-height: 96px; border-radius: 14px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: 14px/1.4 ui-monospace, Menlo, monospace; padding: 12px; resize: vertical; }
+  .status { font-size: 15px; min-height: 22px; }
+  .status.ok { color: var(--ok); } .status.warn { color: var(--warn); }
+  .missing { display: none; }
+  body.no-channel .card { display: none; } body.no-channel .missing { display: block; }
+
+  input[type=text] { width: 100%; min-height: 52px; border-radius: 14px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: 16px/1.4 inherit; padding: 0 14px; }
+  ol { padding-left: 22px; font-size: 15px; display: flex; flex-direction: column; gap: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 data-t="title">Film ratings on HomeDeck</h1>
+    <p class="sub" data-t="subtitle">The Live TV guide shows the IMDb and Metacritic scores of films and series, from OMDb with your own key.</p>
+  </header>
+
+  <section class="card">
+    <h2><span class="step">1</span><span data-t="s1">Get a free OMDb key</span></h2>
+    <ol>
+      <li data-t="l1">Open omdbapi.com → API Key.</li>
+      <li data-t="l2">Choose FREE (1,000 requests a day), enter your email address and name, and send it.</li>
+      <li data-t="l3">Open the link in the email OMDb sends to turn the key on. The key is in the same email.</li>
+    </ol>
+    <a class="button" href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener" data-t="register" style="background:var(--track);color:var(--ink)">Open omdbapi.com</a>
+  </section>
+
+  <section class="card">
+    <h2><span class="step">2</span><span data-t="s2">Send the key to the TV</span></h2>
+    <input type="text" id="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="1a2b3c4d">
+    <p class="note" id="keynote" data-t="keynote">The key stays on this phone and on the TV. It is encrypted on its way to the TV.</p>
+    <button class="send" id="send" type="button" data-t="send">Send to TV</button>
+    <p class="status" id="status" aria-live="polite"></p>
+  </section>
+  <p class="note" data-t="about">OMDb is an independent database, not IMDb or Metacritic. The TV asks it only about the titles in the guide, and keeps the answers for a month, so one programme costs one request.</p>
+  <p class="missing" data-t="missing">Open this page by scanning the QR code on the TV.</p>
+</main>
+<script>
+(function () {
+  'use strict';
+  var EN = {
+    sending: 'Sending…', sent: 'Done. Look at the TV.', failed: 'Could not reach the relay. Try again.', nocrypto: 'This browser cannot encrypt. Open the page in Chrome or Safari.',
+    nokey: 'Enter your OMDb key first.', badkey: 'OMDb does not accept this key. Check it, and open the link in OMDb’s email first.', checking: 'Trying the key with OMDb…', keyOnTv: 'The TV already has a key. A new one replaces it.'
+  };
+  var TEXT = {
+    hu: {
+      title: 'Filmértékelések a HomeDecken', subtitle: 'Az Élő TV műsorújsága mutatja a filmek és sorozatok IMDb- és Metacritic-pontszámát, az OMDb-ből, a saját kulcsoddal.',
+      s1: 'Kérj ingyenes OMDb-kulcsot', l1: 'Nyisd meg az omdbapi.com → API Key oldalt.', l2: 'Válaszd a FREE-t (napi 1000 kérés), add meg az e-mail-címed és a neved, és küldd el.',
+      l3: 'Az OMDb e-mailjében lévő linkkel kapcsold be a kulcsot. A kulcs ugyanebben az e-mailben van.', register: 'Az omdbapi.com megnyitása',
+      s2: 'Küldd el a kulcsot a TV-nek', keynote: 'A kulcs ezen a telefonon és a TV-n marad. A TV felé titkosítva megy.', send: 'Küldés a TV-re',
+      about: 'Az OMDb független adatbázis, nem az IMDb és nem a Metacritic. A TV csak a műsorújság címeiről kérdezi, és a válaszokat egy hónapig megőrzi, így egy műsor egy kérés.',
+      missing: 'Ezt az oldalt a TV-n lévő QR-kód beolvasásával nyisd meg.',
+      sending: 'Küldés…', sent: 'Kész. Nézd a TV-t.', failed: 'Nem értem el a továbbítót. Próbáld újra.', nocrypto: 'Ez a böngésző nem tud titkosítani. Nyisd meg Chrome-ban vagy Safariban.',
+      nokey: 'Előbb add meg az OMDb-kulcsot.', badkey: 'Az OMDb nem fogadja el ezt a kulcsot. Ellenőrizd, és előbb nyisd meg az OMDb e-mailjében lévő linket.', checking: 'A kulcs kipróbálása az OMDb-nél…', keyOnTv: 'A TV-n már van kulcs. Az új lecseréli.'
+    }
+  };
+  var lang = /^hu\b/i.test(navigator.language || '') ? 'hu' : 'en';
+  function t(k) { return (TEXT[lang] && TEXT[lang][k]) || EN[k] || k; }
+  document.documentElement.lang = lang;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) { var v = TEXT[lang] && TEXT[lang][el.getAttribute('data-t')]; if (v) el.textContent = v; });
+  var frag = {};
+  location.hash.replace(/^#/, '').split('&').forEach(function (pair) { var i = pair.indexOf('='); if (i > 0) frag[pair.slice(0, i)] = decodeURIComponent(pair.slice(i + 1)); });
+  if (!/^framehome-ratings-[A-Za-z0-9]{16,40}$/.test(frag.t || '') || !/^[A-Za-z0-9_-]{43}$/.test(frag.k || '')) { document.body.className = 'no-channel'; return; }
+  try { history.replaceState(null, '', location.pathname); } catch (e) { /* keep */ }
+  var KEYSTORE = 'framehome-omdb-key';
+  function $(id) { return document.getElementById(id); }
+  var keyEl = $('key');
+  try { keyEl.value = localStorage.getItem(KEYSTORE) || ''; } catch (e) { /* private mode */ }
+  if (frag.h === '1') $('keynote').textContent = t('keyOnTv');
+  function apiKey() { return keyEl.value.trim(); }
+  function say(el, text, kind) { el.textContent = text; el.className = 'status' + (kind ? ' ' + kind : ''); }
+  function b64urlDecode(s) { var b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '===='.slice(s.length % 4 || 4)), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  function b64url(a) { var s = ''; for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  var key = b64urlDecode(frag.k);
+  /* keystream block i = SHA-256(key | nonce | i), XORed with the UTF-8 message. */
+  function encrypt(text) {
+    var data = new TextEncoder().encode(text), nonce = crypto.getRandomValues(new Uint8Array(16)), blocks = [], n = Math.ceil(data.length / 32), i;
+    for (i = 0; i < n; i++) {
+      var input = new Uint8Array(key.length + nonce.length + 4);
+      input.set(key); input.set(nonce, key.length);
+      input[input.length - 4] = (i >>> 24) & 255; input[input.length - 3] = (i >>> 16) & 255; input[input.length - 2] = (i >>> 8) & 255; input[input.length - 1] = i & 255;
+      blocks.push(crypto.subtle.digest('SHA-256', input));
+    }
+    return Promise.all(blocks).then(function (list) {
+      var out = new Uint8Array(data.length), j;
+      for (j = 0; j < data.length; j++) out[j] = data[j] ^ new Uint8Array(list[j >> 5])[j & 31];
+      return { code: b64url(out), n: b64url(nonce) };
+    });
+  }
+  /* OMDb answers "Invalid API key!" for a wrong key or one not yet turned on by the email link. When OMDb
+     cannot be reached from here, the key goes anyway and the TV tries it. */
+  function check(k, done) {
+    var x = new XMLHttpRequest();
+    x.open('GET', 'https://www.omdbapi.com/?apikey=' + encodeURIComponent(k) + '&i=tt0111161', true);
+    x.timeout = 12000;
+    x.onload = function () { var j = null; try { j = JSON.parse(x.responseText); } catch (e) { /* not json */ } done(!(j && j.Response === 'False' && /invalid api key|no api key/i.test(j.Error || ''))); };
+    x.onerror = x.ontimeout = function () { done(true); };
+    x.send();
+  }
+  $('send').addEventListener('click', function () {
+    var st = $('status'), send = $('send'), k = apiKey();
+    if (!/^[A-Za-z0-9]{6,40}$/.test(k)) { say(st, t('nokey'), 'warn'); return; }
+    if (!window.crypto || !crypto.subtle) { say(st, t('nocrypto'), 'warn'); return; }
+    send.disabled = true; say(st, t('checking'));
+    check(k, function (ok) {
+      if (!ok) { send.disabled = false; say(st, t('badkey'), 'warn'); return; }
+      try { localStorage.setItem(KEYSTORE, k); } catch (e) { /* private mode */ }
+      say(st, t('sending'));
+      encrypt(JSON.stringify({ k: k })).then(function (m) {
+        var x = new XMLHttpRequest();
+        x.open('POST', 'https://ntfy.sh/' + frag.t, true);
+        x.setRequestHeader('Tags', 'frame-home-ratings');
+        x.onload = function () { if (x.status >= 200 && x.status < 300) say(st, t('sent'), 'ok'); else { send.disabled = false; say(st, t('failed'), 'warn'); } };
+        x.onerror = function () { send.disabled = false; say(st, t('failed'), 'warn'); };
+        x.send(JSON.stringify(m));
+      }, function () { send.disabled = false; say(st, t('nocrypto'), 'warn'); });
+    });
+  });
+}());
+</script>
+</body>
+</html>

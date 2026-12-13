@@ -273,7 +273,7 @@
     this.decided[id] = pinned.length ? pinned.concat(got) : got;
     return this.decided[id];
   };
-  /* by[n] = [{s, e, t, d}] sorted by start, merged into what earlier files gave. all[id] = {id, name, n}
+  /* by[n] = [{s, e, t, d, and o, y, g, x when the guide has them}] sorted by start, merged into what earlier files gave. all[id] = {id, name, n}
      counts every guide channel's programmes, for pairing a channel by hand. */
   function scan(text, matcher, by, done, all) {
     var first = text.indexOf('<programme'), head = first < 0 ? text : text.slice(0, first), m, re, now = Date.now(), from = now - KEEP_BEFORE, to = now + KEEP_AFTER, found = 0, ids = [];
@@ -290,7 +290,7 @@
     re = /<programme\b([^>]*)>([\s\S]*?)<\/programme>/g;
     re.lastIndex = first;
     (function step() {
-      var until = Date.now() + SLICE, count = 0, ns, s, e, t, d, tm, i, cid;
+      var until = Date.now() + SLICE, count = 0, ns, s, e, t, d, tm, i, cid, x;
       for (;;) {
         if (++count % 256 === 0 && Date.now() >= until) break;
         m = re.exec(text);
@@ -306,11 +306,26 @@
         if (!t) continue;
         tm = /<desc\b[^>]*>([\s\S]*?)<\/desc>/.exec(m[2]);
         d = tm ? unescapeXml(tm[1]).slice(0, 1600) : '';
-        for (i = 0; i < ns.length; i++) (by[ns[i]] = by[ns[i]] || []).push({ s: s, e: isNaN(e) ? 0 : e, t: t, d: d });
+        x = { s: s, e: isNaN(e) ? 0 : e, t: t, d: d };
+        about(x, m[2]);
+        for (i = 0; i < ns.length; i++) (by[ns[i]] = by[ns[i]] || []).push(x);
         found++;
       }
       setTimeout(step, 0);
     }());
+  }
+  /* What finds a film's ratings (assets/ratings.js): the original English title when the guide gives one
+     beside the local title, the year, the director, and whether it is an episode of a series. Only kept
+     when the guide has them, so a guide without them costs nothing. */
+  function about(x, body) {
+    var tm = /<title\b[^>]*\blang=["']en["'][^>]*>([\s\S]*?)<\/title>/.exec(body), o, y, g;
+    o = tm ? unescapeXml(tm[1]).replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+    if (o && o !== x.t) x.o = o;
+    y = /<date>\s*(\d{4})/.exec(body);
+    if (y && +y[1] > 1880 && +y[1] < 2100) x.y = +y[1];
+    g = /<director>([\s\S]*?)<\/director>/.exec(body);
+    if (g) { g = unescapeXml(g[1]).replace(/\s+/g, ' ').trim().slice(0, 60); if (g) x.g = g; }
+    if (/<episode-num\b|<sub-title\b/.test(body)) x.x = 1;
   }
   function tidy(by) {
     var n, list, i, out;

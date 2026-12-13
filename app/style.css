@@ -1869,6 +1869,11 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltg-copy{min-width:0;flex:1}
 .ltg-when{margin:0;font-size:26px;opacity:.72;display:flex;align-items:center;gap:16px}
 .ltg-live{padding:2px 12px;border-radius:9px;background:#e5484d;color:#fff;font-size:20px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:1}
+.ltg-score{display:inline-flex;align-items:center;gap:8px;padding:2px 12px 2px 4px;border-radius:9px;background:rgba(255,255,255,.14);color:#fff;font-size:22px;font-weight:700;opacity:1;font-variant-numeric:tabular-nums}
+.ltg-score b{padding:1px 8px;border-radius:6px;font-size:16px;font-weight:800;letter-spacing:.02em}
+.ltg-score.is-imdb b{background:#f5c518;color:#000}
+.ltg-score.is-meta b{background:#2b2b2b;color:#fff}
+.ltg-score.is-good b{background:#00b33c}.ltg-score.is-mixed b{background:#e6a700;color:#000}.ltg-score.is-bad b{background:#e5302f}
 .ltg-copy h2{margin:6px 0 8px;font-size:46px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ltg-desc{margin:0;font-size:24px;line-height:32px;opacity:.7;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;max-width:1400px}
 .ltg-head{position:absolute;left:96px;right:96px;top:352px;height:44px;font-size:22px;opacity:.7}

@@ -120,6 +120,7 @@ async function page(options = {}) {
     if (url.includes('/framehome-cal-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__calMsg ? JSON.stringify({ id: 'c1', event: 'message', message: current.__calMsg }) + '\n' : '' });
     if (url.includes('/framehome-spotify-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__spotify && current.__spotify.code ? JSON.stringify({ id: 's1', event: 'message', message: JSON.stringify({ code: 'SPcode123' }) }) + '\n' : '' });
     if (url.includes('/framehome-tv-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: [].concat(current.__tvMsg || []).map((m, i) => JSON.stringify({ id: 'v' + (i + 1), event: 'message', message: m }) + '\n').join('') });
+    if (url.includes('/framehome-ratings-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__ratingsMsg ? JSON.stringify({ id: 'r1', event: 'message', message: current.__ratingsMsg }) + '\n' : '' });
     if (url.includes('/framehome-bkk-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__bkkMsg ? JSON.stringify({ id: 'b1', event: 'message', message: current.__bkkMsg }) + '\n' : '' });
     if (url.includes('/framehome-kifli-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__kifli && current.__kifli.code ? JSON.stringify({ id: 'k1', event: 'message', message: JSON.stringify({ code: 'KFcode123' }) }) + '\n' : '' });
     if (url.includes('/framehome-alexa-')) return route.fulfill({ contentType: 'application/x-ndjson', headers: { 'Access-Control-Allow-Origin': '*' }, body: current.__alexa && current.__alexa.code ? JSON.stringify({ id: 'a1', event: 'message', message: JSON.stringify({ code: 'ANtestCode123', domain: 'com' }) }) + '\n' : '' });
@@ -2749,6 +2750,110 @@ try {
     const m = await find();
     const after = await current.evaluate(m => ({ hidden: FrameIPTV.isHidden(m), fav: FrameIPTV.isFav(m), name: FrameIPTV.channel(m).name, stored: JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).hide }), m);
     check('An rtmp:// channel hidden (and made a favourite, renamed) is still so after the app starts again', before.hidden && before.fav && after.hidden && after.fav && after.name === 'Old Flash' && after.stored.includes('rtmp://marks.example/live/stream1'), [before, after]);
+  });
+  await run('Live TV: the guide shows IMDb and Metacritic scores from OMDb, with a key sent from the phone', async () => {
+    await page();
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', calls: [] };
+      window.webapis = { avplay: { open(u) { __av.url = u; __av.calls.push('open'); }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
+        setStreamingProperty() {}, setBufferingParam() {}, play() { __av.calls.push('play'); }, pause() {}, stop() {}, close() {}, getCurrentStreamInfo() { return []; } } };` }));
+    const H = { 'Access-Control-Allow-Origin': '*' }, now = Date.now(), min = 60000, stamp = t => new Date(t + 3600000).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0100';
+    const prog = (a, b, body) => '  <programme start="' + stamp(now + a * min) + '" stop="' + stamp(now + b * min) + '" channel="Film.hu">\n' + body + '  </programme>\n';
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n  <channel id="Film.hu"><display-name>Film Sample</display-name></channel>\n'
+      + prog(-30, 30, '    <title lang="hu">A csendes kikötő</title>\n    <title lang="en">The Quiet Harbour</title>\n    <desc lang="hu">Egy kikötőváros egy hosszú telen át.</desc>\n    <credits>\n      <director>Ann Sample</director>\n      <actor>Bo Example</actor>\n    </credits>\n    <date>2006</date>\n')
+      + prog(30, 90, '    <title lang="hu">Másik történet</title>\n    <title lang="en">Another Story</title>\n    <credits><director>Bob Example</director></credits>\n    <date>2001</date>\n')
+      + prog(90, 150, '    <title lang="hu">Esti híradó</title>\n')
+      + prog(150, 210, '    <title lang="hu">Kórházi napok</title>\n    <title lang="en">Hospital Days</title>\n    <sub-title lang="hu">Az új orvos</sub-title>\n    <episode-num system="onscreen">S2E4</episode-num>\n    <date>2019</date>\n')
+      + '</tv>\n';
+    await current.route('http://rate.example/**', route => { const u = route.request().url();
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U x-tvg-url="http://rate.example/guide.xml.gz"\n#EXTINF:-1 tvg-id="Film.hu" group-title="Films",Film Sample\nhttp://rate.example/live/film.m3u8\n' });
+      if (u.endsWith('.xml.gz')) return route.fulfill({ headers: H, contentType: 'application/octet-stream', body: gzipSync(Buffer.from(xml)) });
+      return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\ns.ts\n' }); });
+    const omdb = [];
+    current.__expectedFailures.push('apikey=wrong123');
+    await current.route('https://www.omdbapi.com/**', route => { const u = new URL(route.request().url()), q = Object.fromEntries(u.searchParams); omdb.push(q);
+      const json = b => route.fulfill({ status: b.Error === 'Invalid API key!' ? 401 : 200, headers: H, contentType: 'application/json', body: JSON.stringify(b) });
+      if (q.apikey !== 'ab12cd34') return json({ Response: 'False', Error: 'Invalid API key!' });
+      if (q.i) return json({ Response: 'True', Title: 'Check', imdbID: q.i });
+      if (q.t === 'The Quiet Harbour' && q.y === '2006') return json({ Response: 'True', Title: q.t, Year: '2006', Director: 'Ann Sample', imdbRating: '7.3', Metascore: '65', imdbID: 'tt0000001' });
+      if (q.t === 'Another Story') return json({ Response: 'True', Title: q.t, Year: '2001', Director: 'Carl Other', imdbRating: '5.0', Metascore: '30', imdbID: 'tt0000002' });
+      if (q.t === 'Hospital Days' && q.type === 'series') return json({ Response: 'True', Title: q.t, Year: '2018–', Director: 'N/A', imdbRating: '8.1', Metascore: 'N/A', imdbID: 'tt0000003' });
+      return json({ Response: 'False', Error: 'Movie not found!' }); });
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://rate.example/list.m3u8', last: 'http://rate.example/live/film.m3u8' }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    const scores = sel => current.evaluate(sel => [...document.querySelectorAll(sel + ' .ltg-score')].map(e => e.textContent + (e.classList.contains('is-good') ? '+' : '')), sel);
+    const title = () => current.evaluate(() => document.querySelector('.ltg-info h2').textContent);
+    const liveSettings = async () => { await group('connections'); await act('conn.livetv'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv'); };
+    const openGuide = async () => { await key(405); await current.waitForFunction(() => window.__av && /film\.m3u8$/.test(__av.url)); await current.waitForFunction(() => FrameIPTV.hasGuide(0), null, { timeout: 15000 }); await key(458); await current.waitForFunction(() => document.querySelector('.ltv-grid.is-on .ltg-info h2')); };
+    await openGuide();
+    await current.waitForTimeout(1100);
+    check('Without an OMDb key the guide shows no scores and asks nobody', (await title()) === 'A csendes kikötő' && !(await scores('.ltg-info')).length && !omdb.length, omdb);
+    await nav('back'); await nav('back');
+    await scene('home'); await liveSettings();
+    check('Settings offer the ratings with what they need', await current.evaluate(() => /Film ratings in the guide: off/.test(document.querySelector('[data-action="livetv.ratings"]').textContent) && /OMDb key/.test(document.querySelector('[data-action="livetv.ratings"]').textContent)));
+    await act('livetv.ratings');
+    await current.waitForFunction(() => document.querySelector('.phone-qr') && document.querySelector('.phone-qr')._payload);
+    let url = await current.evaluate(() => document.querySelector('.phone-qr')._payload), frag = new URLSearchParams(url.split('#')[1]);
+    check('The QR code opens the ratings page with a channel and an encryption key', url.startsWith('https://bathoryalex.github.io/CleanFrame/ratings/#t=framehome-ratings-') && /^[A-Za-z0-9_-]{43}$/.test(frag.get('k')), url);
+    const enc = (keyB64, text) => { const k = Buffer.from(keyB64, 'base64url'), nonce = Buffer.from('0123456789abcdef'), data = Buffer.from(text, 'utf8'), out = Buffer.alloc(data.length);
+      for (let i = 0; i < data.length; i++) { const ctr = Buffer.alloc(4); ctr.writeUInt32BE(Math.floor(i / 32)); out[i] = data[i] ^ createHash('sha256').update(Buffer.concat([k, nonce, ctr])).digest()[i % 32]; }
+      return JSON.stringify({ code: out.toString('base64url'), n: nonce.toString('base64url') }); };
+    current.__ratingsMsg = enc(frag.get('k'), JSON.stringify({ k: 'wrong123' }));
+    await current.waitForFunction(() => /did not accept|nem fogadta el/.test(document.querySelector('.phone-status').textContent), null, { timeout: 15000 });
+    check('A key OMDb refuses is reported and not kept', await current.evaluate(() => !(JSON.parse(localStorage.getItem('cleanframe.ratings.v1') || '{}').key)));
+    await nav('ok');
+    await current.waitForFunction(u => document.querySelector('.phone-qr')._payload && document.querySelector('.phone-qr')._payload !== u, url);
+    url = await current.evaluate(() => document.querySelector('.phone-qr')._payload); frag = new URLSearchParams(url.split('#')[1]);
+    current.__ratingsMsg = enc(frag.get('k'), JSON.stringify({ k: 'ab12cd34' }));
+    await current.waitForFunction(() => /Done|Kész/.test(document.querySelector('.phone-status').textContent), null, { timeout: 15000 });
+    check('A key OMDb takes is kept on the TV', await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.ratings.v1')).key === 'ab12cd34'));
+    current.__ratingsMsg = null; await nav('ok');
+    check('Settings say the ratings are on', await current.evaluate(() => /Film ratings in the guide: on/.test(document.querySelector('[data-action="livetv.ratings"]').textContent)));
+    omdb.length = 0;
+    await scene('home');
+    await openGuide();
+    await current.waitForFunction(() => document.querySelector('.ltg-info .ltg-score'), null, { timeout: 5000 });
+    check('The film in focus shows its IMDb rating and Metascore beside the time, found by its English title and year', same(await scores('.ltg-info'), ['IMDb7.3', 'Metacritic65+']) && omdb.length === 1 && omdb[0].t === 'The Quiet Harbour' && omdb[0].y === '2006' && !omdb[0].type, omdb);
+    await key(457);
+    check('The whole description shows them too', same(await scores('.ltg-more'), ['IMDb7.3', 'Metacritic65+']));
+    await key(457);
+    await nav('right'); await current.waitForTimeout(1300);
+    check('A film of the same title by another director shows no score', (await title()) === 'Másik történet' && !(await scores('.ltg-info')).length && omdb.length === 2 && omdb[1].t === 'Another Story', omdb);
+    await nav('right'); await current.waitForTimeout(1100);
+    check('A programme without an original title or year is not looked up', (await title()) === 'Esti híradó' && omdb.length === 2, omdb);
+    await nav('right');
+    await current.waitForFunction(() => document.querySelector('.ltg-info .ltg-score'), null, { timeout: 5000 });
+    check('An episode is looked up as a series without the year, and shows only the score OMDb has', same(await scores('.ltg-info'), ['IMDb8.1']) && omdb.length === 3 && omdb[2].type === 'series' && !omdb[2].y, omdb);
+    await nav('left', 'left', 'left'); await current.waitForTimeout(1100);
+    check('Moving back shows the known scores at once and asks again for none', same(await scores('.ltg-info'), ['IMDb7.3', 'Metacritic65+']) && omdb.length === 3, omdb);
+    await current.reload(); await ready();
+    await openGuide(); await current.waitForTimeout(1100);
+    check('The scores are kept after a restart, without asking again', same(await scores('.ltg-info'), ['IMDb7.3', 'Metacritic65+']) && omdb.length === 3, omdb);
+    await current.screenshot({ path: out + 'livetv-ratings.jpg', quality: 90 });
+    await nav('back'); await nav('back'); await scene('home'); await liveSettings();
+    check('Settings count what is known and today’s lookups', await current.evaluate(() => /Scores of 2 programmes known · 3 lookups today/.test(document.querySelector('[data-action="livetv.ratings"]').textContent)), await current.evaluate(() => document.querySelector('[data-action="livetv.ratings"]').textContent));
+    await act('livetv.ratingsForget');
+    check('Forgetting the key takes the scores with it', await current.evaluate(() => !JSON.parse(localStorage.getItem('cleanframe.ratings.v1')).key && !localStorage.getItem('cleanframe.ratings.cache.v1') && /: off/.test(document.querySelector('[data-action="livetv.ratings"]').textContent)));
+  });
+  await run('Live TV ratings phone page: tries the OMDb key, then sends it encrypted', async () => {
+    const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [], tried = [];
+    await phone.route('https://ntfy.sh/**', async route => { posts.push({ url: route.request().url(), body: route.request().postData(), tags: route.request().headers()['tags'] }); await route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }); });
+    await phone.route('https://www.omdbapi.com/**', route => { const k = new URL(route.request().url()).searchParams.get('apikey'); tried.push(k);
+      return route.fulfill({ status: k === 'ab12cd34' ? 200 : 401, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body: JSON.stringify(k === 'ab12cd34' ? { Response: 'True', imdbID: 'tt0111161' } : { Response: 'False', Error: 'Invalid API key!' }) }); });
+    const topic = 'framehome-ratings-abcdefghijklmnopqrst', k = Buffer.alloc(32, 5).toString('base64url');
+    try {
+      await phone.goto('file://' + root + 'docs/ratings/index.html#t=' + topic + '&k=' + k);
+      check('The page explains where the free key comes from', await phone.evaluate(() => /omdbapi\.com/.test(document.body.textContent) && document.querySelectorAll('ol li').length === 3));
+      await phone.fill('#key', 'wrong123'); await phone.click('#send');
+      await phone.waitForFunction(() => /does not accept|nem fogadja el/.test(document.getElementById('status').textContent));
+      check('A key OMDb refuses is reported on the phone and not sent', !posts.length && tried[0] === 'wrong123');
+      await phone.fill('#key', ' ab12cd34 '); await phone.click('#send');
+      await phone.waitForFunction(() => /Done|Kész/.test(document.getElementById('status').textContent));
+      const msg = JSON.parse(posts[0].body), key = Buffer.alloc(32, 5), nonce = Buffer.from(msg.n, 'base64url'), data = Buffer.from(msg.code, 'base64url'), dec = Buffer.alloc(data.length);
+      for (let i = 0; i < data.length; i++) { const ctr = Buffer.alloc(4); ctr.writeUInt32BE(Math.floor(i / 32)); dec[i] = data[i] ^ createHash('sha256').update(Buffer.concat([key, nonce, ctr])).digest()[i % 32]; }
+      check('The phone sends the key encrypted, to the TV channel only', posts.length === 1 && posts[0].url === 'https://ntfy.sh/' + topic && posts[0].tags === 'frame-home-ratings' && !/ab12cd34/.test(posts[0].body) && JSON.parse(dec.toString('utf8')).k === 'ab12cd34');
+    } finally { await phone.close(); }
   });
   await run('Live TV: timeshift records to the USB drive and plays back from it', async () => {
     await page();
