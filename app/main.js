@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.5';
+  var APP_VERSION = '0.80.6';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2894,21 +2894,44 @@
     FI.stop();
     clearInterval(lt.shiftTimer); lt.shiftTimer = setInterval(ltShiftTick, 1000);
     lt.shifted = true; lt.st = 'loading'; lt.why = ''; lt.tunedAt = Date.now(); lt.info = null;
-    /* A recording that does not start playing in 15 s: say so and go back to live. */
+    /* A recording that does not start playing in 15 s is set up afresh once, from about where it was to
+       start; then the note says how far it got and live plays again. */
     clearTimeout(lt.shiftWait);
     lt.shiftWait = setTimeout(function () {
+      var r;
       if (top().id !== 'livetv' || lt.now !== n || !lt.shifted || lt.st === 'playing' || lt.paused) return;
-      ltNote(T('Timeshift stopped ({0}): back to live', T('the recording did not start playing'))); lt.forceLive = true; ltTune(n, lt.pg); render();
+      if (lt.shiftTry !== n && (r = SHIFT.range())) { lt.shiftTry = n; ltShiftTo(Math.max(at, ltSmoothAt(r))); return; }
+      lt.shiftTry = -1;
+      ltNote(T('Timeshift stopped ({0}): back to live', T('the recording did not start playing') + ltStartWhy())); lt.forceLive = true; ltTune(n, lt.pg); render();
     }, 15000);
     SHIFT.play(ltScreen, at, function (st, detail) {
       if (top().id !== 'livetv' || lt.now !== n || !lt.shifted) return;
       if (st === 'error') { ltNote(T('Timeshift stopped ({0}): back to live', detail)); lt.forceLive = true; ltTune(n, lt.pg); render(); return; }
       /* Once it has played, waiting for more of the recording is not a recording that does not start. */
-      if (st === 'playing') clearTimeout(lt.shiftWait);
+      if (st === 'playing') { clearTimeout(lt.shiftWait); lt.shiftTry = -1; }
       if (st === lt.st && detail === lt.why) return;
       lt.st = st; lt.why = detail; render();
     }, sound);
     ltBanner(); render();
+  }
+  /* How far a recording that did not start got: no part loaded, parts loaded but no picture, or ready
+     but not playing; with the last error hls.js gave. */
+  /* The hints stay on one line: when they do not fit, the ones marked data-drop go, lowest first
+     (CH ±, then Sound track, then 10 seconds back); each hint keeps its words together (0.80.6). */
+  function ltFitHints(hint) {
+    var w = ltHint.clientWidth, list, i;
+    if (!hint || ltHint._fitFor === hint && ltHint._fitW === w) return;
+    list = [].slice.call(ltHint.querySelectorAll('[data-drop]')).sort(function (a, b) { return +a.getAttribute('data-drop') - +b.getAttribute('data-drop'); });
+    list.forEach(function (e) { e.style.display = ''; });
+    if (!w) { ltHint._fitFor = null; return; }
+    for (i = 0; i < list.length && ltHint.scrollWidth > w + 1; i++) list[i].style.display = 'none';
+    ltHint._fitFor = hint; ltHint._fitW = w;
+  }
+  function ltStartWhy() {
+    var i = SHIFT.startInfo ? SHIFT.startInfo() : null, out;
+    if (!i || i.step === 'none' || i.step === 'setup') return '';
+    out = i.step === 'parts' ? T('no part of it loaded') : i.step === 'decode' ? T('{0} parts loaded, no picture decoded', i.parts) : T('{0} s loaded, the video did not play', i.ahead);
+    return ': ' + out + (i.err ? ' · ' + i.err : '');
   }
   function ltGoLive() { lt.forceLive = true; ltTune(lt.now, lt.pg); render(); }
   /* ---------- a slow server: play from the timeshift recording ----------
@@ -2916,7 +2939,7 @@
      (assets/iptv.js 'slow') plays from the recording on the USB drive, about 30 s behind live, instead of
      on the TV's player: the recorder fetches several parts at once (and starts with what the channel's
      list still offers), and the TV's player no longer takes half of the line. The channel is remembered,
-     so the next time it starts that way: the spinner counts the 20 s in. ▲ (or ▶ at the end) still goes
+     so the next time it starts that way: the spinner counts the first 20 s in (0.80.6: it no longer names them, as the note says 30). ▲ (or ▶ at the end) still goes
      live. Loading more ahead in the TV's own player did not help (0.79.0): it only waited longer. */
   /* LT_SMOOTH: seconds in hand before it plays; LT_BEHIND: how far behind the newest recorded part it plays. */
   var LT_SMOOTH = 20, LT_BEHIND = 30;
@@ -4781,7 +4804,7 @@
   function ltWaitText() {
     var a = lt.recPlay ? null : FI.ahead && FI.ahead();
     if (lt.recPlay) return '';
-    if (lt.smoothWait >= 0 && lt.smoothWait === lt.now) return T('Loading {0} seconds ahead…', LT_SMOOTH) + (lt.smoothHave > 0 ? ' ' + Math.min(99, Math.round(lt.smoothHave / LT_SMOOTH * 100)) + '%' : '');
+    if (lt.smoothWait >= 0 && lt.smoothWait === lt.now) return T('Recording ahead to play from it…') + (lt.smoothHave > 0 ? ' ' + Math.min(99, Math.round(lt.smoothHave / LT_SMOOTH * 100)) + '%' : '');
     if (a && a.secs > 6) return T('Loading {0} seconds ahead…', a.secs) + (a.pct > 0 && a.pct < 100 ? ' ' + Math.round(a.pct) + '%' : '');
     if (lt.st === 'buffering' && FI.stalls()) return T('The server sends the picture late…');
     return Date.now() - lt.tunedAt > 10000 ? T('Still connecting…') : '';
@@ -4855,10 +4878,11 @@
       /* Playing from the recording, the hints go with the banner (▼ brings both back). */
       : lt.shifted ? (!showBanner ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.paused ? 'Go on' : 'Pause')) + '</span><span><span class="remote-key">▲</span>' + esc(T('Live')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
       : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span>' + (ltCanShift() ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
-      : showBanner ? '<span><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span>' + (ltCanShift() ? '<span><span class="remote-key">◀</span>' + esc(T('10 seconds back')) + '</span>' : '') + ltRedHint() + (ltPrev() >= 0 ? '<span><span class="remote-key">BACK</span>' + esc(FI.channel(ltPrev()).name) + '</span><span><span class="remote-key">2× BACK</span>' + esc(T('Home')) + '</span>' : '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
+      : showBanner ? '<span data-drop="1"><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span data-drop="2"><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span>' + (ltCanShift() ? '<span data-drop="3"><span class="remote-key">◀</span>' + esc(T('10 seconds back')) + '</span>' : '') + ltRedHint() + (ltPrev() >= 0 ? '<span class="is-name"><span class="remote-key">BACK</span>' + esc(FI.channel(ltPrev()).name) + '</span><span><span class="remote-key">2× BACK</span>' + esc(T('Home')) + '</span>' : '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
       : lt.st === 'failed' || lt.st === 'reading' ? '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>' : '';
     setHTML(ltHint, hint);
     ltHint.className = 'ltv-hint' + (hint ? ' is-on' : '');
+    ltFitHints(hint);
     if (ltNoteEl) { setHTML(ltNoteEl, esc(lt.note || '')); ltNoteEl.className = 'ltv-note' + (lt.note ? ' is-on' : ''); }
   }
   /* Recordings' own button, right of the group tabs (◀ ▶ from the last tab, ▲ from the first channel

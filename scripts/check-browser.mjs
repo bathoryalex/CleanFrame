@@ -2919,6 +2919,14 @@ try {
     check('The recorded list lists the parts it saved', await current.evaluate(() => { const f = __files['removable_sda1/HomeDeck-timeshift/rec1.m3u8']; const t = new TextDecoder().decode(f.chunks[0]); return /#EXT-X-MEDIA-SEQUENCE:0/.test(t) && /g1p0\.ts\n/.test(t) && /g1p1\.ts\n/.test(t); }));
     await nav('right');
     check('Live with a recording, the hints offer ◀ to go back', /10 seconds back/.test((await look()).hint), (await look()).hint);
+    await current.evaluate(() => { document.querySelector('.ltv-hint').style.right = '420px'; });
+    await nav('right');
+    const fit = await current.evaluate(() => { const h = document.querySelector('.ltv-hint'), sp = [...h.children], vis = sp.filter(e => getComputedStyle(e).display !== 'none');
+      return { fits: h.scrollWidth <= h.clientWidth + 1, oneLine: vis.every(e => e.getBoundingClientRect().height < 50), hidden: sp.filter(e => getComputedStyle(e).display === 'none').map(e => e.getAttribute('data-drop')), shown: vis.map(e => e.textContent) }; });
+    check('Hints that do not fit on the line are left out, CH ± first, and none breaks in two', fit.fits && fit.oneLine && fit.hidden[0] === '1' && fit.shown.some(t => /Channel list/.test(t)), fit);
+    await current.evaluate(() => { document.querySelector('.ltv-hint').style.right = ''; });
+    await nav('right');
+    check('With room again they all come back', await current.evaluate(() => [...document.querySelector('.ltv-hint').children].every(e => getComputedStyle(e).display !== 'none')));
     check('Watching live, the banner does not show the recording', !(await current.evaluate(() => document.querySelector('.ltv-banner .ltv-q.is-rec'))));
     await key(19);
     await current.waitForTimeout(1500);
@@ -2963,6 +2971,15 @@ try {
     await current.waitForTimeout(300);
     r = await look();
     check('▲ goes back to live', !r.video && r.av === 'playing', r);
+    /* A recording that never starts playing (here: the video refuses to play). */
+    await current.evaluate(() => { window.__realPlay = HTMLMediaElement.prototype.play; window.__plays = 0; window.__videos = new Set();
+      HTMLMediaElement.prototype.play = function () { if (this.classList.contains('ltv-shift-video')) { __plays++; __videos.add(this); return Promise.resolve(); } return __realPlay.call(this); }; });
+    await nav('left');
+    await current.waitForFunction(() => /did not start playing/.test(document.getElementById('ltvNote').textContent), null, { timeout: 45000 });
+    const stuck = await current.evaluate(() => ({ note: document.getElementById('ltvNote').textContent, videos: __videos.size, video: !!document.querySelector('video.ltv-shift-video') }));
+    await current.waitForFunction(() => __av.state === 'playing');
+    check('A recording that does not start playing is set up once more, then live plays again and the note says how far it got', /did not start playing: (\d+ s loaded, the video did not play|\d+ parts loaded, no picture decoded|no part of it loaded)/.test(stuck.note) && stuck.videos === 2 && !stuck.video, stuck);
+    await current.evaluate(() => { HTMLMediaElement.prototype.play = window.__realPlay; });
     await current.waitForTimeout(2500);
     await key(19); await current.waitForTimeout(300);
     check('Paused live with a recording, the hints offer ◀ ▶', /◀ ▶10 seconds/.test((await look()).hint), (await look()).hint);
@@ -3171,8 +3188,8 @@ try {
     await current.reload(); await ready();
     const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
     await key(405);
-    await current.waitForFunction(() => /Loading 20 seconds ahead…/.test((document.querySelector('.ltv-status') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
-    check('A channel known to be slow does not start on the TV’s player: the spinner counts 20 seconds in from the recording', await current.evaluate(() => /^Loading 20 seconds ahead…/.test(document.querySelector('.ltv-status').textContent.trim()) && !(window.__av && /lag\.example/.test(__av.url))), await current.evaluate(() => [document.querySelector('.ltv-status').textContent, window.__av && __av.url]));
+    await current.waitForFunction(() => /Recording ahead to play from it…/.test((document.querySelector('.ltv-status') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    check('A channel known to be slow does not start on the TV’s player: the spinner says it records ahead to play from it', await current.evaluate(() => /^Recording ahead to play from it…/.test(document.querySelector('.ltv-status').textContent.trim()) && !(window.__av && /lag\.example/.test(__av.url))), await current.evaluate(() => [document.querySelector('.ltv-status').textContent, window.__av && __av.url]));
     await current.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && v.currentTime > 0.5 && !v.paused; }, null, { timeout: 40000 }).catch(() => {});
     const on = await current.evaluate(() => ({ video: !!document.querySelector('video.ltv-shift-video'), av: window.__av ? __av.url : '', bar: (document.querySelector('.ltv-banner .ltv-shift-time') || {}).textContent || '', at: FrameShift.position(), live: FrameShift.live() }));
     check('Then it plays from the recording, about 30 seconds behind live, with the parts the list offered at once', on.video && !/lag\.example/.test(on.av) && on.live - on.at > 10 && Object.keys(asked).length >= 8 && asked[0] === 1, [on, asked]);

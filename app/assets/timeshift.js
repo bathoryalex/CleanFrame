@@ -519,11 +519,16 @@
         v.addEventListener('waiting', function () { if (!p.gone) emit('buffering'); });
         v.addEventListener('ended', function () { if (!p.gone) emit('ended'); });
         v.addEventListener('error', function () { if (!p.gone) emit('error', v.error ? 'MEDIA_ERR_' + v.error.code : 'video'); });
+        /* A play() refused or lost (while hls.js set the video up again, say) is asked once more as soon as
+           the video can play, unless the viewer paused it or the gate holds it (0.80.6). */
+        v.addEventListener('canplay', function () { if (!p.gone && v.paused && !p.mine && !p.held) { var q = v.play(); if (q && q.catch) q.catch(function () { /* the error event reports it */ }); } });
         host.appendChild(v);
         /* The list keeps growing: hls.js treats it as live, but must not jump to its end by itself. */
         /* On Android the box answers plain requests for the recording's files (io.http), so hls.js loads them itself. */
         p.hls = new Hls({ loader: io.http ? Base : Drive, startPosition: Math.max(0, at - p.origin), liveSyncDurationCount: 1, liveMaxLatencyDurationCount: Infinity, maxBufferLength: 20, backBufferLength: 10, enableWorker: true });
+        p.hls.on(Hls.Events.FRAG_BUFFERED, function () { p.frags = (p.frags || 0) + 1; });
         p.hls.on(Hls.Events.ERROR, function (ev, d) {
+          if (d && d.details) p.lastErr = d.details;
           if (p.gone || !d || !d.fatal) return;
           if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !p.healed) { p.healed = true; p.hls.recoverMediaError(); return; }
           emit('error', d.details || d.type);
@@ -582,6 +587,14 @@
     else v.currentTime = v.currentTime + 0.05;
     p.thawAt = t; p.lastCt = v.currentTime;
   }
+  /* Why a recording has not started playing yet, for the note that says so: how far it got. */
+  function startInfo() {
+    var p = pl, v = p && p.video, a;
+    if (!p) return { step: 'none' };
+    if (!p.hls) return { step: 'setup' };
+    a = v ? ahead(v) : 0;
+    return { step: !p.frags ? 'parts' : v && v.readyState < 2 ? 'decode' : 'play', parts: p.frags || 0, ahead: Math.round(a), state: v ? v.readyState : 0, err: p.lastErr || '' };
+  }
   function stopPlaying() {
     var p = pl;
     pl = null;
@@ -630,6 +643,7 @@
     play: play, playing: function () { return !!pl; }, stopPlaying: stopPlaying,
     /* How often playback paused itself to load (the checks read it). */
     holds: function () { return pl ? pl.holds || 0 : 0; },
+    startInfo: startInfo,
     /* How often the picture stopped on a frame and was restarted (this playback, and all since start). */
     freezes: function () { return pl ? pl.freezes || 0 : 0; },
     allFreezes: function () { return freezes + (pl ? pl.freezes || 0 : 0); },
