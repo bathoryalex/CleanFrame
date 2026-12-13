@@ -785,6 +785,12 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.7
+
+- **A recording that will not play no longer goes round and round.** On the TV, a slow channel whose recording did not play went back to live, was found slow again at once and was sent to the recording again, so the screen showed only the spinner and *Still connecting…*, and the note came and went too fast to read. Now, when the recording fails, the channel plays live and is not sent to the recording again for 10 minutes (or until *Play from the recording* is chosen again in its options), and the note stays 15 s.
+- **While it waits for the recording, the banner says how far it got**, and the chip is redrawn every 2 s: *no part of it loaded*, *N parts loaded, no picture decoded* or *N s loaded, the video did not play*, with the number of separate sound parts and the last hls.js error. A photo of the screen then shows where it stops.
+- **Stuck after it played:** waiting more than 25 s sets the recording up afresh from where it stopped, once; the second time live plays with the note *the recording stopped and did not go on*. Checked in the browser: the chip and the note that stays (with a video that refuses to play). Not checked: the stuck-after-playing restart (no stand-in for a video that stops after it played) and the 10-minute guard against going round.
+
 ## 0.80.6
 
 - **The hints under the banner stay on one line.** Watching a channel with two sound tracks and a recording, nine hints (CH ±, OK, GUIDE, ▶ Sound track, ❚❚, ◀ 10 seconds back, Record, BACK and the channel before, 2× BACK) did not fit, and each broke into two lines. A hint now keeps its words together; when the row does not fit, *CH ± Channels* goes first, then *Sound track*, then *10 seconds back*; the name of the channel before is cut with an ellipsis (at most 360 px).

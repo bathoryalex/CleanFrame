@@ -2975,12 +2975,16 @@ try {
     await current.evaluate(() => { window.__realPlay = HTMLMediaElement.prototype.play; window.__plays = 0; window.__videos = new Set();
       HTMLMediaElement.prototype.play = function () { if (this.classList.contains('ltv-shift-video')) { __plays++; __videos.add(this); return Promise.resolve(); } return __realPlay.call(this); }; });
     await nav('left');
+    await current.waitForFunction(() => [...document.querySelectorAll('.ltv-banner .ltv-q.is-warn')].some(e => /loaded|Waiting for the recording/.test(e.textContent)), null, { timeout: 12000 });
+    check('While it waits for the recording, the banner says how far it got', true);
     await current.waitForFunction(() => /did not start playing/.test(document.getElementById('ltvNote').textContent), null, { timeout: 45000 });
     const stuck = await current.evaluate(() => ({ note: document.getElementById('ltvNote').textContent, videos: __videos.size, video: !!document.querySelector('video.ltv-shift-video') }));
     await current.waitForFunction(() => __av.state === 'playing');
     check('A recording that does not start playing is set up once more, then live plays again and the note says how far it got', /did not start playing: (\d+ s loaded, the video did not play|\d+ parts loaded, no picture decoded|no part of it loaded)/.test(stuck.note) && stuck.videos === 2 && !stuck.video, stuck);
+    await current.waitForTimeout(6000);
+    check('The note stays long enough to read', await current.evaluate(() => /did not start playing/.test(document.getElementById('ltvNote').textContent) && document.getElementById('ltvNote').classList.contains('is-on')));
     await current.evaluate(() => { HTMLMediaElement.prototype.play = window.__realPlay; });
-    await current.waitForTimeout(2500);
+    await current.waitForTimeout(10000);
     await key(19); await current.waitForTimeout(300);
     check('Paused live with a recording, the hints offer ◀ ▶', /◀ ▶10 seconds/.test((await look()).hint), (await look()).hint);
     await nav('right');

@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.6';
+  var APP_VERSION = '0.80.7';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2730,7 +2730,7 @@
     FI.remember(n);
     ltBanner();
     /* A channel known to be slow plays from the recording (ltSmoothStart), unless live was asked for. */
-    if (!lt.forceLive && ltSmoothOn() && FI.isSlow(c.url)) { FI.stop(); ltSmoothStart(n, g); return; }
+    if (!lt.forceLive && ltSmoothOn() && FI.isSlow(c.url) && !ltShiftBad(c.url)) { FI.stop(); ltSmoothStart(n, g); return; }
     lt.forceLive = false;
     /* After a while the spinner says it is still trying. */
     clearTimeout(lt.slowTimer);
@@ -2881,6 +2881,8 @@
   /* Once a second the bar and the time behind live move on, without drawing the rest again. */
   function ltShiftTick() {
     var el = ltBannerEl && ltBannerEl.querySelector('.ltv-shift'), html, rp = lt.recPlay;
+    /* Waiting for the recording: the banner's chip with how far it got is drawn again every 2 s. */
+    if (lt.shifted && lt.st !== 'playing' && !lt.paused && top().id === 'livetv' && Date.now() - (lt.diagAt || 0) > 2000) { lt.diagAt = Date.now(); render(); return; }
     if (rp && Date.now() - rp.saved > 10000) { rp.saved = Date.now(); ltRecSavePos(rp); }
     if (!el || top().id !== 'livetv') return;
     html = ltShiftBar();
@@ -2902,13 +2904,25 @@
       if (top().id !== 'livetv' || lt.now !== n || !lt.shifted || lt.st === 'playing' || lt.paused) return;
       if (lt.shiftTry !== n && (r = SHIFT.range())) { lt.shiftTry = n; ltShiftTo(Math.max(at, ltSmoothAt(r))); return; }
       lt.shiftTry = -1;
-      ltNote(T('Timeshift stopped ({0}): back to live', T('the recording did not start playing') + ltStartWhy())); lt.forceLive = true; ltTune(n, lt.pg); render();
+      ltShiftFailed(n, T('the recording did not start playing') + ltStartWhy());
     }, 15000);
     SHIFT.play(ltScreen, at, function (st, detail) {
       if (top().id !== 'livetv' || lt.now !== n || !lt.shifted) return;
-      if (st === 'error') { ltNote(T('Timeshift stopped ({0}): back to live', detail)); lt.forceLive = true; ltTune(n, lt.pg); render(); return; }
+      if (st === 'error') { clearTimeout(lt.stallWait); lt.stallWait = null; ltShiftFailed(n, detail + ltStartWhy()); return; }
       /* Once it has played, waiting for more of the recording is not a recording that does not start. */
-      if (st === 'playing') { clearTimeout(lt.shiftWait); lt.shiftTry = -1; }
+      if (st === 'playing') { clearTimeout(lt.shiftWait); lt.shiftTry = -1; clearTimeout(lt.stallWait); lt.stallWait = null; }
+      /* Stuck after it played: 25 s without going on sets it up afresh from where it stopped, once; the
+         second time live plays again with the note (0.80.7). */
+      if (st === 'buffering' && SHIFT.startInfo && SHIFT.startInfo().started && !lt.stallWait) {
+        lt.stallWait = setTimeout(function () {
+          var pos;
+          lt.stallWait = null;
+          if (top().id !== 'livetv' || lt.now !== n || !lt.shifted || lt.st === 'playing' || lt.paused) return;
+          if (lt.stallTry !== n) { lt.stallTry = n; pos = SHIFT.position(); ltShiftTo(pos > 0 ? pos : at); return; }
+          lt.stallTry = -1;
+          ltShiftFailed(n, T('the recording stopped and did not go on') + ltStartWhy());
+        }, 25000);
+      }
       if (st === lt.st && detail === lt.why) return;
       lt.st = st; lt.why = detail; render();
     }, sound);
@@ -2931,8 +2945,19 @@
     var i = SHIFT.startInfo ? SHIFT.startInfo() : null, out;
     if (!i || i.step === 'none' || i.step === 'setup') return '';
     out = i.step === 'parts' ? T('no part of it loaded') : i.step === 'decode' ? T('{0} parts loaded, no picture decoded', i.parts) : T('{0} s loaded, the video did not play', i.ahead);
-    return ': ' + out + (i.err ? ' · ' + i.err : '');
+    return ': ' + out + (i.sound ? ' · ' + T('sound parts: {0}', i.sound) : '') + (i.err ? ' · ' + i.err : '');
   }
+  /* The recording would not play this channel: live again, with a note that stays 15 s, and the channel
+     is not sent to the recording again for 10 minutes (it went round and round, 0.80.6), unless it is
+     chosen by hand in the channel's options. */
+  function ltShiftFailed(n, why) {
+    var c = FI.channel(n);
+    clearTimeout(lt.shiftWait); clearTimeout(lt.stallWait); lt.stallWait = null;
+    if (c) lt.shiftBad = { url: c.url, at: Date.now() };
+    ltNote(T('Timeshift stopped ({0}): back to live', why), 15000);
+    lt.forceLive = true; ltTune(n, lt.pg); render();
+  }
+  function ltShiftBad(url) { return !!(lt.shiftBad && lt.shiftBad.url === url && Date.now() - lt.shiftBad.at < 600000); }
   function ltGoLive() { lt.forceLive = true; ltTune(lt.now, lt.pg); render(); }
   /* ---------- a slow server: play from the timeshift recording ----------
      With Load ahead on automatic and Timeshift on, a channel whose server keeps sending the picture late
@@ -2967,11 +2992,12 @@
     var on = FI.setSlow(FI.channel(n).url, !FI.isSlow(FI.channel(n).url));
     if (n !== lt.now) return;
     ltSmoothStop();
-    if (on) { lt.forceLive = false; ltTune(n, lt.pg); } else { lt.forceLive = true; ltTune(n, lt.pg); }
+    if (on) { lt.forceLive = false; lt.shiftBad = null; ltTune(n, lt.pg); } else { lt.forceLive = true; ltTune(n, lt.pg); }
     render();
   }
   function ltSlow(n) {
     var r;
+    if (ltShiftBad(FI.channel(n).url)) return;
     if (!ltSmoothOn()) {
       if (FI.buffer() === 0 && SHIFT) ltNote(T(TB('This channel’s server sends the picture late. With Timeshift to a USB drive on, HomeDeck plays such a channel from the drive, a little behind live, so it does not stop.', 'This channel’s server sends the picture late. With Timeshift on, HomeDeck plays such a channel from the recording, a little behind live, so it does not stop.')));
       return;
@@ -3007,6 +3033,8 @@
     n = SHIFT.freezes(); st = SHIFT.status();
     if (n) out += '<span class="ltv-q is-warn">' + esc(T('Picture restarted: {0}', n)) + '</span>';
     if (st.changes) out += '<span class="ltv-q">' + esc(T('Quality changes: {0}', st.changes)) + '</span>';
+    /* While it waits for the recording, how far it got, so a photo of the screen says why (0.80.7). */
+    if (lt.st !== 'playing' && !lt.paused && Date.now() - lt.tunedAt > 5000 && SHIFT.startInfo) out += '<span class="ltv-q is-warn">' + esc(ltStartWhy().replace(/^: /, '') || T('Waiting for the recording')) + '</span>';
     return out;
   }
   /* In the banner's corner: why nothing is recorded (always), or how much is (paused or playing from it). */
@@ -3022,9 +3050,9 @@
     return '<span class="ltv-q is-rec">' + esc(sec ? T('REC {0}', Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + sec % 60) : T('REC starting')) + '</span>';
   }
   /* A short note over the picture (the toasts of Home sit under Live TV). */
-  function ltNote(text) {
+  function ltNote(text, ms) {
     lt.note = text; clearTimeout(lt.noteTimer);
-    lt.noteTimer = setTimeout(function () { lt.note = ''; lt.noteTimer = null; if (top().id === 'livetv') render(); }, 5000);
+    lt.noteTimer = setTimeout(function () { lt.note = ''; lt.noteTimer = null; if (top().id === 'livetv') render(); }, ms || 5000);
     render();
   }
   /* Why ◀ and ▶ cannot move: timeshift is off, or what keeps it from recording this channel. */

@@ -526,7 +526,7 @@
         /* The list keeps growing: hls.js treats it as live, but must not jump to its end by itself. */
         /* On Android the box answers plain requests for the recording's files (io.http), so hls.js loads them itself. */
         p.hls = new Hls({ loader: io.http ? Base : Drive, startPosition: Math.max(0, at - p.origin), liveSyncDurationCount: 1, liveMaxLatencyDurationCount: Infinity, maxBufferLength: 20, backBufferLength: 10, enableWorker: true });
-        p.hls.on(Hls.Events.FRAG_BUFFERED, function () { p.frags = (p.frags || 0) + 1; });
+        p.hls.on(Hls.Events.FRAG_BUFFERED, function (ev, d) { p.frags = (p.frags || 0) + 1; if (d && d.frag && d.frag.type === 'audio') p.afrags = (p.afrags || 0) + 1; });
         p.hls.on(Hls.Events.ERROR, function (ev, d) {
           if (d && d.details) p.lastErr = d.details;
           if (p.gone || !d || !d.fatal) return;
@@ -593,7 +593,7 @@
     if (!p) return { step: 'none' };
     if (!p.hls) return { step: 'setup' };
     a = v ? ahead(v) : 0;
-    return { step: !p.frags ? 'parts' : v && v.readyState < 2 ? 'decode' : 'play', parts: p.frags || 0, ahead: Math.round(a), state: v ? v.readyState : 0, err: p.lastErr || '' };
+    return { step: !p.frags ? 'parts' : v && v.readyState < 2 ? 'decode' : 'play', parts: p.frags || 0, sound: p.afrags || 0, ahead: Math.round(a), state: v ? v.readyState : 0, held: !!p.held, started: !!p.started, err: p.lastErr || '' };
   }
   function stopPlaying() {
     var p = pl;
