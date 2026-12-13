@@ -2218,6 +2218,20 @@ try {
     await current.waitForFunction(() => /fn\.m3u8$/.test(__av.url) && document.querySelector('.ltv-banner.is-on .ltv-q.is-audio'));
     check('Three tracks: the banner names the one playing and says how many there are', await chip() === 'Hungarian · 3 sound tracks', await chip());
     check('The hints offer ▶ for the sound track', /▶Sound track/.test(await hint()), await hint());
+    /* A narrower row (the TV's, with the channel before named): hints go, CH ± first, before the name
+       of the channel before gives way; its BACK key is never cut (it shrank to "BA" on the TV). */
+    await current.evaluate(() => { document.querySelector('.ltv-hint').style.right = '640px'; });
+    await key(457); await current.waitForTimeout(300);
+    const nm = await current.evaluate(() => { const h = document.querySelector('.ltv-hint'), sp = [...h.children], vis = sp.filter(e => getComputedStyle(e).display !== 'none'), n = h.querySelector('.is-name'), k = n.querySelector('.remote-key').getBoundingClientRect(), b = n.getBoundingClientRect(), t = n.querySelector('.ltv-hname');
+      return { fits: h.scrollWidth <= h.clientWidth + 1, hidden: sp.filter(e => getComputedStyle(e).display === 'none').map(e => e.getAttribute('data-drop')), key: k.left >= b.left - 1 && k.right <= b.right + 1 && k.width > 40, name: t.textContent, full: t.scrollWidth <= t.clientWidth + 1, shown: vis.map(e => e.textContent) }; });
+    check('With little room the other hints go first, CH ± first; the BACK key and the channel before stay whole', nm.fits && nm.hidden[0] === '1' && nm.key && nm.full && nm.name === 'Harbour News', nm);
+    await current.evaluate(() => { document.querySelector('.ltv-hint').style.right = '1560px'; });
+    await key(457); await current.waitForTimeout(300);
+    const nm2 = await current.evaluate(() => { const h = document.querySelector('.ltv-hint'), n = h.querySelector('.is-name'), k = n.querySelector('.remote-key').getBoundingClientRect(), b = n.getBoundingClientRect(), t = n.querySelector('.ltv-hname');
+      return { key: k.left >= b.left - 1 && k.right <= b.right + 1 && k.width > 40, cut: t.scrollWidth > t.clientWidth, ell: getComputedStyle(t).textOverflow, hidden: [...h.children].filter(e => getComputedStyle(e).display === 'none').length, drops: h.querySelectorAll('[data-drop]').length }; });
+    check('With no room even then, only the name is cut with an ellipsis, the BACK key stays whole', nm2.key && nm2.cut && nm2.ell === 'ellipsis' && nm2.hidden === nm2.drops, nm2);
+    await current.evaluate(() => { document.querySelector('.ltv-hint').style.right = ''; });
+    await key(457); await current.waitForTimeout(300);
     await current.waitForFunction(() => document.querySelector('.ltv-banner.is-on .ltv-epg-next'));
     const clear = await current.evaluate(() => { const t = document.querySelector('.ltv-banner .ltv-epg-nt'), m = document.querySelector('.ltv-banner .ltv-bmeta').getBoundingClientRect();
       const r = document.createRange(); r.selectNodeContents(t); const box = t.getBoundingClientRect(), text = r.getBoundingClientRect();

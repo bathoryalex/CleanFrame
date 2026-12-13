@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.11';
+  var APP_VERSION = '0.80.12';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2933,12 +2933,18 @@
   /* The hints stay on one line: when they do not fit, the ones marked data-drop go, lowest first
      (CH ±, then Sound track, then 10 seconds back); each hint keeps its words together (0.80.6). */
   function ltFitHints(hint) {
-    var w = ltHint.clientWidth, list, i;
+    var w = ltHint.clientWidth, list, i, name;
     if (!hint || ltHint._fitFor === hint && ltHint._fitW === w) return;
     list = [].slice.call(ltHint.querySelectorAll('[data-drop]')).sort(function (a, b) { return +a.getAttribute('data-drop') - +b.getAttribute('data-drop'); });
     list.forEach(function (e) { e.style.display = ''; });
     if (!w) { ltHint._fitFor = null; return; }
+    /* Measured with the channel's name at its full width: the name gives way (with an ellipsis) only
+       when the row still does not fit with every droppable hint gone (on the TV it shrank to "BA"
+       while the others stayed, 0.80.12). */
+    name = ltHint.querySelector('.ltv-hname');
+    if (name) name.style.maxWidth = '';
     for (i = 0; i < list.length && ltHint.scrollWidth > w + 1; i++) list[i].style.display = 'none';
+    if (name && ltHint.scrollWidth > w + 1) name.style.maxWidth = Math.max(60, Math.min(360, name.offsetWidth) - (ltHint.scrollWidth - w) - 1) + 'px';
     ltHint._fitFor = hint; ltHint._fitW = w;
   }
   function ltStartWhy() {
@@ -4928,7 +4934,7 @@
       /* Playing from the recording, the hints go with the banner (▼ brings both back). */
       : lt.shifted ? (!showBanner ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.paused ? 'Go on' : 'Pause')) + '</span><span><span class="remote-key">▲</span>' + esc(T('Live')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
       : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span>' + (ltCanShift() ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
-      : showBanner ? '<span data-drop="1"><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span data-drop="2"><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span>' + (ltCanShift() ? '<span data-drop="3"><span class="remote-key">◀</span>' + esc(T('10 seconds back')) + '</span>' : '') + ltRedHint() + (ltPrev() >= 0 ? '<span class="is-name"><span class="remote-key">BACK</span>' + esc(FI.channel(ltPrev()).name) + '</span><span><span class="remote-key">2× BACK</span>' + esc(T('Home')) + '</span>' : '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
+      : showBanner ? '<span data-drop="1"><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span data-drop="2"><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span>' + (ltCanShift() ? '<span data-drop="3"><span class="remote-key">◀</span>' + esc(T('10 seconds back')) + '</span>' : '') + ltRedHint() + (ltPrev() >= 0 ? '<span class="is-name"><span class="remote-key">BACK</span><span class="ltv-hname">' + esc(FI.channel(ltPrev()).name) + '</span></span><span><span class="remote-key">2× BACK</span>' + esc(T('Home')) + '</span>' : '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
       : lt.st === 'failed' || lt.st === 'reading' ? '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>' : '';
     setHTML(ltHint, hint);
     ltHint.className = 'ltv-hint' + (hint ? ' is-on' : '');

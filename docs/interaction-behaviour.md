@@ -785,6 +785,10 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.12
+
+- **The name of the channel before no longer squeezes its BACK key.** On the TV, with nine hints and the channel before named, the last hint shrank to *BA*: the name gave way before any hint was left out, and the key went with it. Now the row is first fitted with the name at full width (at most 360 px), leaving out *CH ± Channels*, then *Sound track*, then *10 seconds back*; only if it still does not fit is the name cut, with an ellipsis, and the BACK key stays whole. Checked in the browser at two narrower widths.
+
 ## 0.80.11
 
 - **The recorder's notes no longer run over the banner.** On the TV the notes of 0.80.9–0.80.10 (parts missing, download time, last error, how far it got) filled the banner's corner and ran over the channel's number, name and programme. Playing from the recording, they now sit in a row of their own above the bar, right-aligned, wrapping onto a second line, on a dark ground.

@@ -1840,7 +1840,9 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-hint .remote-key{margin-right:10px}
 .ltv-hint{right:96px;overflow:hidden;padding:6px 0;margin-bottom:-6px}
 .ltv-hint>span{flex:none;white-space:nowrap}
-.ltv-hint>span.is-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:360px}
+.ltv-hint>span.is-name{display:flex;align-items:baseline}
+.ltv-hint>span.is-name>.remote-key{flex:none}
+.ltv-hname{display:block;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 0.65: spinner, pause, marks, options and the programme table */
 .ltv-spin{display:inline-flex;flex-direction:column;align-items:center;gap:26px}
 .ltv-spin svg{width:120px;height:120px;padding:22px;border-radius:50%;background:rgba(12,12,12,.62);animation:ltv-turn 1.1s linear infinite;will-change:transform;filter:drop-shadow(0 6px 24px rgba(0,0,0,.45))}
