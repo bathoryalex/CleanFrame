@@ -296,7 +296,7 @@
     r.tracks.forEach(function (x) {
       x.got = x.got || [];
       held += x.got.length;
-      if (x.queue.length - (x.allow || 0) > BEHIND && queued(x.queue.slice(x.allow || 0)) > BEHIND_S) { r.behind++; x.queue = x.queue.slice(-2); x.allow = 0; if (alone) x.queue[0].disc = true; }
+      if (x.queue.length - (x.allow || 0) > BEHIND && queued(x.queue.slice(x.allow || 0)) > BEHIND_S) { r.behind++; miss(r, x, 'skip', x.queue.length - 2); x.queue = x.queue.slice(-2); x.allow = 0; if (alone) x.queue[0].disc = true; }
     });
     while (!r.done && r.inflight < PAR && held < PAR + 3) {
       t = null;
@@ -310,6 +310,18 @@
     r.busy = r.inflight > 0 || r.writing;
     if (r.done && !r.busy) closeLists(r);
   }
+  /* What the recording misses, by track (picture v, sound a) and why: lost (its download failed three
+     times) or skipped (the recorder was too far behind); shown while it plays from the recording (0.80.9). */
+  function miss(r, t, why, n) {
+    var k = (t.kind === 'v' ? 'v' : 'a') + why;
+    r.miss = r.miss || {}; r.miss[k] = (r.miss[k] || 0) + n;
+  }
+  /* How long a picture part took to download against its length (failed: 9), and its running average. */
+  function pace(r, t, err, asked, s) {
+    var x = err ? 9 : (now() - asked) / Math.max(500, s.dur * 1000);
+    if (!err) r.pace = r.pace ? r.pace * 0.7 + x * 0.3 : x;
+    return x;
+  }
   function fetchPart(r, t, s) {
     var e = { s: s, st: 'wait', buf: null, tries: 0 };
     t.got.push(e); r.inflight = (r.inflight || 0) + 1;
@@ -321,7 +333,8 @@
       e.tries++;
       get(s.url, 'arraybuffer', 30000, function (err, buf) {
         if (r.gone) return;
-        if (t.kind === 'v') judge(r, t, err ? 9 : (now() - asked) / Math.max(500, s.dur * 1000));
+        if (t.kind === 'v') judge(r, t, pace(r, t, err, asked, s));
+        if (err) r.lastErr = err;
         if (err && e.tries < TRIES && !r.done) { setTimeout(function () { if (!r.gone) ask(); }, 1000); return; }
         r.inflight--;
         e.st = err ? 'lost' : 'ok'; e.buf = err ? null : buf;
@@ -335,7 +348,8 @@
     r.dl = (r.dl || 0) + 1; name = r.sname + 'dl' + r.dl + '.part';
     r.io.fetch(s.url, r.dir + '/' + name, 30000, function (err, size) {
       if (r.gone) { if (!err) r.io.drop(r.dir + '/' + name); return; }
-      if (t.kind === 'v') judge(r, t, err ? 9 : (now() - asked) / Math.max(500, s.dur * 1000));
+      if (t.kind === 'v') judge(r, t, pace(r, t, err, asked, s));
+      if (err) r.lastErr = String(err);
       if (err && e.tries < TRIES && !r.done) { setTimeout(function () { if (!r.gone) fetchFile(r, t, e); }, 1000); return; }
       r.inflight--;
       e.st = err ? 'lost' : 'ok'; if (!err) { e.file = name; e.size = size || 0; }
@@ -349,7 +363,7 @@
     r.tracks.forEach(function (x) { var h = x.got && x.got[0]; if (h && h.st !== 'wait' && (!t || h.s.at < t.got[0].s.at)) t = x; });
     if (!t) return;
     e = t.got.shift(); s = e.s;
-    if (e.st === 'lost') { r.lost = (r.lost || 0) + 1; if (alone) gapAfter(t); writeNext(r); return; }
+    if (e.st === 'lost') { r.lost = (r.lost || 0) + 1; miss(r, t, 'lost', 1); if (alone) gapAfter(t); writeNext(r); return; }
     name = t.prefix + t.n + '.' + t.ext; at = now();
     r.writing = true; r.busy = true;
     (e.file ? function (cb) { r.io.move(r.dir + '/' + e.file, r.dir + '/' + name, cb); } : function (cb) { r.io.write(r.dir, name, [new Uint8Array(e.buf)], cb); })(function (e2) {
@@ -661,7 +675,7 @@
       var none = drive.state === 'none';
       if (!rec) return { on: on(), drive: drive.root, why: none ? drive.why : '', detail: none ? drive.detail : '', seconds: 0 };
       var r = range();
-      return { on: on(), drive: drive.root, why: rec.why || (none ? drive.why : ''), detail: rec.why ? rec.detail || '' : none ? drive.detail : '', seconds: r ? r.end - r.start : 0, mbps: rec.wroteMs ? rec.wrote / 1048.576 / rec.wroteMs : 0, skipped: rec.behind + (rec.lost || 0), tracks: rec.tracks.length, level: rec.vars.length > 1 ? rec.vars[rec.vi].bw : 0, best: rec.vars.length > 1 ? rec.vars[0].bw : 0, lower: rec.downs, changes: rec.downs + (rec.ups || 0), freezes: window.FrameShift.allFreezes() };
+      return { on: on(), drive: drive.root, why: rec.why || (none ? drive.why : ''), detail: rec.why ? rec.detail || '' : none ? drive.detail : '', seconds: r ? r.end - r.start : 0, mbps: rec.wroteMs ? rec.wrote / 1048.576 / rec.wroteMs : 0, skipped: rec.behind + (rec.lost || 0), tracks: rec.tracks.length, level: rec.vars.length > 1 ? rec.vars[rec.vi].bw : 0, best: rec.vars.length > 1 ? rec.vars[0].bw : 0, lower: rec.downs, changes: rec.downs + (rec.ups || 0), freezes: window.FrameShift.allFreezes(), miss: rec.miss || {}, lastErr: rec.lastErr || '', pace: rec.pace || 0 };
     },
     /* The latest part's end: about where live is, as recorded. lag: how far the TV's player plays
        behind the newest part (it starts about three parts back). */

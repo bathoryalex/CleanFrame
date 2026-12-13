@@ -3148,6 +3148,7 @@ try {
     const names = list.match(/g1p\d+\.ts/g) || [];
     check('Parts that each take longer than their length still all arrive, in order, with no gap', names.length >= 8 && names.length === new Set(names).size && !/#EXT-X-DISCONTINUITY\n/.test(list) && !st.skipped, [names, st.skipped, asked, list]);
     check('A part that fails is asked for again and kept', asked[4] === 2 && names.length >= 8, asked);
+    check('The recorder tells how long a picture part takes against its length, and the last download error; nothing missing', st.pace > 1.2 && st.pace < 2.5 && st.lastErr === 'HTTP 500' && !Object.keys(st.miss).length, st);
     await nav('back'); await nav('back');
   });
   await run('Live TV: a channel whose server keeps sending late plays from the USB recording, about 30 s behind live', async () => {

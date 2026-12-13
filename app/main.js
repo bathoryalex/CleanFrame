@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.8';
+  var APP_VERSION = '0.80.9';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3038,10 +3038,18 @@
     if (n) out += '<span class="ltv-q is-warn">' + esc(T('Picture restarted: {0}', n)) + '</span>';
     if (st.changes) out += '<span class="ltv-q">' + esc(T('Quality changes: {0}', st.changes)) + '</span>';
     if (SHIFT.jumps && SHIFT.jumps()) out += '<span class="ltv-q">' + esc(T('Gaps skipped: {0}', SHIFT.jumps())) + '</span>';
-    if (st.skipped) out += '<span class="ltv-q">' + esc(T('Parts missing from the recording: {0}', st.skipped)) + '</span>';
+    /* What the recording misses, picture and sound apart, lost or skipped, with the last download error
+       and how long a picture part takes to download against its length (0.80.9). */
+    out += ltMissChip('v', T('Picture parts missing: {0} (lost {1}, skipped {2})')) + ltMissChip('a', T('Sound parts missing: {0} (lost {1}, skipped {2})'));
+    if (st.pace) out += '<span class="ltv-q' + (st.pace > 0.8 ? ' is-warn' : '') + '">' + esc(T('Picture parts download in {0}× their length', st.pace.toFixed(1))) + '</span>';
+    if (st.lastErr && (st.skipped || st.pace > 0.8)) out += '<span class="ltv-q is-warn">' + esc(T('Last download error: {0}', st.lastErr)) + '</span>';
     /* While it waits for the recording, how far it got, so a photo of the screen says why (0.80.7). */
     if (lt.st !== 'playing' && !lt.paused && Date.now() - lt.tunedAt > 5000 && SHIFT.startInfo) out += '<span class="ltv-q is-warn">' + esc(ltStartWhy().replace(/^: /, '') || T('Waiting for the recording')) + '</span>';
     return out;
+  }
+  function ltMissChip(k, text) {
+    var m = SHIFT.status().miss || {}, lost = m[k + 'lost'] || 0, skip = m[k + 'skip'] || 0;
+    return lost + skip ? '<span class="ltv-q is-warn">' + esc(text.replace('{0}', lost + skip).replace('{1}', lost).replace('{2}', skip)) + '</span>' : '';
   }
   /* In the banner's corner: why nothing is recorded (always), or how much is (paused or playing from it). */
   function ltRecChip() {
