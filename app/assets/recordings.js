@@ -16,7 +16,7 @@
    when HomeDeck runs again). ES5 only. */
 (function () {
   'use strict';
-  var KEY = 'cleanframe.recordings.v1', DIR = 'HomeDeck-recordings', EARLY = 60000, LATE = 3 * 60000, TICK = 15000, WAKE = 30000, MARK = 'homedeck.record';
+  var KEY = 'cleanframe.recordings.v1', DIR = 'HomeDeck-recordings', EARLY = 60000, LATE = 3 * 60000, TICK = 15000, WAKE = 30000, MARK = 'homedeck.record', RESUME = 15, TAIL = 30;
   var S = window.FrameShift;
   var state = load(), running = {}, listener = null, guide = null, recIo = null, expandedAt = 0, wakeTimer = 0, wakeAt = 0;
 
@@ -261,7 +261,7 @@
       out.push({ id: x.id, kind: r ? 'rec' : 'plan', u: x.u, c: x.c, t: x.t, d: x.d || '', s: x.s, e: x.e, series: x.series, secs: Math.round(sec), why: r ? r.why : '', starts: x.s - EARLY - now });
     });
     out.sort(function (a, b) { return (a.kind === 'rec' ? 0 : 1) - (b.kind === 'rec' ? 0 : 1) || a.s - b.s; });
-    return out.concat(state.done.map(function (d) { return { id: d.id, kind: d.why ? 'failed' : 'done', u: d.u, c: d.c, t: d.t, d: d.d || '', s: d.s, e: d.e, at: d.at, secs: d.secs, bytes: d.bytes, why: d.why, detail: d.detail || '', note: d.note || '' }; }));
+    return out.concat(state.done.map(function (d) { return { id: d.id, kind: d.why ? 'failed' : 'done', pos: d.pos || 0, u: d.u, c: d.c, t: d.t, d: d.d || '', s: d.s, e: d.e, at: d.at, secs: d.secs, bytes: d.bytes, why: d.why, detail: d.detail || '', note: d.note || '' }; }));
   }
   function remove(id) {
     var at = byId(state.done, id), d = at >= 0 ? state.done[at] : null;
@@ -270,6 +270,16 @@
     persist(); tell();
     if (d.dir && d.list) folder(function (why) { if (!why) S.remove(recIo, d.dir, d); });
     return true;
+  }
+  /* Where playing stopped, to go on from there next time (0: from the start). Near either end it is
+     forgotten: a recording watched to its end starts again from the start. */
+  function setPos(id, secs) {
+    var d = state.done[byId(state.done, id)], keep;
+    if (!d) return;
+    keep = secs > RESUME && (!d.secs || secs < d.secs - TAIL) ? Math.round(secs) : 0;
+    if ((d.pos || 0) === keep) return;
+    if (keep) d.pos = keep; else delete d.pos;
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* this session only */ }
   }
   function play(host, id, at, on) {
     var d = state.done[byId(state.done, id)];
@@ -289,13 +299,15 @@
     add: add, addSeries: addSeries, cancel: cancel, cancelSeries: cancelSeries,
     /* The plan for this programme (u: channel address, s: its start), the series of a title. */
     planned: planned, seriesOf: seriesOf, isRecording: function (id) { return !!running[id]; },
-    list: list, seriesList: seriesList, remove: remove, play: play, woke: woke,
+    list: list, seriesList: seriesList, remove: remove, play: play, setPos: setPos, woke: woke,
     /* fn(url, from, to) -> the guide's programmes [{ s, e, t }] of that channel, for series. */
     setGuide: function (fn) { guide = fn; expand(true); },
     onChange: function (fn) { listener = fn; },
     tick: tick,
     /* For the browser checks: how early a recording starts and how late it ends (ms). */
     setTiming: function (early, late) { EARLY = early; LATE = late; },
+    /* For the browser checks: from how far in, and until how near the end, a place is kept (s). */
+    setResume: function (from, tail) { RESUME = from; TAIL = tail; },
     count: function () { return state.plans.length + state.done.length; }
   };
 }());

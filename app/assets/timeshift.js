@@ -471,7 +471,8 @@
   function range() { var v = rec && full(rec) ? vid(rec) : null; return v ? { start: v.segs[0].from, end: v.from } : null; }
   /* Moves by `d` seconds within what is recorded; gives the new position, or -1. */
   function seek(d) {
-    var r = pl && !pl.live ? { start: 0, end: length() + 1 } : range(), to;
+    /* In a recording a seek stops 2-3 s short of the end, so a quick ▶ ▶ ▶ does not end it. */
+    var r = pl && !pl.live ? { start: 0, end: length() - 2 } : range(), to;
     if (!pl || !pl.video || !r || r.end <= 1) return -1;
     to = Math.max(r.start + 1, Math.min(r.end - 1, position() + d));
     pl.video.currentTime = Math.max(0, to - pl.origin);
