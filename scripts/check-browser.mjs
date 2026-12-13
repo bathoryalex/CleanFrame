@@ -3088,6 +3088,8 @@ try {
     await current.waitForFunction(() => { const x = document.querySelector('video.ltv-shift-video'); return x && x.currentTime > 1.5 && !x.paused; }, null, { timeout: 25000 });
     const snd = await current.evaluate(() => FrameShift.sound());
     check('Played from the recording, picture and sound play together, with the sound that played live (Hungarian)', !!snd && snd.list.length === 2 && snd.cur === 1 && snd.list[1].lang === 'hu', snd);
+    const info = await current.evaluate(() => FrameShift.startInfo());
+    check('With separate sound, the picture and sound parts are counted apart, and how far each is loaded ahead is known', info.pic > 0 && info.sound > 0 && info.pic + info.sound === info.parts && info.picAhead >= 0 && info.soundAhead >= 0, info);
     await nav('up'); await current.waitForTimeout(300);
     await nav('back'); await nav('back'); await current.waitForTimeout(500);
     check('Leaving Live TV deletes every track of the recording', !(await current.evaluate(() => Object.keys(__files))).some(f => /\.ts$|\.m3u8$/.test(f)));
@@ -3369,6 +3371,22 @@ try {
     await key(19); await current.waitForTimeout(300);
     r = await look();
     check('Pause still pauses it, and it does not count as loading', r.paused && r.holds === 0 && !r.wait, r);
+    /* A gap in what is loaded (seen on the TV: the gate waited for 8 s ahead that never came): held 2 s
+       before it, the video jumps to what is loaded after it, and plays once 8 s are there. */
+    const g = await current.evaluate(() => {
+      const rng = a => ({ length: a.length, start: i => a[i][0], end: i => a[i][1] }), out = [];
+      const v = { currentTime: 10, paused: false, seeking: false, buffered: rng([[0, 10.5], [13, 30]]), pause() { this.paused = true; }, play() { this.paused = false; } };
+      const p = { video: v, started: true }, at = () => ({ held: !!p.held, paused: v.paused, t: v.currentTime, jumps: p.jumps || 0 });
+      FrameShift._gate(p); out.push(at());
+      FrameShift._gate(p); out.push(at());
+      p.heldAt -= 2100; FrameShift._gate(p); out.push(at());
+      FrameShift._gate(p); out.push(at());
+      const w = { currentTime: 10, paused: false, seeking: false, buffered: rng([[0, 10.5]]), pause() { this.paused = true; }, play() { this.paused = false; } }, q = { video: w, started: true };
+      FrameShift._gate(q); q.heldAt -= 5000; FrameShift._gate(q); out.push({ held: !!q.held, t: w.currentTime, jumps: q.jumps || 0 });
+      return out; });
+    check('Before a gap the video holds first, and does not jump at once (a part may still come)', g[0].held && g[0].paused && g[0].t === 10 && g[1].t === 10 && g[1].jumps === 0, g);
+    check('Held 2 s before a gap, it jumps over it, and plays once 8 s are loaded after it', Math.abs(g[2].t - 13.1) < 0.01 && g[2].jumps === 1 && g[2].held && !g[3].held && !g[3].paused, g);
+    check('With nothing loaded after it, it waits and does not jump', g[4].held && g[4].t === 10 && g[4].jumps === 0, g);
     await nav('back'); await nav('back');
   });
   await run('Live TV: timeshift steps down to a lower stream when the best one downloads too slowly', async () => {

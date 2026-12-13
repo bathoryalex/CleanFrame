@@ -785,6 +785,12 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.8
+
+- **A gap in the recording no longer stops playback for good.** On the TV, a slow channel with separate sound stopped playing from the recording with *the recording stopped and did not go on: 0 s loaded, the video did not play · sound parts: 4* and no error from hls.js. The likely cause (not seen on the TV itself): something was loaded after a gap (a part the recorder lost, or the picture's and the sound's parts not meeting), but the video paused itself before the gap, waiting for 8 s loaded ahead, while hls.js steps over a gap only while the video plays and stalls. Now, held 2 s before a gap with something loaded after it, the video jumps over the gap and plays once 8 s are loaded there; the banner counts *Gaps skipped* and *Parts missing from the recording*.
+- **The note says more:** with separate sound, the picture and sound parts loaded and how far each is loaded ahead, and a gap ahead of the play time, so the next photo shows which track runs short.
+- Checked in the browser: the hold, the jump and the wait with nothing after the gap (with a stand-in video), the parts counted apart and each track's loaded time (with a recording with separate sound). Not checked on the TV; if the picture's parts simply stop coming, this does not help, and the note then says so.
+
 ## 0.80.7
 
 - **A recording that will not play no longer goes round and round.** On the TV, a slow channel whose recording did not play went back to live, was found slow again at once and was sent to the recording again, so the screen showed only the spinner and *Still connecting…*, and the note came and went too fast to read. Now, when the recording fails, the channel plays live and is not sent to the recording again for 10 minutes (or until *Play from the recording* is chosen again in its options), and the note stays 15 s.

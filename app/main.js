@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.7';
+  var APP_VERSION = '0.80.8';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2945,7 +2945,11 @@
     var i = SHIFT.startInfo ? SHIFT.startInfo() : null, out;
     if (!i || i.step === 'none' || i.step === 'setup') return '';
     out = i.step === 'parts' ? T('no part of it loaded') : i.step === 'decode' ? T('{0} parts loaded, no picture decoded', i.parts) : T('{0} s loaded, the video did not play', i.ahead);
-    return ': ' + out + (i.sound ? ' · ' + T('sound parts: {0}', i.sound) : '') + (i.err ? ' · ' + i.err : '');
+    /* With separate sound: the parts of each, and how far each is loaded ahead (0.80.8). */
+    if (i.sound) out += ' · ' + T('picture parts: {0}, sound parts: {1}', i.pic, i.sound) + (i.picAhead >= 0 && i.soundAhead >= 0 ? ' · ' + T('picture {0} s, sound {1} s ahead', i.picAhead, i.soundAhead) : '');
+    if (i.gap) out += ' · ' + T('gap of {0} s ahead', i.gap);
+    if (i.jumps) out += ' · ' + T('gaps skipped: {0}', i.jumps);
+    return ': ' + out + (i.err ? ' · ' + i.err : '');
   }
   /* The recording would not play this channel: live again, with a note that stays 15 s, and the channel
      is not sent to the recording again for 10 minutes (it went round and round, 0.80.6), unless it is
@@ -3033,6 +3037,8 @@
     n = SHIFT.freezes(); st = SHIFT.status();
     if (n) out += '<span class="ltv-q is-warn">' + esc(T('Picture restarted: {0}', n)) + '</span>';
     if (st.changes) out += '<span class="ltv-q">' + esc(T('Quality changes: {0}', st.changes)) + '</span>';
+    if (SHIFT.jumps && SHIFT.jumps()) out += '<span class="ltv-q">' + esc(T('Gaps skipped: {0}', SHIFT.jumps())) + '</span>';
+    if (st.skipped) out += '<span class="ltv-q">' + esc(T('Parts missing from the recording: {0}', st.skipped)) + '</span>';
     /* While it waits for the recording, how far it got, so a photo of the screen says why (0.80.7). */
     if (lt.st !== 'playing' && !lt.paused && Date.now() - lt.tunedAt > 5000 && SHIFT.startInfo) out += '<span class="ltv-q is-warn">' + esc(ltStartWhy().replace(/^: /, '') || T('Waiting for the recording')) + '</span>';
     return out;

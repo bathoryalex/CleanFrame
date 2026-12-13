@@ -526,7 +526,7 @@
         /* The list keeps growing: hls.js treats it as live, but must not jump to its end by itself. */
         /* On Android the box answers plain requests for the recording's files (io.http), so hls.js loads them itself. */
         p.hls = new Hls({ loader: io.http ? Base : Drive, startPosition: Math.max(0, at - p.origin), liveSyncDurationCount: 1, liveMaxLatencyDurationCount: Infinity, maxBufferLength: 20, backBufferLength: 10, enableWorker: true });
-        p.hls.on(Hls.Events.FRAG_BUFFERED, function (ev, d) { p.frags = (p.frags || 0) + 1; if (d && d.frag && d.frag.type === 'audio') p.afrags = (p.afrags || 0) + 1; });
+        p.hls.on(Hls.Events.FRAG_BUFFERED, function (ev, d) { p.frags = (p.frags || 0) + 1; if (d && d.frag && d.frag.type === 'audio') p.afrags = (p.afrags || 0) + 1; else p.vfrags = (p.vfrags || 0) + 1; });
         p.hls.on(Hls.Events.ERROR, function (ev, d) {
           if (d && d.details) p.lastErr = d.details;
           if (p.gone || !d || !d.fatal) return;
@@ -557,12 +557,28 @@
     for (i = 0; i < b.length; i++) if (b.start(i) <= t + 0.3 && b.end(i) > t) return b.end(i) - t;
     return 0;
   }
+  /* The next loaded stretch after the one that plays (a gap before it): { start, len }, or null. */
+  function after(v) {
+    var b = v.buffered, t = v.currentTime, i;
+    for (i = 0; i < b.length; i++) if (b.start(i) > t + 0.3 && b.end(i) - b.start(i) >= 0.5) return { start: b.start(i), len: b.end(i) - b.start(i) };
+    return null;
+  }
+  /* A gap in what is loaded (a part the recorder lost, or one track's part missing where the picture
+     and the sound come apart) is not filled later: hls.js loads on after it, and steps over a gap only
+     while the video plays and stalls, never while the gate holds it. So held 2 s before a gap, the
+     video jumps to what is loaded after it (0.80.8; on the TV the gate waited for 8 s ahead that never
+     came, with the sound parts loaded). */
   function gate(p) {
-    var v = p.video, a, q;
+    var v = p.video, a, q, nx;
     if (p.gone || !v || !p.started || p.mine || v.seeking) return;
     a = ahead(v);
-    if (!p.held && !v.paused && a < HOLD) { p.held = true; p.holds = (p.holds || 0) + 1; v.pause(); emit('buffering'); }
-    else if (p.held && a >= GO) { p.held = false; q = v.play(); if (q && q.catch) q.catch(function () { /* the error event reports it */ }); }
+    if (!p.held && !v.paused && a < HOLD) { p.held = true; p.heldAt = Date.now(); p.holds = (p.holds || 0) + 1; v.pause(); emit('buffering'); return; }
+    if (p.held && a < HOLD && Date.now() - (p.heldAt || 0) >= 2000 && (nx = after(v))) {
+      p.jumps = (p.jumps || 0) + 1; p.jumped = Math.round(nx.start - v.currentTime);
+      v.currentTime = nx.start + 0.1; p.heldAt = Date.now();
+      return;
+    }
+    if (p.held && a >= GO) { p.held = false; q = v.play(); if (q && q.catch) q.catch(function () { /* the error event reports it */ }); }
   }
   /* The picture can stop on one frame while the sound goes on (seen on the owner's TV, playing a slow
      channel from the recording). When no new frame is decoded while the play time moves on 1.5 s, the
@@ -589,11 +605,22 @@
   }
   /* Why a recording has not started playing yet, for the note that says so: how far it got. */
   function startInfo() {
-    var p = pl, v = p && p.video, a;
+    var p = pl, v = p && p.video, a, nx;
     if (!p) return { step: 'none' };
     if (!p.hls) return { step: 'setup' };
     a = v ? ahead(v) : 0;
-    return { step: !p.frags ? 'parts' : v && v.readyState < 2 ? 'decode' : 'play', parts: p.frags || 0, sound: p.afrags || 0, ahead: Math.round(a), state: v ? v.readyState : 0, held: !!p.held, started: !!p.started, err: p.lastErr || '' };
+    nx = v ? after(v) : null;
+    return { step: !p.frags ? 'parts' : v && v.readyState < 2 ? 'decode' : 'play', parts: p.frags || 0, sound: p.afrags || 0, pic: p.vfrags || 0, ahead: Math.round(a), state: v ? v.readyState : 0, held: !!p.held, started: !!p.started, err: p.lastErr || '',
+      gap: nx ? Math.round((nx.start - v.currentTime) * 10) / 10 : 0, jumps: p.jumps || 0, picAhead: trackAhead(p, 'video'), soundAhead: trackAhead(p, 'audio') };
+  }
+  /* With separate sound: how far one track (hls.js's 'video' or 'audio') is loaded ahead of the play
+     time, -1 when it cannot be told. The video's own loaded time is where both tracks are. */
+  function trackAhead(p, kind) {
+    var t, b, c = p.video ? p.video.currentTime : 0, i, end = -1;
+    try { t = p.hls.bufferController.tracks[kind]; b = t && t.buffer ? t.buffer.buffered : null; } catch (e) { b = null; }
+    if (!b) return -1;
+    for (i = 0; i < b.length; i++) if (b.start(i) <= c + 0.3 && b.end(i) > c) end = b.end(i) - c;
+    return end < 0 ? 0 : Math.round(end);
   }
   function stopPlaying() {
     var p = pl;
@@ -646,6 +673,9 @@
     startInfo: startInfo,
     /* How often the picture stopped on a frame and was restarted (this playback, and all since start). */
     freezes: function () { return pl ? pl.freezes || 0 : 0; },
+    /* Gaps in what was loaded that the video jumped over (0.80.8). */
+    jumps: function () { return pl ? pl.jumps || 0 : 0; },
+    _gate: gate,
     allFreezes: function () { return freezes + (pl ? pl.freezes || 0 : 0); },
     /* With separate sound: the sound tracks of what plays from the recording, and which one plays. */
     sound: function () { var h = pl && pl.hls; return h && h.audioTracks && h.audioTracks.length > 1 ? { list: h.audioTracks.map(function (t) { return { lang: t.lang || '', name: t.name || '' }; }), cur: h.audioTrack } : null; },
