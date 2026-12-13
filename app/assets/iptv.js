@@ -13,6 +13,10 @@
   if (!P) return;
 
   function okUrl(u) { return typeof u === 'string' && /^https?:\/\/[^\s]+$/i.test(u) && u.length < 2000; }
+  /* A channel's stream address: also rtmp:// and rtsp://, which a playlist may list. Everything kept by
+     channel (favourites, hidden, names, logos, guide pairing, reminders) is kept by it; before 0.80.4 only
+     http(s) ones survived a restart, so a hidden rtmp channel came back. */
+  function okStream(u) { return okUrl(u) || typeof u === 'string' && /^(rtmp|rtsp):\/\/[^\s]+$/i.test(u) && u.length < 2000; }
   /* A GitHub file page (github.com/owner/repo/blob/branch/path) is a web page; the file itself is on
      raw.githubusercontent.com. */
   function rawUrl(u) {
@@ -26,7 +30,7 @@
   function ownOf(a) {
     var out = [], seen = {};
     (a instanceof Array ? a : []).forEach(function (c) {
-      if (!c || !okUrl(c.url) || seen[c.url] || out.length >= MAX_OWN) return;
+      if (!c || !okStream(c.url) || seen[c.url] || out.length >= MAX_OWN) return;
       seen[c.url] = 1;
       out.push({ url: c.url, name: String(c.name || '').slice(0, 120) || nameFromUrl(c.url), logo: okUrl(c.logo) ? c.logo : '' });
     });
@@ -34,14 +38,14 @@
   }
   state.own = ownOf(state.own);
   if (!state.url && !state.own.length) state = { own: [] };
-  if (!okUrl(state.last)) state.last = '';
+  if (!okStream(state.last)) state.last = '';
   /* Favourites and hidden channels, by their stream address. */
-  function marksOf(a) { return (a instanceof Array ? a : []).filter(okUrl).slice(0, 5000); }
+  function marksOf(a) { return (a instanceof Array ? a : []).filter(okStream).slice(0, 5000); }
   state.fav = marksOf(state.fav); state.hide = marksOf(state.hide);
   /* Names typed on the TV and guide channels paired by hand ('-' for none), by stream address. */
   function mapOf(o, max) {
     var out = {}, k, n = 0;
-    if (o && typeof o === 'object') for (k in o) if (o.hasOwnProperty(k) && okUrl(k) && typeof o[k] === 'string' && o[k] && n++ < 2000) out[k] = o[k].slice(0, max);
+    if (o && typeof o === 'object') for (k in o) if (o.hasOwnProperty(k) && okStream(k) && typeof o[k] === 'string' && o[k] && n++ < 2000) out[k] = o[k].slice(0, max);
     return out;
   }
   state.names = mapOf(state.names, 40); state.epg = mapOf(state.epg, 160);
@@ -50,7 +54,7 @@
   /* Reminders for programmes later on: the channel's address, start, end, title and channel name. */
   function remindOf(a) {
     var now = Date.now();
-    return (a instanceof Array ? a : []).filter(function (r) { return r && okUrl(r.u) && typeof r.s === 'number' && typeof r.e === 'number' && r.e > now; }).slice(0, 200)
+    return (a instanceof Array ? a : []).filter(function (r) { return r && okStream(r.u) && typeof r.s === 'number' && typeof r.e === 'number' && r.e > now; }).slice(0, 200)
       .map(function (r) { return { u: r.u, s: r.s, e: r.e, t: String(r.t || '').slice(0, 160), c: String(r.c || '').slice(0, 120) }; });
   }
   state.remind = remindOf(state.remind);
@@ -234,7 +238,7 @@
     var out = [], seen = {}, t = String(text || ''), lines, pending = '', got, i, line, m, before;
     function add(url, name, logo) {
       url = rawUrl(url.replace(/[),.;]+$/, ''));
-      if (!okUrl(url) && !/^(rtmp|rtsp):\/\//i.test(url) || seen[url] || out.length >= 300) return;
+      if (!okStream(url) || seen[url] || out.length >= 300) return;
       seen[url] = 1;
       out.push({ url: url, name: (cleanName(name) || nameFromUrl(url)).slice(0, 120), logo: logo || '', named: !!cleanName(name) });
     }

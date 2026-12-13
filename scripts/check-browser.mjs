@@ -2733,6 +2733,23 @@ try {
     await nav('ok');
   });
 
+  await run('Live TV: a hidden rtmp:// channel stays hidden after a restart, and keeps its other marks', async () => {
+    await page();
+    const H = { 'Access-Control-Allow-Origin': '*' };
+    await current.route('http://marks.example/**', route => route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U\n#EXTINF:-1 group-title="Local",Plain One\nhttp://marks.example/a.m3u8\n#EXTINF:-1 group-title="Local",Flash Era\nrtmp://marks.example/live/stream1\n#EXTINF:-1 group-title="Local",Plain Two\nhttps://marks.example/b.m3u8\n' }));
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://marks.example/list.m3u8' })); });
+    await current.reload(); await ready();
+    await current.evaluate(() => new Promise(ok => FrameIPTV.load(true, ok)));
+    const find = () => current.evaluate(() => FrameIPTV.channels().findIndex(c => c.url === 'rtmp://marks.example/live/stream1'));
+    const n = await find();
+    await current.evaluate(n => { FrameIPTV.toggleHidden(n); FrameIPTV.toggleFav(n); FrameIPTV.rename(n, 'Old Flash'); }, n);
+    const before = await current.evaluate(n => ({ hidden: FrameIPTV.isHidden(n), fav: FrameIPTV.isFav(n) }), n);
+    await current.reload(); await ready();
+    await current.evaluate(() => new Promise(ok => FrameIPTV.load(true, ok)));
+    const m = await find();
+    const after = await current.evaluate(m => ({ hidden: FrameIPTV.isHidden(m), fav: FrameIPTV.isFav(m), name: FrameIPTV.channel(m).name, stored: JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).hide }), m);
+    check('An rtmp:// channel hidden (and made a favourite, renamed) is still so after the app starts again', before.hidden && before.fav && after.hidden && after.fav && after.name === 'Old Flash' && after.stored.includes('rtmp://marks.example/live/stream1'), [before, after]);
+  });
   await run('Live TV: timeshift records to the USB drive and plays back from it', async () => {
     await page();
     /* A drive in memory like the owner's: sda2 refuses every write, sda1 takes them. Non-blocking
