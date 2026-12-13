@@ -2949,11 +2949,11 @@ try {
     await current.evaluate(() => { document.querySelector('.ltv-hint').style.right = ''; });
     await nav('right');
     check('With room again they all come back', await current.evaluate(() => [...document.querySelector('.ltv-hint').children].every(e => getComputedStyle(e).display !== 'none')));
-    check('Watching live, the banner does not show the recording', !(await current.evaluate(() => document.querySelector('.ltv-banner .ltv-q.is-rec'))));
+    check('Watching live, the banner shows neither how much it can rewind nor REC', !(await current.evaluate(() => document.querySelector('.ltv-banner .ltv-q.is-rec, .ltv-banner .ltv-q.is-buf'))));
     await key(19);
     await current.waitForTimeout(1500);
-    const chip = await current.evaluate(() => (document.querySelector('.ltv-banner .ltv-q.is-rec') || {}).textContent || '');
-    check('Paused, the banner says how much is recorded', /^REC 0:\d\d$/.test(chip), chip);
+    const chip = await current.evaluate(() => { const b = document.querySelector('.ltv-banner .ltv-q.is-buf'); return { text: b ? b.textContent : '', icon: !!(b && b.querySelector('svg')), rec: !!document.querySelector('.ltv-banner .ltv-q.is-rec') }; });
+    check('Paused, the banner says how far back it can go (timeshift icon, not REC: nothing is being recorded on purpose)', /^0:\d\d to rewind$/.test(chip.text) && chip.icon && !chip.rec, chip);
     r = await look();
     check('Pause: the TV’s player pauses (live, as before), and the bar shows where it paused and how far behind live, not a box over the picture', r.av === 'paused' && r.pbar && r.track && /^−0:0[1-9]$/.test(r.bar) && !r.status, r);
     await current.screenshot({ path: root + '.local/qa/timeshift-paused.png' });
@@ -3119,7 +3119,7 @@ try {
     check('The recorded lists keep the clock times, and the sound starts with the picture', !!first(vl) && Date.parse(first(al)) <= Date.parse(first(vl)), [vl, al]);
     await current.waitForTimeout(1600);
     await key(19); await current.waitForTimeout(1200);
-    check('Paused, the banner says how much is recorded (no “separate sound” warning)', /^REC 0:\d\d$/.test(await current.evaluate(() => (document.querySelector('.ltv-banner .ltv-q.is-rec') || {}).textContent || '')));
+    check('Paused, the banner says how much is recorded (no “separate sound” warning)', /^0:\d\d to rewind$/.test(await current.evaluate(() => (document.querySelector('.ltv-banner .ltv-q.is-buf') || {}).textContent || '')));
     check('Pause shows the bar over the recording', await current.evaluate(() => !!document.querySelector('.ltv-banner .ltv-shift.is-paused .ltv-shift-bar')));
     await key(415);
     await current.waitForFunction(() => { const x = document.querySelector('video.ltv-shift-video'); return x && x.currentTime > 1.5 && !x.paused; }, null, { timeout: 25000 });
@@ -3774,10 +3774,15 @@ try {
     check('Red: what is on now (Morning Show on Harbour News) records at once, and a note says so', l.some(x => x.kind === 'rec' && x.t === 'Morning Show' && x.c === 'Harbour News')
       && /Recording: Morning Show/.test(await current.evaluate(() => document.body.textContent)), l);
     await nav('left');
+    await current.waitForFunction(() => /^REC$/.test((document.querySelector('.ltv-banner.is-on .ltv-q.is-rec') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    check('While the channel is really being recorded, the banner shows a red REC', await current.evaluate(() => /^REC$/.test((document.querySelector('.ltv-banner.is-on .ltv-q.is-rec') || {}).textContent || '')),
+      await current.evaluate(() => [(document.querySelector('.ltv-banner') || {}).className, (document.querySelector('.ltv-banner .ltv-bmeta') || {}).textContent]));
     check('The hints then offer to stop it', /Stop recording/.test(await current.evaluate(() => document.querySelector('.ltv-hint').textContent)));
     await key(403);
     await current.waitForFunction(() => !FrameRecord.list().some(x => (x.kind === 'rec' || x.kind === 'plan') && x.t === 'Morning Show'), null, { timeout: 10000 });
     check('Red again stops it', /Recording stopped: Morning Show/.test(await current.evaluate(() => document.body.textContent)));
+    await nav('left'); await current.waitForTimeout(300);
+    check('Stopped, the banner shows no REC', await current.evaluate(() => !document.querySelector('.ltv-banner .ltv-q.is-rec')));
     /* In the table, red records the programme focused. */
     await key(458);
     await current.waitForFunction(() => document.querySelector('.ltv-grid.is-on'));

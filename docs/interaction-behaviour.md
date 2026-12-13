@@ -785,6 +785,11 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.17
+
+- **REC means a recording.** The banner's red *REC 1:02* chip showed how much timeshift had kept, though nothing was being recorded on purpose. Paused or playing from timeshift, that chip now reads *1:02 to rewind* (*1:02 visszatekerhető*) beside the timeshift clock, with no red dot (*Timeshift starting* before the first part). A red *REC* shows only while a recording asked for (the red key, the programme table, a series, a reminder) is being made of the channel watched, also watching live.
+- Checked in the browser. Not checked on the TV.
+
 ## 0.80.16
 
 - **Timeshift, not *From the recording*.** The mark above the banner and the head of its panel said *From the recording*, easy to mix up with Recordings. They now use the name Settings gives the feature: the mark reads *Timeshift* (Hungarian *Időeltolás*) beside a clock with an arrow turning back, in place of the red recording dot; the unfolded panel is headed *Timeshift recorder* (*Időeltolás – felvevő*). Checked in the browser. Not checked on the TV.

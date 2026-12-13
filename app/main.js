@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.16';
+  var APP_VERSION = '0.80.17';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3069,7 +3069,16 @@
   /* A number in the language's own way (1,54 in Hungarian). */
   function ltNumText(x, d) { var t = x.toFixed(d); return S && S.c && S.c.lang === 'hu' ? t.replace('.', ',') : t; }
   /* In the banner's corner: why nothing is recorded (always), or how much is (paused or playing from it). */
-  function ltRecChip() {
+  /* A red REC only while a recording asked for (Recordings) is being made of this channel (0.80.17). */
+  function ltRecNow() {
+    var c = lt.now >= 0 && FI.channel(lt.now), on = false;
+    if (!c || !recOn()) return '';
+    REC.list().forEach(function (o) { if (!on && o.u === c.url && REC.isRecording(o.id)) on = true; });
+    return on ? '<span class="ltv-q is-rec">' + esc(T('REC')) + '</span>' : '';
+  }
+  function ltRecChip() { return ltBufChip() + ltRecNow(); }
+  /* Timeshift: how far back it can go (not a recording, so no red dot; 0.80.17). */
+  function ltBufChip() {
     var st, why, sec;
     if (!SHIFT || !SHIFT.minutes()) return '';
     st = SHIFT.status();
@@ -3078,7 +3087,7 @@
     /* How much is recorded matters only to go back in it: paused, or playing from it. */
     if (!lt.paused && !lt.shifted) return '';
     sec = Math.round(st.seconds);
-    return '<span class="ltv-q is-rec">' + esc(sec ? T('REC {0}', Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + sec % 60) : T('REC starting')) + '</span>';
+    return '<span class="ltv-q is-buf">' + LT_ICON.shift + esc(sec ? T('{0} to rewind', Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + sec % 60) : T('Timeshift starting')) + '</span>';
   }
   /* A short note over the picture (the toasts of Home sit under Live TV). */
   function ltNote(text, ms) {
