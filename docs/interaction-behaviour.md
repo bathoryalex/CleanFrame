@@ -785,6 +785,14 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.14
+
+- **The red key's hint while playing from the recording and while paused.** The red key records the channel's programme there too, but the hints under the banner did not say so (they only did watching live). Now the hints playing from the recording read *◀ ▶ 10 seconds · ▶ ❚❚ Pause · ▲ Live · OK Channel list · ● Record · BACK Home*, and paused live they show *● Record* before *BACK Home*. When the row does not fit, *OK Channel list* goes first.
+- **One bar for the programme.** The banner had two bars for what is on: the programme's progress beside its title, and the timeline in the row under it. Now there is one, in that row: the programme the picture is in, from its start time on the left to its end time on the right. Watching live it fills up to now. Playing from the recording or paused, the fill stops where the picture is, with a dot; the part from there to now stays lighter, a little brighter where it is recorded, and the time on the left says how far behind live (*−0:30*). With no guide for that time, the row shows the recorded stretch with *Live* at its end, as before.
+- **The time of day, top right.** With the banner (▼) or the programme table open, the time is in the top right corner on a dark pill, as Settings has it: 24-hour, or 12-hour with AM/PM. In the table the programme details above the grid leave room for it.
+- Unchanged: the recording made for playing back (timeshift) is deleted when you change channel or leave Live TV; only recordings you ask for are kept.
+- Checked in the browser. Not checked on the TV.
+
 ## 0.80.13
 
 - **Playing from the recording keeps 20 s in hand.** On the TV a slow channel played at *-0:00*, right at the end of what was recorded, so every pause of the server stopped the picture again. Held at the end of a growing recording, playback now goes on only once 20 s more are recorded after where it stopped (not as soon as 8 s are loaded). A recorder slower than the channel never gets that far ahead: after 45 s held, 8 s loaded are enough, as before.

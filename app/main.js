@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.13';
+  var APP_VERSION = '0.80.14';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3101,18 +3101,21 @@
   }
   function ltMinSec(sec) { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + sec % 60; }
   /* How far behind live the picture is, as -m:ss. */
-  function ltBehind() {
+  function ltBehindSec() {
     var at = ltShiftAt();
     /* Paused live, the picture stopped at live: it is as far behind as it has been paused (the recording
        itself only grows a part at a time). */
-    if (!lt.shifted && lt.paused) return '−' + ltMinSec((Date.now() - lt.paused) / 1000);
-    return '−' + ltMinSec(at >= 0 ? ltLiveAt() - at : 0);
+    if (!lt.shifted && lt.paused) return (Date.now() - lt.paused) / 1000;
+    return at >= 0 ? Math.max(0, ltLiveAt() - at) : 0;
   }
+  function ltBehind() { return '−' + ltMinSec(ltBehindSec()); }
   /* Above the banner while playing from the recording or paused: the recorded stretch as a bar, with
      where the picture is and live at the right end. Paused with no recording: only for how long. */
   function ltShiftBar() {
     if (lt.recPlay) return ltRecBar();
     var at = ltShiftAt(), r = at >= 0 ? SHIFT.range() : null, w, end, ico = lt.paused ? '<span class="ltv-shift-ico">' + LT_ICON.pause + '</span>' : '';
+    var prog = ltProgBar(at, r, ico);
+    if (prog) return prog;
     if (!r || r.end <= r.start) {
       if (!lt.paused || lt.shifted) return '';
       return '<div class="ltv-shift is-paused is-short">' + ico + '<b>' + esc(T('Paused')) + '</b><span class="ltv-shift-time">' + esc(ltPausedFor()) + '</span></div>';
@@ -3120,6 +3123,32 @@
     end = ltLiveAt();
     w = Math.round(clamp((at - r.start) / (end - r.start), 0, 1) * 1000) / 10;
     return '<div class="ltv-shift' + (lt.paused ? ' is-paused' : '') + '">' + ico + '<span class="ltv-shift-time">' + esc(ltBehind()) + '</span><span class="ltv-shift-bar"><span class="ltv-shift-fill" style="width:' + w + '%"></span><span class="ltv-shift-dot" style="left:' + w + '%"></span></span><span class="ltv-shift-live">' + esc(T('Live')) + '</span></div>';
+  }
+  /* The time of day, top right, with the banner (▼) and the programme table (0.80.14), as the Home
+     clock has it: 24-hour, or 12-hour with AM/PM. */
+  function ltClockShow(on) {
+    if (!ltClockEl) return;
+    if (on) { var d = new Date(), h = d.getHours(), m = d.getMinutes(), x = ''; if (S.c.clock === '12') { x = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12; } setHTML(ltClockEl, h + ':' + (m < 10 ? '0' : '') + m + (x ? '<small>' + x + '</small>' : '')); }
+    ltClockEl.className = 'ltv-clock' + (on ? ' is-on' : '');
+  }
+  setInterval(function () { if (ltClockEl && ltClockEl.classList.contains('is-on') && !document.hidden) ltClockShow(true); }, 5000);
+  /* The banner's one bar (0.80.14): the programme the picture is in, from its start to its end. Watching
+     live it fills up to now; playing from the recording or paused, the fill stops where the picture is
+     (with a dot), the part up to now stays lighter, brighter where it is recorded, and the time on the
+     left says how far behind live. '' with no guide for that time: then the recorded stretch as before. */
+  function ltProgBar(at, r, ico) {
+    var c = lt.now >= 0 ? FI.channel(lt.now) : null, now = Date.now(), away = lt.shifted || lt.paused, play, p, pos, from, w, live;
+    if (!c || (away && at < 0 && !lt.paused)) return '';
+    play = now - (away ? ltBehindSec() * 1000 : 0);
+    p = ltGridAt(c.n, play);
+    if (!p || p.e <= p.s) return '';
+    pos = function (t) { return Math.round(clamp((t - p.s) / (p.e - p.s), 0, 1) * 10000) / 100; };
+    w = pos(play); live = pos(now);
+    from = r && r.end > r.start ? pos(now - (ltLiveAt() - r.start) * 1000) : live;
+    return '<div class="ltv-shift is-prog' + (lt.paused ? ' is-paused' : '') + '">' + (away ? ico : '') + '<span class="ltv-shift-time">' + esc(away ? ltBehind() : ltClock(p.s)) + '</span>'
+      + '<span class="ltv-shift-bar"><span class="ltv-shift-past" style="width:' + live + '%"></span>' + (live > from ? '<span class="ltv-shift-rec" style="left:' + from + '%;width:' + Math.round((live - from) * 100) / 100 + '%"></span>' : '')
+      + '<span class="ltv-shift-fill" style="width:' + w + '%"></span>' + (away ? '<span class="ltv-shift-dot" style="left:' + w + '%"></span>' : '') + '</span>'
+      + '<span class="ltv-shift-end">' + esc(ltClock(p.e)) + '</span></div>';
   }
   function ltPausedFor() { return ltMinSec(Math.floor((Date.now() - lt.paused) / 1000)); }
   function ltPausedTick() { ltShiftTick(); }
@@ -4752,7 +4781,7 @@
   }
   /* Live TV's own layer over everything. With AVPlay the picture is drawn under the page, so the page
      turns transparent there (html.ltv-av) and only the list, the banner and the status sit on top. */
-  var ltAlertEl = null, ltRecBtnEl = null, ltEl = $('liveTv'), ltScreen = $('ltvScreen'), ltStatus = $('ltvStatus'), ltBannerEl = $('ltvBanner'), ltRadioEl = $('ltvRadio'), ltPanel = $('ltvPanel'), ltGroupsEl = $('ltvGroups'), ltChansEl = $('ltvChans'), ltHint = $('ltvHint'), ltNoteEl = $('ltvNote');
+  var ltAlertEl = null, ltRecBtnEl = null, ltEl = $('liveTv'), ltScreen = $('ltvScreen'), ltStatus = $('ltvStatus'), ltBannerEl = $('ltvBanner'), ltRadioEl = $('ltvRadio'), ltPanel = $('ltvPanel'), ltGroupsEl = $('ltvGroups'), ltChansEl = $('ltvChans'), ltHint = $('ltvHint'), ltNoteEl = $('ltvNote'), ltClockEl = $('ltvClock');
   /* Every logo sits on the same glass tile; a well-known channel's comes from the Commons book
      (assets/logo-book.js) before the playlist's own. Without one (or when it does not load), the
      channel's initials stand in. Each logo is looked at once (assets/channel-logo.js): a flat white or black
@@ -4802,10 +4831,9 @@
     return p.now ? esc(p.now.t) : p.next ? '<em>' + esc(ltClock(p.next.s)) + '</em> ' + esc(p.next.t) : '';
   }
   function ltProgBlock(n) {
-    var p = FI.onAir(n), now = Date.now(), done;
+    var p = FI.onAir(n);
     if (!p) return '';
-    done = p.now ? clamp((now - p.now.s) / Math.max(60000, p.now.e - p.now.s), 0, 1) : 0;
-    return '<span class="ltv-epg">' + (p.now ? '<span class="ltv-epg-now"><em>' + esc(ltClock(p.now.s) + '–' + ltClock(p.now.e)) + '</em><b>' + esc(p.now.t) + '</b></span><span class="ltv-epg-bar"><i style="width:' + (done * 100).toFixed(1) + '%"></i></span>' : '')
+    return '<span class="ltv-epg">' + (p.now ? '<span class="ltv-epg-now"><em>' + esc(ltClock(p.now.s) + '–' + ltClock(p.now.e)) + '</em><b>' + esc(p.now.t) + '</b></span>' : '')
       + (p.next ? '<span class="ltv-epg-next"><em>' + esc(ltClock(p.next.s)) + '</em><span class="ltv-epg-nt">' + esc(p.next.t) + '</span></span>' : '') + '</span>';
   }
   /* Each channel's own number (assets/iptv.js gives a repeated tvg-chno a free one after the highest). */
@@ -4898,6 +4926,7 @@
       + '<span class="ltv-bmeta">' + (ltMoreAudio() ? '<span class="ltv-q is-audio">' + LT_ICON.audio + esc(ltAudioNow()) + '</span>' : '') + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + ltRecChip() + '</span></div>' + ltStats() : '');
     ltBannerEl.className = 'ltv-banner' + (c && !lt.recPlay ? ' is-chan' : '') + (showBanner ? ' is-on' : '');
     ltEl.classList.toggle('has-banner', !!showBanner);
+    ltClockShow(showBanner || !!lt.grid);
 
     if (lt.panel && FI.ready() && !lt.grid) {
       gs = ltGroups(); lt.g = clamp(lt.g, 0, gs.length - 1); g = gs[lt.g]; lt.i = clamp(lt.i, 0, Math.max(0, g.list.length - 1));
@@ -4933,8 +4962,8 @@
       : lt.panel ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span>' + (ltGroups().length > 1 ? '<span><span class="remote-key">◀</span>' + esc(T('Groups')) + '</span>' : '') + '<span><span class="remote-key">▶</span>' + esc(T('Options')) + '</span>'
         + '<span><span class="remote-key">OK</span>' + esc(T('Watch')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + ltRedHint() + '<span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
       /* Playing from the recording, the hints go with the banner (▼ brings both back). */
-      : lt.shifted ? (!showBanner ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.paused ? 'Go on' : 'Pause')) + '</span><span><span class="remote-key">▲</span>' + esc(T('Live')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
-      : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span>' + (ltCanShift() ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
+      : lt.shifted ? (!showBanner ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.paused ? 'Go on' : 'Pause')) + '</span><span><span class="remote-key">▲</span>' + esc(T('Live')) + '</span><span data-drop="1"><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span>' + ltRedHint() + '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
+      : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span>' + (ltCanShift() ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span>' : '') + ltRedHint() + '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
       : showBanner ? '<span data-drop="1"><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span data-drop="2"><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span>' + (ltCanShift() ? '<span data-drop="3"><span class="remote-key">◀</span>' + esc(T('10 seconds back')) + '</span>' : '') + ltRedHint() + (ltPrev() >= 0 ? '<span class="is-name"><span class="remote-key">BACK</span><span class="ltv-hname">' + esc(FI.channel(ltPrev()).name) + '</span></span><span><span class="remote-key">2× BACK</span>' + esc(T('Home')) + '</span>' : '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
       : lt.st === 'failed' || lt.st === 'reading' ? '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>' : '';
     setHTML(ltHint, hint);
@@ -7023,6 +7052,8 @@
   QA.ready = function () { return fontsReady && !S.pending && !!S.shown && S.shown.bg === S.c.bg && S.shown.wall === S.c.wall && S.shown.font === S.c.font; };
   QA.nav = function () { var keys = arguments.length === 1 && Array.isArray(arguments[0]) ? arguments[0] : Array.prototype.slice.call(arguments); keys.forEach(function (key) { if (!NAV[key]) throw new Error('Unknown key'); press(NAV[key]); }); return QA.state(); };
   QA.look = function (patch) { setLook(patch, {}); return QA.state(); };
+  /* The clock format for this session only (not saved): Live TV's clock follows it. */
+  QA.clockFormat = function (f) { S.c.clock = f === '12' ? '12' : '24'; };
   QA.scene = function (name) { if (['home', 'apps', 'settings', 'appearance', 'editor'].indexOf(name) < 0) throw new Error('Unknown view'); goScene(name); return QA.state(); };
   QA.activate = function (action) { return activate(action) ? QA.state() : null; };
   QA.actions = function () { var view = isSettingsDetail(top()) ? appearanceEl : sheetEl.hidden ? homeEl : sheetEl; return Array.prototype.filter.call(view.querySelectorAll('[data-action]'), function (el) { return renderedAction(el) || !!el.getAttribute('data-drop'); }).map(function (el) { return el.getAttribute('data-action'); }); };

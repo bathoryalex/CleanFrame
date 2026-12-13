@@ -1792,16 +1792,24 @@ try {
     check('Programmes of channels not in the list are not kept', await current.evaluate(() => FrameIPTV.guide().state === 'ready' && FrameIPTV.guide().channels === 3));
     await nav('ok');
     await current.waitForFunction(() => /m1\.m3u8$/.test(__av.url) && document.querySelector('.ltv-banner.is-on .ltv-epg'));
-    check('The banner shows the programme now with its times and progress, and the next one', await current.evaluate(() => { const b = document.querySelector('.ltv-banner'), w = parseFloat(b.querySelector('.ltv-epg-bar i').style.width);
+    check('The banner shows the programme now with its times and progress, and the next one', await current.evaluate(() => { const b = document.querySelector('.ltv-banner'), w = parseFloat(b.querySelector('.ltv-bfoot .ltv-shift.is-prog .ltv-shift-fill').style.width);
       return /M1/.test(b.querySelector('.ltv-bcopy b').textContent) && /^\d{1,2}:\d\d–\d{1,2}:\d\d$/.test(b.querySelector('.ltv-epg-now em').textContent) && b.querySelector('.ltv-epg-now b').textContent === 'Evening News & Weather'
         && w > 40 && w < 60 && /Late Film/.test(b.querySelector('.ltv-epg-next').textContent) && !!b.querySelector('.ltv-logo img'); }));
+    check('One bar for the programme: in the row under it, from its start to its end, none beside the title', await current.evaluate(() => { const b = document.querySelector('.ltv-banner'), f = b.querySelector('.ltv-bfoot .ltv-shift.is-prog'), em = b.querySelector('.ltv-epg-now em').textContent.split('–');
+      return b.querySelectorAll('.ltv-shift-bar').length === 1 && !b.querySelector('.ltv-epg-bar') && f.querySelector('.ltv-shift-time').textContent === em[0] && f.querySelector('.ltv-shift-end').textContent === em[1] && !f.querySelector('.ltv-shift-dot'); }));
+    check('With the banner the time of day is in the top right corner', await current.evaluate(() => { const c = document.querySelector('.ltv-clock.is-on'), r = c && c.getBoundingClientRect(), d = new Date();
+      return !!c && r.right > innerWidth * 0.85 && r.top < innerHeight * 0.1 && c.textContent === d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }));
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    await current.evaluate(() => ShoreQA.clockFormat('12')); await key(457); await current.waitForTimeout(300);
+    check('With the 12-hour clock in Settings it reads 12-hour with AM/PM', await current.evaluate(() => { const c = document.querySelector('.ltv-clock.is-on'), d = new Date(), h = d.getHours();
+      return !!c && c.textContent === (h % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + (h < 12 ? 'AM' : 'PM') && !!c.querySelector('small'); }), await current.evaluate(() => (document.querySelector('.ltv-clock') || {}).textContent));
+    await current.evaluate(() => ShoreQA.clockFormat('24')); await key(457); await current.waitForTimeout(300);
     await current.waitForTimeout(400);
     await current.screenshot({ path: out + 'livetv-guide-banner.jpg', quality: 90 });
     const back = await current.evaluate(async parts => { FrameEPG.noNative = true; const out = [];
       for (const b64 of parts) { const bin = atob(b64), b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
         out.push(await new Promise(res => FrameEPG._gunzip(b, raw => res(raw ? new TextDecoder().decode(raw) : null)))); }
       FrameEPG.noNative = false; return out; }, [0, 1, 6, 9].map(level => gzipSync(Buffer.from(xml.repeat(60)), { level }).toString('base64')));
-    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
     const titleAt = () => current.evaluate(() => { const r = document.querySelector('.ltv-epg-now b').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; });
     const before = await titleAt();
     await current.waitForFunction(() => document.querySelector('.ltv-banner .ltv-q'));
@@ -1822,7 +1830,7 @@ try {
     await current.evaluate(() => { __av.l.onbufferingcomplete(); });
     check('Play and pause belong to Live TV while it is open', await current.evaluate(() => ['MediaPlayPause', 'MediaPlay', 'MediaPause'].every(k => __keys.includes(k))));
     await key(10252);
-    check('Play/pause pauses the channel and says for how long, in a small bar above the banner, with no box over the picture', await current.evaluate(() => __av.calls.at(-1) === 'pause' && !document.querySelector('.ltv-status').classList.contains('is-on') && document.querySelector('.ltv-banner .ltv-shift.is-paused.is-short .ltv-shift-ico svg') && /0:0\d/.test(document.querySelector('.ltv-shift-time').textContent) && document.querySelector('.ltv-banner').classList.contains('is-on')));
+    check('Play/pause pauses the channel and says for how long on the programme’s bar (a dot where it paused), with no box over the picture', await current.evaluate(() => __av.calls.at(-1) === 'pause' && !document.querySelector('.ltv-status').classList.contains('is-on') && document.querySelector('.ltv-banner .ltv-shift.is-paused.is-prog .ltv-shift-ico svg') && document.querySelector('.ltv-banner .ltv-shift.is-paused .ltv-shift-dot') && /0:0\d/.test(document.querySelector('.ltv-shift-time').textContent) && document.querySelector('.ltv-banner').classList.contains('is-on')));
     await current.waitForTimeout(300);
     await current.screenshot({ path: out + 'livetv-paused.jpg', quality: 90 });
     await key(10252);
@@ -2954,6 +2962,16 @@ try {
     r = await look();
     check('Play goes on from the recording: the TV’s player stops, hls.js plays the parts from the drive', r.av === 'closed' && r.video && r.pos >= 0, r);
     check('The banner shows how far behind live it plays, with Live at the end of a bar', /^−0:\d\d$/.test(r.bar) && /Live/.test(r.hint) && /10 seconds/.test(r.hint), r);
+    check('From the recording the hints offer the red key to record too', /Record/.test(r.hint) && await current.evaluate(() => !!document.querySelector('.ltv-hint .remote-key.is-red')), r.hint);
+    /* With a guide for this channel, the one bar is the programme: the dot where the picture is, the recorded part up to now brighter. */
+    await current.evaluate(() => { const F = window.FrameIPTV, t = Date.now(), p = { s: t - 20 * 60000, e: t + 40 * 60000, t: 'Harbour Report' }; window.__sched = [F.schedule, F.onAir];
+      F.schedule = () => [p]; F.onAir = () => ({ now: p, next: { s: p.e, e: p.e + 1800000, t: 'Weather' } }); });
+    await key(457); await current.waitForTimeout(1200);
+    const pb = await current.evaluate(() => { const f = document.querySelector('.ltv-banner .ltv-bfoot .ltv-shift.is-prog'), px = e => e ? parseFloat(e.style.width) : -1;
+      return f && { time: f.querySelector('.ltv-shift-time').textContent, end: f.querySelector('.ltv-shift-end').textContent, fill: px(f.querySelector('.ltv-shift-fill')), past: px(f.querySelector('.ltv-shift-past')), rec: !!f.querySelector('.ltv-shift-rec'), dot: !!f.querySelector('.ltv-shift-dot'), bars: document.querySelectorAll('.ltv-banner .ltv-shift-bar').length }; });
+    check('From the recording with a guide, the one bar is the programme: a dot where the picture is, just behind now, and the recorded part up to now', pb && /^−0:\d\d$/.test(pb.time) && pb.dot && pb.rec && pb.bars === 1 && pb.past > 33 && pb.past < 34.5 && pb.fill <= pb.past && pb.fill > 32, pb);
+    await current.screenshot({ path: root + '.local/qa/timeshift-prog.png' });
+    await current.evaluate(() => { const F = window.FrameIPTV; [F.schedule, F.onAir] = window.__sched; });
     await current.screenshot({ path: root + '.local/qa/timeshift.png' });
     await current.waitForTimeout(3000);
     const before = (await look()).pos;
@@ -3000,7 +3018,7 @@ try {
     await current.evaluate(() => { HTMLMediaElement.prototype.play = window.__realPlay; });
     await current.waitForTimeout(10000);
     await key(19); await current.waitForTimeout(300);
-    check('Paused live with a recording, the hints offer ◀ ▶', /◀ ▶10 seconds/.test((await look()).hint), (await look()).hint);
+    check('Paused live with a recording, the hints offer ◀ ▶ and the red key', /◀ ▶10 seconds/.test((await look()).hint) && /Record/.test((await look()).hint), (await look()).hint);
     await nav('right');
     await current.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && v.currentTime > 0.2; }, null, { timeout: 20000 });
     check('Paused, ▶ also starts the recording, from a little after the pause', (await look()).video);
