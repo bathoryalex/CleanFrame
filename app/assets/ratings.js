@@ -13,7 +13,7 @@
    are kept on the TV (scores for 30 days, "not found" for 7), so a programme costs one request. */
 (function () {
   'use strict';
-  var P = window.FramePKCE, STORE = 'cleanframe.ratings.v1', CACHE = 'cleanframe.ratings.cache.v1', API = 'https://www.omdbapi.com/',
+  var P = window.FramePKCE, STORE = 'cleanframe.ratings.v1', CACHE = 'cleanframe.ratings.cache.v2', API = 'https://www.omdbapi.com/',
     HIT_DAYS = 30, MISS_DAYS = 7, MAX_CACHE = 600, DAY = 86400000;
   if (!P) return;
 
@@ -24,6 +24,7 @@
   state.day = typeof state.day === 'string' ? state.day : ''; state.used = +state.used || 0; state.wait = +state.wait || 0;
   function persist() { try { localStorage.setItem(STORE, JSON.stringify({ key: state.key, bad: state.bad, day: state.day, used: state.used, wait: state.wait })); } catch (e) { /* full */ } }
 
+  try { localStorage.removeItem('cleanframe.ratings.cache.v1'); } catch (e) { /* none */ }
   var cache = (function () { try { return JSON.parse(localStorage.getItem(CACHE) || 'null'); } catch (e) { return null; } }()) || {};
   if (typeof cache !== 'object' || Array.isArray(cache)) cache = {};
   var saveTimer = 0;
@@ -91,20 +92,51 @@
     if (s.normalize) s = s.normalize('NFD').replace(/[̀-ͯ]/g, '');
     return s.replace(/[^a-z0-9]+/g, ' ').trim();
   }
-  /* What to ask OMDb for p, or null when the guide does not say enough to find it safely. */
+  /* The guide's English titles are often not bare titles: "THE SHOW V. EP. 10 - AN EPISODE",
+     "Show: Season 13", "Film, The (2006)", "Furious 7; Fast & Furious 7", "Title (aka Other)". Each
+     title it names, cleaned, in its order: the article put back in front, the year, the season or
+     episode and a broadcaster in brackets taken off. A series also loses a season number at the end. */
+  var EPISODE = /(?:\s+[IVX]+\.?)?\s*(?:[-:,]\s*)?\b(?:EP\.?\s*\d+|Season\s+\d+|S\d+(?:\s*E\d+)?|\d+\.\s*évad)\b.*$/i;
+  function titles(raw, series) {
+    var out = [], parts = String(raw || '').replace(/&amp;/g, '&').split(/\s*;\s*|\s+aka\.?\s+|\s*\(\s*aka\.?\s+/i);
+    parts.forEach(function (t) {
+      if (!/\(/.test(t)) t = t.replace(/\)/g, ' ');
+      if (EPISODE.test(t)) { series.is = true; t = t.replace(EPISODE, ''); }
+      t = t.replace(/\s*\((?:\d{4}|[^)]{1,12})\)/g, '').replace(/\s+[IVX]+\.\s*-\s.*$/, '');
+      if (series.is || series.guide) t = t.replace(/\s+(?:[IVX]+\.?|\d{1,2}\.?)$/, '');
+      t = t.replace(/^(.*),\s*(The|A|An)$/i, '$2 $1').replace(/\s+/g, ' ').replace(/[\s.:,-]+$/, '').trim();
+      if (t.length > 1 && out.indexOf(t) < 0) out.push(t);
+    });
+    return out;
+  }
+  /* What to ask OMDb for p, or null when the guide does not say enough to find it safely: up to three
+     tries, each title with the year (a series without it), and then the first title without the year,
+     taken only when the guide's year is within OMDb's years, give or take one (a film shown as a year
+     off, or a series whose guide year is the episode's). */
   function query(p) {
     if (!p || !p.t) return null;
-    var title = p.o || (p.y && p.g && !p.x ? p.t : '');
-    title = String(title || '').replace(/\s*\((?:\d{4}|[^)]*(?:film|movie|sorozat|series)[^)]*)\)\s*$/i, '').trim();
-    if (!title || title.length < 2) return null;
-    return { t: title, y: p.x ? 0 : p.y || 0, type: p.x ? 'series' : '', g: p.g || '' };
+    var series = { guide: !!p.x, is: !!p.x }, list, tries = [], year;
+    if (p.o) list = titles(p.o, series);
+    else list = p.y && p.g && !p.x ? titles(p.t, series) : [];
+    if (!list.length) return null;
+    year = series.is ? 0 : p.y || 0;
+    list.slice(0, 3).forEach(function (t) { tries.push({ t: t, y: year, type: series.is ? 'series' : '' }); });
+    if (year && tries.length < 3) tries.push({ t: list[0], y: 0, type: '', near: year });
+    return { id: 'v2|' + fold(p.o || p.t) + '|' + (year || '') + '|' + (series.is ? 's' : ''), tries: tries.slice(0, 3), g: series.is ? '' : p.g || '' };
   }
-  function idOf(q) { return fold(q.t) + '|' + (q.y || '') + '|' + q.type; }
+  function idOf(q) { return q.id; }
   /* The guide's director and OMDb's must share a surname, when both name one. */
   function sameDirector(a, b) {
     if (!a || !b || b === 'N/A') return true;
-    var mine = fold(a).split(' '), theirs = ' ' + fold(b) + ' ';
-    return mine.some(function (w) { return w.length > 2 && theirs.indexOf(' ' + w + ' ') >= 0; });
+    var mine = fold(a).split(' ').filter(function (w) { return w.length > 2; }), theirs = ' ' + fold(b) + ' ';
+    /* A name cut short in the guide ("J W") says nothing either way. */
+    return !mine.length || mine.some(function (w) { return theirs.indexOf(' ' + w + ' ') >= 0; });
+  }
+  /* "2015", "2005–2014" or "2018–": whether year y falls within it, give or take one. */
+  function near(span, y) {
+    var m = /^(\d{4})(?:\D+(\d{4})?)?/.exec(String(span || ''));
+    if (!m) return false;
+    return y >= +m[1] - 1 && y <= (m[2] ? +m[2] : /\D/.test(span.slice(4)) ? 9999 : +m[1]) + 1;
   }
   function score(v) { return /^\d+(\.\d+)?$/.test(v || '') ? v : ''; }
   function today() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
@@ -138,21 +170,26 @@
   }
   function pump() {
     if (busy || !queue.length) return;
-    var job = queue.shift(), q = job.q, url;
-    if (state.day !== today()) { state.day = today(); state.used = 0; }
-    if (state.used >= 950) { state.wait = Date.now() + 3 * 3600000; persist(); delete asking[job.id]; queue.forEach(function (x) { delete asking[x.id]; }); queue = []; changed(); return; }
-    busy = 1; state.used++; persist();
-    url = API + '?apikey=' + encodeURIComponent(state.key) + '&t=' + encodeURIComponent(q.t) + (q.y ? '&y=' + q.y : '') + (q.type ? '&type=' + q.type : '');
-    P.request({ url: url, timeout: 12000 }, function (r) {
-      var j = r.json, err = j && j.Response === 'False' ? String(j.Error || '') : '';
-      busy = 0; delete asking[job.id];
-      if (/invalid api key|no api key/i.test(err)) { state.bad = true; persist(); }
-      else if (/limit/i.test(err) || r.status === 429) { state.wait = Date.now() + 3 * 3600000; persist(); }
-      else if (j && j.Response === 'True' && sameDirector(q.g, j.Director)) { cache[job.id] = { a: Date.now(), r: score(j.imdbRating), m: score(j.Metascore), i: /^tt\d+$/.test(j.imdbID || '') ? j.imdbID : '' }; saveCache(); }
-      else if (j && (j.Response === 'True' || /not found/i.test(err))) { cache[job.id] = { a: Date.now(), n: 1 }; saveCache(); }
-      changed();
-      setTimeout(pump, 250);
-    });
+    var job = queue.shift();
+    busy = 1;
+    (function attempt(n) {
+      var q = job.q.tries[n], url;
+      if (state.day !== today()) { state.day = today(); state.used = 0; }
+      if (state.used >= 950) { state.wait = Date.now() + 3 * 3600000; persist(); finish(); queue.forEach(function (x) { delete asking[x.id]; }); queue = []; changed(); return; }
+      state.used++; persist();
+      url = API + '?apikey=' + encodeURIComponent(state.key) + '&t=' + encodeURIComponent(q.t) + (q.y ? '&y=' + q.y : '') + (q.type ? '&type=' + q.type : '');
+      P.request({ url: url, timeout: 12000 }, function (r) {
+        var j = r.json, err = j && j.Response === 'False' ? String(j.Error || '') : '', ok;
+        if (/invalid api key|no api key/i.test(err)) { state.bad = true; persist(); finish(); return; }
+        if (/limit/i.test(err) || r.status === 429) { state.wait = Date.now() + 3 * 3600000; persist(); finish(); return; }
+        ok = j && j.Response === 'True' && sameDirector(job.q.g, j.Director) && (!q.near || near(j.Year, q.near));
+        if (ok) { cache[job.id] = { a: Date.now(), r: score(j.imdbRating), m: score(j.Metascore), i: /^tt\d+$/.test(j.imdbID || '') ? j.imdbID : '' }; saveCache(); finish(); return; }
+        if (!(j && (j.Response === 'True' || /not found/i.test(err)))) { finish(); return; }
+        if (n + 1 < job.q.tries.length) { setTimeout(function () { attempt(n + 1); }, 150); return; }
+        cache[job.id] = { a: Date.now(), n: 1 }; saveCache(); finish();
+      });
+    }(0));
+    function finish() { busy = 0; delete asking[job.id]; changed(); setTimeout(pump, 250); }
   }
 
   window.FrameRatings = {

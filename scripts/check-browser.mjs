@@ -2759,10 +2759,10 @@ try {
     const H = { 'Access-Control-Allow-Origin': '*' }, now = Date.now(), min = 60000, stamp = t => new Date(t + 3600000).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0100';
     const prog = (a, b, body) => '  <programme start="' + stamp(now + a * min) + '" stop="' + stamp(now + b * min) + '" channel="Film.hu">\n' + body + '  </programme>\n';
     const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n  <channel id="Film.hu"><display-name>Film Sample</display-name></channel>\n'
-      + prog(-30, 30, '    <title lang="hu">A csendes kikötő</title>\n    <title lang="en">The Quiet Harbour</title>\n    <desc lang="hu">Egy kikötőváros egy hosszú telen át.</desc>\n    <credits>\n      <director>Ann Sample</director>\n      <actor>Bo Example</actor>\n    </credits>\n    <date>2006</date>\n')
+      + prog(-30, 30, '    <title lang="hu">A csendes kikötő</title>\n    <title lang="en">Quiet Harbour, The; Il porto tranquillo</title>\n    <desc lang="hu">Egy kikötőváros egy hosszú telen át.</desc>\n    <credits>\n      <director>Ann Sample</director>\n      <actor>Bo Example</actor>\n    </credits>\n    <date>2006</date>\n')
       + prog(30, 90, '    <title lang="hu">Másik történet</title>\n    <title lang="en">Another Story</title>\n    <credits><director>Bob Example</director></credits>\n    <date>2001</date>\n')
       + prog(90, 150, '    <title lang="hu">Esti híradó</title>\n')
-      + prog(150, 210, '    <title lang="hu">Kórházi napok</title>\n    <title lang="en">Hospital Days</title>\n    <sub-title lang="hu">Az új orvos</sub-title>\n    <episode-num system="onscreen">S2E4</episode-num>\n    <date>2019</date>\n')
+      + prog(150, 210, '    <title lang="hu">Kórházi napok</title>\n    <title lang="en">HOSPITAL DAYS II. EP. 04 - THE NEW DOCTOR</title>\n    <sub-title lang="hu">Az új orvos</sub-title>\n    <episode-num system="onscreen">S2E4</episode-num>\n    <date>2019</date>\n')
       + '</tv>\n';
     await current.route('http://rate.example/**', route => { const u = route.request().url();
       if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U x-tvg-url="http://rate.example/guide.xml.gz"\n#EXTINF:-1 tvg-id="Film.hu" group-title="Films",Film Sample\nhttp://rate.example/live/film.m3u8\n' });
@@ -2776,7 +2776,7 @@ try {
       if (q.i) return json({ Response: 'True', Title: 'Check', imdbID: q.i });
       if (q.t === 'The Quiet Harbour' && q.y === '2006') return json({ Response: 'True', Title: q.t, Year: '2006', Director: 'Ann Sample', imdbRating: '7.3', Metascore: '65', imdbID: 'tt0000001' });
       if (q.t === 'Another Story') return json({ Response: 'True', Title: q.t, Year: '2001', Director: 'Carl Other', imdbRating: '5.0', Metascore: '30', imdbID: 'tt0000002' });
-      if (q.t === 'Hospital Days' && q.type === 'series') return json({ Response: 'True', Title: q.t, Year: '2018–', Director: 'N/A', imdbRating: '8.1', Metascore: 'N/A', imdbID: 'tt0000003' });
+      if (q.t === 'HOSPITAL DAYS' && q.type === 'series') return json({ Response: 'True', Title: q.t, Year: '2018–', Director: 'N/A', imdbRating: '8.1', Metascore: 'N/A', imdbID: 'tt0000003' });
       return json({ Response: 'False', Error: 'Movie not found!' }); });
     await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://rate.example/list.m3u8', last: 'http://rate.example/live/film.m3u8' }));
       const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
@@ -2814,27 +2814,33 @@ try {
     await scene('home');
     await openGuide();
     await current.waitForFunction(() => document.querySelector('.ltg-info .ltg-score'), null, { timeout: 5000 });
-    check('The film in focus shows its IMDb rating and Metascore beside the time, found by its English title and year', same(await scores('.ltg-info'), ['IMDb7.3', 'Metacritic65+']) && omdb.length === 1 && omdb[0].t === 'The Quiet Harbour' && omdb[0].y === '2006' && !omdb[0].type, omdb);
+    check('The film in focus shows its IMDb rating and Metascore beside the time, found by its English title (the article put back in front) and year', same(await scores('.ltg-info'), ['IMDb7.3', 'Metacritic65+']) && omdb.length === 1 && omdb[0].t === 'The Quiet Harbour' && omdb[0].y === '2006' && !omdb[0].type, omdb);
     await key(457);
     check('The whole description shows them too', same(await scores('.ltg-more'), ['IMDb7.3', 'Metacritic65+']));
     await key(457);
     await nav('right'); await current.waitForTimeout(1300);
-    check('A film of the same title by another director shows no score', (await title()) === 'Másik történet' && !(await scores('.ltg-info')).length && omdb.length === 2 && omdb[1].t === 'Another Story', omdb);
+    check('A film of the same title by another director shows no score, also when asked once more without the year', (await title()) === 'Másik történet' && !(await scores('.ltg-info')).length && omdb.length === 3 && omdb[1].t === 'Another Story' && omdb[1].y === '2001' && omdb[2].t === 'Another Story' && !omdb[2].y, omdb);
     await nav('right'); await current.waitForTimeout(1100);
-    check('A programme without an original title or year is not looked up', (await title()) === 'Esti híradó' && omdb.length === 2, omdb);
+    check('A programme without an original title or year is not looked up', (await title()) === 'Esti híradó' && omdb.length === 3, omdb);
     await nav('right');
     await current.waitForFunction(() => document.querySelector('.ltg-info .ltg-score'), null, { timeout: 5000 });
-    check('An episode is looked up as a series without the year, and shows only the score OMDb has', same(await scores('.ltg-info'), ['IMDb8.1']) && omdb.length === 3 && omdb[2].type === 'series' && !omdb[2].y, omdb);
+    check('An episode is looked up as a series by its title without the season and episode, without the year, and shows only the score OMDb has', same(await scores('.ltg-info'), ['IMDb8.1']) && omdb.length === 4 && omdb[3].t === 'HOSPITAL DAYS' && omdb[3].type === 'series' && !omdb[3].y, omdb);
     await nav('left', 'left', 'left'); await current.waitForTimeout(1100);
-    check('Moving back shows the known scores at once and asks again for none', same(await scores('.ltg-info'), ['IMDb7.3', 'Metacritic65+']) && omdb.length === 3, omdb);
+    check('Moving back shows the known scores at once and asks again for none', same(await scores('.ltg-info'), ['IMDb7.3', 'Metacritic65+']) && omdb.length === 4, omdb);
     await current.reload(); await ready();
     await openGuide(); await current.waitForTimeout(1100);
-    check('The scores are kept after a restart, without asking again', same(await scores('.ltg-info'), ['IMDb7.3', 'Metacritic65+']) && omdb.length === 3, omdb);
+    check('The scores are kept after a restart, without asking again', same(await scores('.ltg-info'), ['IMDb7.3', 'Metacritic65+']) && omdb.length === 4, omdb);
+    check('Guide titles are cleaned the ways the Hungarian guide writes them', same(await current.evaluate(() => [
+      { t: 'x', o: 'THE SAMPLE SHOW V. EP. 10 - AN EPISODE', x: 1 }, { t: 'x', o: 'Sample 7; Fast Sample 7', y: 2015 }, { t: 'x', o: 'Sample Film, The (2006)', y: 2006 },
+      { t: 'x', o: 'Sample Docs: Season 13', y: 2024 }, { t: 'x', o: 'Der Beispiel (aka Sample Medic) V.', x: 1 }, { t: 'x', o: 'SAMPLE STRIKE V. - THE LONG CASE EP. 01', x: 1 }, { t: 'x', o: 'Danny Sample aka Unleashed Sample (2005)', y: 2005 }
+    ].map(p => FrameRatings._query(p).tries.map(q => q.t + (q.y ? ' ' + q.y : '') + (q.type ? ' ' + q.type : '') + (q.near ? ' ~' + q.near : '')).join(' | '))), [
+      'THE SAMPLE SHOW series', 'Sample 7 2015 | Fast Sample 7 2015 | Sample 7 ~2015', 'The Sample Film 2006 | The Sample Film ~2006',
+      'Sample Docs series', 'Der Beispiel series | Sample Medic series', 'SAMPLE STRIKE series', 'Danny Sample 2005 | Unleashed Sample 2005 | Danny Sample ~2005']));
     await current.screenshot({ path: out + 'livetv-ratings.jpg', quality: 90 });
     await nav('back'); await nav('back'); await scene('home'); await liveSettings();
-    check('Settings count what is known and today’s lookups', await current.evaluate(() => /Scores of 2 programmes known · 3 lookups today/.test(document.querySelector('[data-action="livetv.ratings"]').textContent)), await current.evaluate(() => document.querySelector('[data-action="livetv.ratings"]').textContent));
+    check('Settings count what is known and today’s lookups', await current.evaluate(() => /Scores of 2 programmes known · 4 lookups today/.test(document.querySelector('[data-action="livetv.ratings"]').textContent)), await current.evaluate(() => document.querySelector('[data-action="livetv.ratings"]').textContent));
     await act('livetv.ratingsForget');
-    check('Forgetting the key takes the scores with it', await current.evaluate(() => !JSON.parse(localStorage.getItem('cleanframe.ratings.v1')).key && !localStorage.getItem('cleanframe.ratings.cache.v1') && /: off/.test(document.querySelector('[data-action="livetv.ratings"]').textContent)));
+    check('Forgetting the key takes the scores with it', await current.evaluate(() => !JSON.parse(localStorage.getItem('cleanframe.ratings.v1')).key && !localStorage.getItem('cleanframe.ratings.cache.v2') && /: off/.test(document.querySelector('[data-action="livetv.ratings"]').textContent)));
   });
   await run('Live TV ratings phone page: tries the OMDb key, then sends it encrypted', async () => {
     const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), posts = [], tried = [];
