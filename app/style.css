@@ -1875,7 +1875,9 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-bmeta{flex:none;display:flex;gap:10px;margin-left:auto;pointer-events:none}
 /* Playing from the recording: what the recorder reports, a panel above the banner (main.js ltStats). */
 .ltv-stats{position:absolute;right:0;bottom:calc(100% + 16px);max-width:100%;box-sizing:border-box;padding:18px 30px 22px;border-radius:28px;background:rgba(14,14,14,.82);pointer-events:none}
-.lts-head{display:flex;align-items:baseline;gap:20px;margin-bottom:12px;font-size:20px}
+.lts-head{display:flex;align-items:center;gap:12px 14px;flex-wrap:wrap;margin-bottom:12px;font-size:20px}
+.lts-head .ltv-ico{width:24px;height:24px;opacity:.75}
+.lts-status{margin-left:8px}
 .lts-head b{font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.62}
 .lts-status{color:#f0b766;font-weight:600}
 .lts-grid{display:flex;flex-wrap:wrap;gap:14px 0}

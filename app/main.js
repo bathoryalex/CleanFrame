@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.15';
+  var APP_VERSION = '0.80.16';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3063,8 +3063,8 @@
     warn = !!status;
     /* Folded, a small mark above the banner says it plays from the recording (amber when something is
        wrong); ▼ with the banner up unfolds it into the tiles, growing out of the mark (0.80.15). */
-    if (!lt.statsOpen) return '<div class="ltv-stats is-mini' + (warn || bads ? ' is-warn' : '') + '">' + LT_ICON.rec + '<b>' + esc(T('From the recording')) + '</b></div>';
-    return '<div class="ltv-stats' + (Date.now() - (lt.statsAt || 0) < 600 ? ' is-opening' : '') + '"><div class="lts-head"><b>' + esc(T('From the recording')) + '</b>' + (warn ? '<span class="lts-status">' + esc(status) + '</span>' : '') + '</div><div class="lts-grid">' + tiles.join('') + '</div></div>';
+    if (!lt.statsOpen) return '<div class="ltv-stats is-mini' + (warn || bads ? ' is-warn' : '') + '">' + LT_ICON.shift + '<b>' + esc(T('Timeshift')) + '</b></div>';
+    return '<div class="ltv-stats' + (Date.now() - (lt.statsAt || 0) < 600 ? ' is-opening' : '') + '"><div class="lts-head">' + LT_ICON.shift + '<b>' + esc(T('Timeshift recorder')) + '</b>' + (warn ? '<span class="lts-status">' + esc(status) + '</span>' : '') + '</div><div class="lts-grid">' + tiles.join('') + '</div></div>';
   }
   /* A number in the language's own way (1,54 in Hungarian). */
   function ltNumText(x, d) { var t = x.toFixed(d); return S && S.c && S.c.lang === 'hu' ? t.replace('.', ',') : t; }
@@ -4859,6 +4859,8 @@
   }
   var ltMenuEl = $('ltvMenu'), ltGridEl = $('ltvGrid'), ltPickEl = $('ltvPick');
   var LT_ICON = {
+    /* Timeshift: a clock with an arrow turning back. */
+    shift: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 13.2a7.6 7.6 0 1 0 1.9-6.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5.6 3.6v3.6h3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8.3v4.2l2.8 1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     star: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z" fill="currentColor"/></svg>',
     hidden: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.2A10.6 10.6 0 0 1 12 5c5 0 9 4.2 10 7-.4 1.1-1.2 2.4-2.3 3.6M6.4 6.4C4.3 7.8 2.7 9.9 2 12c1 2.8 5 7 10 7 1.9 0 3.6-.6 5.1-1.5M9.9 9.9a3 3 0 0 0 4.2 4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     rec: '<svg class="ltv-ico ltv-rec" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5" fill="currentColor"/></svg>',

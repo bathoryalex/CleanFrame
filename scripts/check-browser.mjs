@@ -3250,11 +3250,11 @@ try {
     await current.waitForFunction(() => !document.querySelector('.ltv-banner.is-on'), null, { timeout: 12000 }).catch(() => {});
     await nav('down'); await current.waitForTimeout(300);
     const mini = await current.evaluate(() => { const m = document.querySelector('.ltv-banner.is-on .ltv-stats'); return m && { mini: m.classList.contains('is-mini'), tiles: m.querySelectorAll('.lts-tile').length, text: m.textContent, hint: document.querySelector('.ltv-hint').textContent }; });
-    check('▼ once: the banner with only a small “From the recording” mark above it, and a hint that ▼ shows details', mini && mini.mini && !mini.tiles && /From the recording/.test(mini.text) && /▼Details/.test(mini.hint), mini);
+    check('▼ once: the banner with only a small “Timeshift” mark above it, and a hint that ▼ shows details', mini && mini.mini && !mini.tiles && /^Timeshift$/.test(mini.text.trim()) && /▼Details/.test(mini.hint), mini);
     await current.screenshot({ path: root + '.local/qa/stats-mini.png' });
     await nav('down'); await current.waitForTimeout(80);
-    const opening = await current.evaluate(() => { const m = document.querySelector('.ltv-banner.is-on .ltv-stats'); return m && { open: !m.classList.contains('is-mini'), anim: getComputedStyle(m).animationName, hint: document.querySelector('.ltv-hint').textContent }; });
-    check('▼ again, with the banner up: the mark unfolds into the panel with an animation', opening && opening.open && opening.anim === 'lts-open' && /▼Fewer details/.test(opening.hint), opening);
+    const opening = await current.evaluate(() => { const m = document.querySelector('.ltv-banner.is-on .ltv-stats'); return m && { open: !m.classList.contains('is-mini'), head: (m.querySelector('.lts-head b') || {}).textContent, anim: getComputedStyle(m).animationName, hint: document.querySelector('.ltv-hint').textContent }; });
+    check('▼ again, with the banner up: the mark unfolds into the panel (Timeshift recorder) with an animation', opening && opening.open && opening.head === 'Timeshift recorder' && opening.anim === 'lts-open' && /▼Fewer details/.test(opening.hint), opening);
     await current.waitForTimeout(700);
     await current.screenshot({ path: root + '.local/qa/stats-open.png' });
     const tiles = await current.evaluate(() => [...document.querySelectorAll('.ltv-stats .lts-tile')].map(e => [e.querySelector('i').textContent, e.querySelector('b').textContent, (e.querySelector('small') || {}).textContent || '']));
