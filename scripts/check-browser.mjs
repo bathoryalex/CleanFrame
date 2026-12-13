@@ -3208,6 +3208,8 @@ try {
     await nav('ok', 'right');
     const items = await current.evaluate(() => [...document.querySelectorAll('.ltv-menu.is-on .ltv-mi')].map(m => m.textContent));
     check('A channel’s options start with recording what is on, and do not hold Recordings', !items.some(x => /Recordings/.test(x)) && /^(Record: (Morning Show|Talk Hour|Quiz Night)|Stop recording)$/.test(items[0]), items);
+    const recIcon = await current.evaluate(() => { const m = document.querySelector('.ltv-menu.is-on .ltv-mi'); return m ? !!m.querySelector('svg.ltv-rec') : false; });
+    check('The record row shows the red record dot, not the hidden-channel eye', recIcon);
     await nav('left', 'left');
     for (let i = 0; i < 8 && !(await current.evaluate(() => !!document.querySelector('.ltv-recbtn.is-focus'))); i++) await nav('right');
     const btn = await current.evaluate(() => ({ text: (document.querySelector('.ltv-recbtn.is-on.is-focus') || {}).textContent, hint: document.querySelector('.ltv-hint').textContent, live: !!document.querySelector('.ltv-recbtn.is-live') }));
