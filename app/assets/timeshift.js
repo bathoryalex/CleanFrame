@@ -267,7 +267,7 @@
     else if (r.vi > 0 && t.since >= 40 && t.rs.length >= 6 && max < FAST) step(r, t, -1);
   }
   function step(r, t, d) {
-    r.vi += d; t.dir = d; if (d > 0) r.downs++;
+    r.vi += d; t.dir = d; if (d > 0) r.downs++; else r.ups = (r.ups || 0) + 1;
     t.media = r.vars[r.vi].url; t.ver++; t.switched = t.last >= 0; t.since = 0; t.rs = [];
     again(r, t, 0);
     r.tell();
@@ -454,7 +454,7 @@
   /* ---------- playing the recording ----------
      hls.js (assets/lib, loaded on first use) in a video element over the TV's player; the list and the
      parts are read with the file API (the test showed it works with jumps on the owner's TV). */
-  var pl = null;
+  var pl = null, freezes = 0;
   function loadHls(done) {
     if (window.Hls) { done(window.Hls); return; }
     var s = document.createElement('script'), fin = false;
@@ -536,6 +536,7 @@
         });
         p.hls.on(Hls.Events.MANIFEST_PARSED, function () { var q = v.play(); if (q && q.catch) q.catch(function () { /* the error event reports it */ }); });
         if (p.live) p.gate = setInterval(function () { gate(p); }, 250);
+        p.watch = setInterval(function () { unfreeze(p); }, 500);
         p.hls.attachMedia(v);
         p.hls.loadSource(uri);
       });
@@ -558,11 +559,34 @@
     if (!p.held && !v.paused && a < HOLD) { p.held = true; p.holds = (p.holds || 0) + 1; v.pause(); emit('buffering'); }
     else if (p.held && a >= GO) { p.held = false; q = v.play(); if (q && q.catch) q.catch(function () { /* the error event reports it */ }); }
   }
+  /* The picture can stop on one frame while the sound goes on (seen on the owner's TV, playing a slow
+     channel from the recording). When no new frame is decoded while the play time moves on 1.5 s, the
+     picture is restarted: a step in place first (it empties the TV's video pipeline), and if it stops
+     again within 10 s, hls.js sets the video up afresh (0.80.3). */
+  function frames(v) {
+    var q;
+    try { q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null; } catch (e) { q = null; }
+    if (q && typeof q.totalVideoFrames === 'number') return q.totalVideoFrames;
+    return typeof v.webkitDecodedFrameCount === 'number' ? v.webkitDecodedFrameCount : -1;
+  }
+  function unfreeze(p) {
+    var v = p.video, f, t = Date.now();
+    if (p.gone || !v || !p.started) return;
+    f = frames(v);
+    /* A TV whose count never moves is not judged: only one seen counting frames in this playback. */
+    if (f >= 0 && p.lastF >= 0 && f > p.lastF) p.counts = true;
+    if (f < 0 || !p.counts || v.paused || v.seeking || v.readyState < 3 || f !== p.lastF) { p.lastF = f; p.lastCt = v.currentTime; return; }
+    if (v.currentTime - p.lastCt < 1.5) return;
+    p.freezes = (p.freezes || 0) + 1;
+    if (t - (p.thawAt || 0) < 10000 && p.hls) { try { p.hls.recoverMediaError(); } catch (e) { /* the next check tries again */ } }
+    else v.currentTime = v.currentTime + 0.05;
+    p.thawAt = t; p.lastCt = v.currentTime;
+  }
   function stopPlaying() {
     var p = pl;
     pl = null;
     if (!p) return;
-    p.gone = true; clearInterval(p.gate);
+    p.gone = true; clearInterval(p.gate); clearInterval(p.watch); freezes += p.freezes || 0;
     try { if (p.hls) p.hls.destroy(); } catch (e) { /* gone */ }
     if (p.video) { try { p.video.pause(); p.video.removeAttribute('src'); p.video.load(); } catch (e) { /* gone */ } if (p.video.parentNode) p.video.parentNode.removeChild(p.video); }
   }
@@ -597,7 +621,7 @@
       var none = drive.state === 'none';
       if (!rec) return { on: on(), drive: drive.root, why: none ? drive.why : '', detail: none ? drive.detail : '', seconds: 0 };
       var r = range();
-      return { on: on(), drive: drive.root, why: rec.why || (none ? drive.why : ''), detail: rec.why ? rec.detail || '' : none ? drive.detail : '', seconds: r ? r.end - r.start : 0, mbps: rec.wroteMs ? rec.wrote / 1048.576 / rec.wroteMs : 0, skipped: rec.behind + (rec.lost || 0), tracks: rec.tracks.length, level: rec.vars.length > 1 ? rec.vars[rec.vi].bw : 0, best: rec.vars.length > 1 ? rec.vars[0].bw : 0, lower: rec.downs };
+      return { on: on(), drive: drive.root, why: rec.why || (none ? drive.why : ''), detail: rec.why ? rec.detail || '' : none ? drive.detail : '', seconds: r ? r.end - r.start : 0, mbps: rec.wroteMs ? rec.wrote / 1048.576 / rec.wroteMs : 0, skipped: rec.behind + (rec.lost || 0), tracks: rec.tracks.length, level: rec.vars.length > 1 ? rec.vars[rec.vi].bw : 0, best: rec.vars.length > 1 ? rec.vars[0].bw : 0, lower: rec.downs, changes: rec.downs + (rec.ups || 0), freezes: window.FrameShift.allFreezes() };
     },
     /* The latest part's end: about where live is, as recorded. lag: how far the TV's player plays
        behind the newest part (it starts about three parts back). */
@@ -606,6 +630,9 @@
     play: play, playing: function () { return !!pl; }, stopPlaying: stopPlaying,
     /* How often playback paused itself to load (the checks read it). */
     holds: function () { return pl ? pl.holds || 0 : 0; },
+    /* How often the picture stopped on a frame and was restarted (this playback, and all since start). */
+    freezes: function () { return pl ? pl.freezes || 0 : 0; },
+    allFreezes: function () { return freezes + (pl ? pl.freezes || 0 : 0); },
     /* With separate sound: the sound tracks of what plays from the recording, and which one plays. */
     sound: function () { var h = pl && pl.hls; return h && h.audioTracks && h.audioTracks.length > 1 ? { list: h.audioTracks.map(function (t) { return { lang: t.lang || '', name: t.name || '' }; }), cur: h.audioTrack } : null; },
     position: position, range: range, seek: seek, pause: pause, resume: resume,

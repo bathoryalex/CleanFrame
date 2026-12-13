@@ -3195,9 +3195,31 @@ try {
     r = await look();
     const missing = [...Array(L.frozenAt + 20).keys()].filter(i => i > 3 && i <= L.frozenAt + 20 && !asked[i]);
     check('The 20 parts the list offered at once are all recorded, none skipped', r.skipped === 0 && missing.length === 0, { skipped: r.skipped, missing, frozenAt: L.frozenAt });
+    /* The picture stops on one frame while the play time (and the sound) goes on: no new frame is decoded. */
+    await current.evaluate(() => { const v = document.querySelector('video.ltv-shift-video'); window.__seeks = 0; window.__recovers = 0;
+      v.addEventListener('seeking', () => __seeks++); const R = Hls.prototype.recoverMediaError; Hls.prototype.recoverMediaError = function () { __recovers++; return R.apply(this, arguments); };
+      const n = v.getVideoPlaybackQuality().totalVideoFrames; v.getVideoPlaybackQuality = () => ({ totalVideoFrames: n }); });
+    await current.waitForFunction(() => FrameShift.freezes() >= 1, null, { timeout: 6000 }).catch(() => {});
+    const f1 = await current.evaluate(() => ({ n: FrameShift.freezes(), seeks: __seeks, recovers: __recovers }));
+    check('A picture stuck on one frame while the play time goes on is restarted with a step in place', f1.n === 1 && f1.seeks >= 1 && f1.recovers === 0, f1);
+    await current.waitForFunction(() => FrameShift.freezes() >= 2, null, { timeout: 8000 }).catch(() => {});
+    await current.evaluate(() => { delete document.querySelector('video.ltv-shift-video').getVideoPlaybackQuality; });
+    const f2 = await current.evaluate(() => ({ n: FrameShift.freezes(), recovers: __recovers }));
+    check('Stuck again soon after: hls.js sets the video up afresh', f2.n === 2 && f2.recovers === 1, f2);
+    await current.waitForTimeout(3000);
+    await nav('down'); await current.waitForTimeout(300);
+    const f3 = await current.evaluate(() => ({ n: FrameShift.freezes(), playing: !document.querySelector('video.ltv-shift-video').paused, chip: [...document.querySelectorAll('.ltv-banner .ltv-q')].map(e => e.textContent) }));
+    check('Once frames come again it plays on, and the banner counts the restarts', f3.n === 2 && f3.playing && f3.chip.includes('Picture restarted: 2'), f3);
+    /* A TV that never counts frames (always 0) is not taken for a stuck picture: live, then ◀ starts a new playback. */
+    await current.evaluate(() => { HTMLVideoElement.prototype.getVideoPlaybackQuality = () => ({ totalVideoFrames: 0 }); });
+    await nav('up'); await current.waitForTimeout(500); await nav('left');
+    await current.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && v.currentTime > 0.5 && !v.paused; }, null, { timeout: 20000 }).catch(() => {});
+    await current.waitForTimeout(4000);
+    const f4 = await current.evaluate(() => { const v = document.querySelector('video.ltv-shift-video'); return { n: FrameShift.freezes(), playing: !!v && !v.paused && v.currentTime > 3 }; });
+    check('A TV whose frame count never moves is not taken for a stuck picture', f4.n === 0 && f4.playing, f4);
     await key(19); await current.waitForTimeout(300);
     r = await look();
-    check('Pause still pauses it, and it does not count as loading', r.paused && r.holds === 1, r);
+    check('Pause still pauses it, and it does not count as loading', r.paused && r.holds === 0 && !r.wait, r);
     await nav('back'); await nav('back');
   });
   await run('Live TV: timeshift steps down to a lower stream when the best one downloads too slowly', async () => {

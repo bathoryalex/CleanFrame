@@ -810,6 +810,8 @@ window.CleanFrameI18n = {
     '{0} stall': '{0} akadás',
     '{0} stalls': '{0} akadás',
     'Channels start after 6 seconds. OK changes it.': 'A csatornák 6 másodperc után indulnak. Az OK gomb váltja.',
+    'Picture restarted: {0}': 'Kép újraindítva: {0}',
+    'Quality changes: {0}': 'Minőségváltás: {0}',
     'Play from the recording (late server)': 'Felvételről játssza (késő szerver)',
     'Play live, not from the recording': 'Élőben játssza, ne a felvételről',
     'Channels start after 6 seconds; one whose server keeps sending late plays from the timeshift recording, about 30 seconds behind live ({0} so far). OK changes it.': 'A csatornák 6 másodperc után indulnak; amelyiknek a szervere rendre késik, az a timeshift-felvételről megy, kb. 30 másodperccel az élő adás mögött (eddig {0}). Az OK gomb váltja.',

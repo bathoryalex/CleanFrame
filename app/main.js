@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.2';
+  var APP_VERSION = '0.80.3';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2963,6 +2963,16 @@
     if (d > 0 && to >= ltLiveAt() - 2) { ltGoLive(); return; }
     ltBanner(); render();
   }
+  /* Playing from the recording: how often the picture stopped on a frame and was restarted, and how
+     often the recorder changed the stream's quality (to tell what goes with a stop). */
+  function ltShiftChips() {
+    var st, n, out = '';
+    if (!lt.shifted || !SHIFT) return '';
+    n = SHIFT.freezes(); st = SHIFT.status();
+    if (n) out += '<span class="ltv-q is-warn">' + esc(T('Picture restarted: {0}', n)) + '</span>';
+    if (st.changes) out += '<span class="ltv-q">' + esc(T('Quality changes: {0}', st.changes)) + '</span>';
+    return out;
+  }
   /* In the banner's corner: why nothing is recorded (always), or how much is (paused or playing from it). */
   function ltRecChip() {
     var st, why, sec;
@@ -4789,7 +4799,7 @@
       + '</i></span>' + ltProgBlock(c.n)
       /* The picture's size and the stalls come a moment after the picture: in their own corner, so nothing moves. */
       + ltShiftBar()
-      + '<span class="ltv-bmeta">' + (ltMoreAudio() ? '<span class="ltv-q is-audio">' + LT_ICON.audio + esc(ltAudioNow()) + '</span>' : '') + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + ltRecChip() + '</span>' : '');
+      + '<span class="ltv-bmeta">' + (ltMoreAudio() ? '<span class="ltv-q is-audio">' + LT_ICON.audio + esc(ltAudioNow()) + '</span>' : '') + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + ltShiftChips() + ltRecChip() + '</span>' : '');
     ltBannerEl.className = 'ltv-banner' + (c && !lt.recPlay ? ' is-chan' : '') + (showBanner ? ' is-on' : '');
 
     if (lt.panel && FI.ready() && !lt.grid) {
