@@ -1856,6 +1856,9 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-q.is-audio{display:inline-flex;align-items:center;gap:8px;vertical-align:0}
 .ltv-q.is-audio svg{width:22px;height:22px;flex:none}
 .ltv-bmeta{position:absolute;right:44px;bottom:16px;display:flex;gap:10px;pointer-events:none}
+.ltv-diag{position:absolute;left:44px;right:44px;bottom:calc(100% + 86px);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;pointer-events:none}
+.ltv-diag .ltv-q{padding:6px 14px;background:rgba(14,14,14,.82);line-height:1.25}
+.ltv-diag .ltv-q.is-warn{background:rgba(96,58,16,.9)}
 .ltv-q{padding:2px 12px;border-radius:9px;background:rgba(246,241,231,.14);font-size:22px;font-weight:600;letter-spacing:.02em;vertical-align:2px}
 .ltv-mark{flex:none;display:flex;width:28px;height:28px;opacity:.7}
 .ltv-mark .ltv-ico{width:28px;height:28px;margin:0}

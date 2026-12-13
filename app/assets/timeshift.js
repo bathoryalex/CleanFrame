@@ -29,13 +29,18 @@
     a.href = /^[a-z]+:/i.test(rel) ? rel : rel.charAt(0) === '/' ? b.replace(/^([a-z]+:\/\/[^\/]+).*$/i, '$1') + rel : b.replace(/[^\/]*$/, '') + rel;
     return a.href;
   }
-  function get(url, type, ms, done) {
-    var x = new XMLHttpRequest(), over = false, t = setTimeout(function () { over = true; try { x.abort(); } catch (e) { /* gone */ } done('timeout'); }, ms);
+  /* idle (optional): ms without a byte after which the download is given up as stuck ('stalled'). */
+  function get(url, type, ms, done, idle) {
+    var x = new XMLHttpRequest(), over = false, quiet = null, t = setTimeout(function () { stop('timeout'); }, ms);
+    function stop(why) { if (over) return; over = true; clearTimeout(t); clearTimeout(quiet); try { x.abort(); } catch (e) { /* gone */ } done(why); }
+    function hush() { clearTimeout(quiet); if (idle) quiet = setTimeout(function () { stop('stalled'); }, idle); }
     x.open('GET', url, true);
     if (type) x.responseType = type;
-    x.onload = function () { if (over) return; clearTimeout(t); if (x.status >= 200 && x.status < 300) done(null, x.response, x.responseURL || url); else done('HTTP ' + x.status); };
-    x.onerror = function () { if (over) return; clearTimeout(t); done('network'); };
+    x.onprogress = hush;
+    x.onload = function () { if (over) return; over = true; clearTimeout(t); clearTimeout(quiet); if (x.status >= 200 && x.status < 300) done(null, x.response, x.responseURL || url); else done('HTTP ' + x.status); };
+    x.onerror = function () { if (over) return; over = true; clearTimeout(t); clearTimeout(quiet); done('network'); };
     x.send();
+    hush();
   }
   function attr(line, name) { var m = new RegExp('[:,]' + name + '=("([^"]*)"|[^,]*)').exec(line); return m ? (m[2] !== undefined ? m[2] : m[1]) : ''; }
   /* An HLS list: the streams of a master list (with their separate sound lists), or the parts of a
@@ -338,6 +343,14 @@
   }
   /* How fast the picture is recorded against real time, over the last half minute: below 1 the
      recording falls behind the channel. */
+  /* The picture part the recording waits for (the next to be saved), when it has waited over three
+     times its length (and 5 s): { s: seconds, tries }. */
+  function waiting(r) {
+    var v = vid(r), h = v && v.got && v.got[0], w;
+    if (!h || h.st !== 'wait') return null;
+    w = (now() - h.since) / 1000;
+    return w > Math.max(5, h.s.dur * 3) ? { s: Math.round(w), tries: h.tries } : null;
+  }
   function speed(r) {
     var w = r.wlog || [], a, b;
     if (w.length < 2) return 0;
@@ -345,7 +358,7 @@
     return b[0] - a[0] >= 10000 ? (b[1] - a[1]) / ((b[0] - a[0]) / 1000) : 0;
   }
   function fetchPart(r, t, s) {
-    var e = { s: s, st: 'wait', buf: null, tries: 0 };
+    var e = { s: s, st: 'wait', buf: null, tries: 0, since: now() };
     t.got.push(e); r.inflight = (r.inflight || 0) + 1;
     /* On Android the box downloads the part straight into a file beside the recording (io.fetch); it is
        renamed when its turn to be saved comes. */
@@ -353,6 +366,9 @@
     (function ask() {
       var asked = now();
       e.tries++;
+      /* A download that sends nothing for 12 s (or three times the part's length) is stuck: it is
+         asked again at once, so one part does not hold its whole track back for a minute and a half
+         (0.80.11; on the TV the sound ran 31 s ahead of the picture). */
       get(s.url, 'arraybuffer', 30000, function (err, buf) {
         if (r.gone) return;
         if (t.kind === 'v') judge(r, t, pace(r, t, err, asked, s));
@@ -361,7 +377,7 @@
         r.inflight--;
         e.st = err ? 'lost' : 'ok'; e.buf = err ? null : buf;
         pump(r);
-      });
+      }, Math.max(12000, s.dur * 3000));
     }());
   }
   function fetchFile(r, t, e) {
@@ -698,7 +714,7 @@
       var none = drive.state === 'none';
       if (!rec) return { on: on(), drive: drive.root, why: none ? drive.why : '', detail: none ? drive.detail : '', seconds: 0 };
       var r = range();
-      return { on: on(), drive: drive.root, why: rec.why || (none ? drive.why : ''), detail: rec.why ? rec.detail || '' : none ? drive.detail : '', seconds: r ? r.end - r.start : 0, mbps: rec.wroteMs ? rec.wrote / 1048.576 / rec.wroteMs : 0, skipped: rec.behind + (rec.lost || 0), tracks: rec.tracks.length, level: rec.vars.length > 1 ? rec.vars[rec.vi].bw : 0, best: rec.vars.length > 1 ? rec.vars[0].bw : 0, lower: rec.downs, changes: rec.downs + (rec.ups || 0), freezes: window.FrameShift.allFreezes(), miss: rec.miss || {}, lastErr: rec.lastErr || '', pace: rec.pace || 0, par: rec.par || PAR, speed: speed(rec) };
+      return { on: on(), drive: drive.root, why: rec.why || (none ? drive.why : ''), detail: rec.why ? rec.detail || '' : none ? drive.detail : '', seconds: r ? r.end - r.start : 0, mbps: rec.wroteMs ? rec.wrote / 1048.576 / rec.wroteMs : 0, skipped: rec.behind + (rec.lost || 0), tracks: rec.tracks.length, level: rec.vars.length > 1 ? rec.vars[rec.vi].bw : 0, best: rec.vars.length > 1 ? rec.vars[0].bw : 0, lower: rec.downs, changes: rec.downs + (rec.ups || 0), freezes: window.FrameShift.allFreezes(), miss: rec.miss || {}, lastErr: rec.lastErr || '', pace: rec.pace || 0, par: rec.par || PAR, speed: speed(rec), waiting: waiting(rec) };
     },
     /* The latest part's end: about where live is, as recorded. lag: how far the TV's player plays
        behind the newest part (it starts about three parts back). */

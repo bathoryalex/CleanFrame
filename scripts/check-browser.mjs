@@ -3189,8 +3189,10 @@ try {
       if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U\n#EXTINF:-1 group-title="News",Wide News\nhttp://wide.example/c/index.m3u8\n' });
       if (u.endsWith('/index.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: media() });
       const m = /\/w(\d+)\.ts$/.exec(u);
-      if (m) { asked[m[1]] = (asked[m[1]] || 0) + 1; now++; most = Math.max(most, now); await new Promise(ok => setTimeout(ok, 8000)); now--;
-        return route.fulfill({ headers: H, contentType: 'video/mp2t', body: parts[+m[1] % 10] }); }
+      if (m) { asked[m[1]] = (asked[m[1]] || 0) + 1; now++; most = Math.max(most, now);
+        /* Part 6 is stuck the first time: nothing comes for 50 s. */
+        await new Promise(ok => setTimeout(ok, m[1] === '6' && asked[6] === 1 ? 50000 : 8000)); now--;
+        return route.fulfill({ headers: H, contentType: 'video/mp2t', body: parts[+m[1] % 10] }).catch(() => {}); }
       return route.fulfill({ status: 404, headers: H }); });
     await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://wide.example/list.m3u8', last: 'http://wide.example/c/index.m3u8' }));
       localStorage.setItem('cleanframe.shift.v1', JSON.stringify({ minutes: 30 }));
@@ -3204,11 +3206,15 @@ try {
     const lost = Object.keys(st.miss).reduce((a, k) => a + st.miss[k], 0);
     check('Parts that each take four times their length: more downloads run side by side (at most 8)', st.par > 3 && st.par <= 8 && most > 3 && most <= 8, { par: st.par, most });
     check('The recording keeps up with the channel (at least 0.95× real time over the last half minute) and loses nothing', st.speed >= 0.95 && !lost && !st.skipped, { speed: st.speed, miss: st.miss, skipped: st.skipped, pace: st.pace });
+    check('A part whose download sends nothing for 12 s is asked for again, and kept', asked[6] === 2 && !lost, { asked: asked[6], miss: st.miss, lastErr: st.lastErr });
     await key(19); await current.waitForTimeout(1000); await key(415);
     await current.waitForFunction(() => !!document.querySelector('video.ltv-shift-video'), null, { timeout: 10000 }).catch(() => {});
     await current.waitForTimeout(1500); await nav('down'); await current.waitForTimeout(300);
     const chips = await current.evaluate(() => [...document.querySelectorAll('.ltv-banner .ltv-q')].map(e => e.textContent));
     check('Playing from the recording, the banner shows how fast it records and how many downloads run side by side', chips.some(c => /^Recorded at [01]\.\d\d× real time · \d downloads side by side$/.test(c)), chips);
+    const box = await current.evaluate(() => { const r = e => e && e.getBoundingClientRect(), d = [...document.querySelectorAll('.ltv-diag .ltv-q')].map(r), bar = r(document.querySelector('.ltv-shift')), name = r(document.querySelector('.ltv-bcopy'));
+      return { n: d.length, low: Math.max(...d.map(x => x.bottom)), bar: bar && bar.top, name: name && name.top, left: Math.min(...d.map(x => x.left)), w: innerWidth }; });
+    check('The recorder’s notes sit in a row of their own above the bar, never over the channel’s name', box.n >= 2 && box.low <= box.bar - 4 && box.bar < box.name && box.left >= 0, box);
     await nav('back'); await nav('back');
   });
   await run('Live TV: a channel whose server keeps sending late plays from the USB recording, about 30 s behind live', async () => {
