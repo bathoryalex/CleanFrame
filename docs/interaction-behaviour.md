@@ -779,11 +779,20 @@ Events are one grid, so names, times and titles line up in columns across both d
   - **From live,** ◀ (and REW) starts the recording 10 s (60 s) back; the hints say so when there is a recording.
   - Live is taken as about three parts behind the newest recorded part, where the TV's player plays, so going from live to the recording repeats or skips a few seconds at most. Another channel deletes the recording and starts a new one; leaving Live TV deletes it. If the recording cannot be played, a note says so and live plays again.
   - Parts are written with non-blocking writes where the TV has them, so the screen does not stall while a part is saved; when the drive falls behind, parts are skipped and the gap is marked (the Settings line counts the gaps).
-  - Not on Android yet: the box will record to its own storage.
+  - Not on Android yet: the box will record to its own storage (it does from 0.80.0).
 
 ## 0.78.1
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
+
+## 0.80.0
+
+- **Android: the same features as the Samsung version** (still experimental: not tried on a device yet, only in the browser with a stand-in for the Android side).
+  - Timeshift and recordings with the same recorder code as on the TV: Pause, ◀ ▶, REW and FF in the recording, a slow channel from the recording, programmes and series, the Recordings page, and the storage test. It records to a USB drive when one is plugged in, otherwise to the box's own storage (HomeDeck's own folder on either, so no storage permission). The box downloads each part straight into its file; a recording plays with hls.js, as on the TV. Settings → Live TV calls the rows *Timeshift* and *Timeshift storage test* there.
+  - Planned recordings: an alarm for the next one wakes HomeDeck (or starts it, then it goes back behind the app that was on), and a foreground service with a notification keeps it going while a recording is under way or near. The alarm is set again after a restart or an update.
+  - The Volume and Mute keys set Spotify's volume on Now playing.
+  - HDMI shortcuts open the input on a Google TV television; a box still says it has no TV inputs.
+- **README:** the opening sentence names Live TV and the other parts; the Android section describes the box's version as having the same features.
 
 ## 0.79.3
 

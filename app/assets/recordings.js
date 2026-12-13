@@ -49,10 +49,19 @@
      knows why it was started. The alarms are set again from the plans after every change and every
      minute; one due within two minutes is left out while HomeDeck runs (it records without it), so an
      alarm only goes off when HomeDeck has not run for a while: the TV was off, or HomeDeck was closed. */
+  /* On Android the box keeps one alarm (the soonest) and starts HomeDeck, or wakes it in the background,
+     for it (android/web/android.js); it also keeps HomeDeck running while a recording is near or under way. */
+  function box() { return window.HomeDeckWake || null; }
   function alarms() { try { return window.tizen && tizen.alarm && tizen.AlarmAbsolute && tizen.application ? tizen.alarm : null; } catch (e) { return null; } }
   function wakeUps() {
-    var a = alarms(), id, now = Date.now(), set = 0;
+    var a = alarms(), id, now = Date.now(), set = 0, W = box(), times = [];
     wakeAt = now;
+    if (W) {
+      /* Every plan to come, also one due soon: in the background the box may not run HomeDeck's timers. */
+      state.plans.forEach(function (x) { var at = x.s - EARLY - WAKE; if (x.st === 'wait' && at > now + 5000 && times.length < 30) times.push(at); });
+      try { W.set(times); } catch (e) { /* no alarms on this box */ }
+      return;
+    }
     if (!a) return;
     try {
       id = tizen.application.getCurrentApplication().appInfo.id;
@@ -73,6 +82,7 @@
     for (i = 0; i < state.plans.length; i++) if (Math.abs(state.plans[i].s - EARLY - WAKE - now) < 3 * 60000) due = state.plans[i].id;
     /* One alarm is one start: its events within a few seconds count, a later return to HomeDeck does not. */
     if (!due || (wokeFor[due] && now - wokeFor[due] > 8000)) return false;
+    if (box()) { try { if (box().woke()) { wokeFor[due] = wokeFor[due] || now; return true; } } catch (e) { /* no */ } return false; }
     try {
       rc = tizen.application.getCurrentApplication().getRequestedAppControl(); d = rc && rc.appControl && rc.appControl.data || [];
       for (i = 0; i < d.length; i++) if (d[i].key === MARK) { wokeFor[due] = wokeFor[due] || now; return true; }
@@ -142,10 +152,12 @@
 
   /* ---------- recording ---------- */
   function tick() {
-    var now = Date.now();
+    var now = Date.now(), W = box();
     if (!supported()) return;
     if (now - wakeAt >= 60000) wakeUps();
     expand(false);
+    /* The box keeps HomeDeck running (a foreground service) while a recording is under way or near. */
+    if (W) try { W.busy(Object.keys(running).length > 0 || state.plans.some(function (x) { return x.st !== 'done' && x.s - EARLY - now < 10 * 60000; })); } catch (e) { /* not on this box */ }
     state.plans.slice().forEach(function (x) {
       if (x.st === 'fixing') return;
       if (x.st === 'rec' && !running[x.id]) { recover(x); return; }
@@ -165,6 +177,7 @@
   function startRec(x) {
     var n = names(x), r;
     x.st = 'rec'; x.at = x.at || Date.now(); persist();
+    if (box()) try { box().busy(true); } catch (e) { /* not on this box */ }
     r = S.begin(x.u, { io: null, lname: n.lname, sname: n.sname, keep: function () { return 0; }, tell: tell,
       prepare: function (done) { folder(function (why, path, rio) { x.dir = path || ''; persist(); done(why, path, rio); }); } });
     running[x.id] = r;

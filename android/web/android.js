@@ -57,4 +57,67 @@
       if (type !== 'AUDIO' || !B.avSelectAudio(+index)) throw { name: 'InvalidValuesError' };
     }
   };
+  /* The remote's keys the page registers on the Samsung TV (main.js): here only the volume keys change
+     anything, so they reach the page on Now playing (Spotify's volume) and set the box's elsewhere. */
+  window.tizen = window.tizen || {};
+  if (!window.tizen.tvinputdevice) window.tizen.tvinputdevice = {
+    registerKey: function (name) { if (B.wantKey) B.wantKey(String(name), true); },
+    unregisterKey: function (name) { if (B.wantKey) B.wantKey(String(name), false); },
+    registerKeyBatch: noop
+  };
+
+  /* Timeshift and recordings: the box's storage over the bridge (Store.java), in the shape of
+     assets/usb-io.js. A place is "<label>/<path>" (a USB drive, or "Box storage"). Parts of a channel are
+     downloaded by the box straight into files (io.fetch); the recording plays with plain requests to
+     Store.URL, which the box answers from those files (io.http). */
+  var calls = {}, seq = 0, FILES = 'https://homedeck.files/';
+  window.HomeDeckIO = { done: function (id, err, val) { var f = calls[id]; delete calls[id]; if (f) f(err || null, val); } };
+  function op(name, args, done) { var id = ++seq; calls[id] = done || noop; B.fsOp(name, JSON.stringify(args), id); }
+  function b64(u8) { var s = '', i; for (i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, Math.min(u8.length, i + 32768))); return btoa(s); }
+  function bytes(text) { var bin = atob(text || ''), out = new Uint8Array(bin.length), i; for (i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
+  var FS = { listStorages: function (ok, err) { setTimeout(function () { var l; try { l = JSON.parse(B.fsStorages()); } catch (e) { if (err) err(e); return; } ok(l); }, 0); } };
+  if (B.fsOp) window.FrameUsbIo = function (DIR) {
+    var io = {
+      android: true, http: true, how: 'data', chunk: 1048576,
+      modern: function () { return true; },
+      fsys: function () { return FS; },
+      mkdir: function (root, done) { var path = root + '/' + DIR; op('mkdir', { path: path }, function (e) { done(e, e ? undefined : path); }); },
+      pieces: function (parts) { return parts; },
+      /* parts: Uint8Arrays written one after another into one file. */
+      write: function (dir, name, parts, done, how, chunk, mode) {
+        var i = 0, path = dir + '/' + name;
+        (function next(e) {
+          if (e || i >= parts.length) { done(e || null); return; }
+          var first = i === 0;
+          op('b64', { path: path, data: b64(parts[i++]), append: !first || mode === 'a' }, next);
+        }());
+      },
+      append: function (dir, name, parts, done) { io.write(dir, name, parts, done, null, null, 'a'); },
+      read: function (path, done) { op('read', { path: path }, function (e, v) { done(e, e ? null : bytes(v)); }); },
+      text: function (dir, name, text, done) { op('text', { path: dir + '/' + name, text: String(text) }, function (e) { done(e); }); },
+      size: function (dir, name, done) { op('size', { path: dir + '/' + name }, function (e, v) { done(e, e ? 0 : +v); }); },
+      uri: function (dir, name, done) { done(null, FILES + (dir + '/' + name).split('/').map(encodeURIComponent).join('/')); },
+      remove: function (root, done) { op('rmdir', { path: root + '/' + DIR }, function (e) { done(e); }); },
+      fetch: function (url, path, ms, done) { op('fetch', { url: url, path: path, ms: ms }, function (e, v) { done(e, e ? 0 : +v); }); }
+    };
+    io.drop = function (path, done) { op('del', { path: path }, function (e) { (done || noop)(e); }); };
+    io.move = function (from, to, done) { op('move', { from: from, to: to }, function (e) { done(e); }); };
+    return io;
+  };
+
+  /* Planned recordings (assets/recordings.js): the box keeps an alarm for the soonest and starts or
+     wakes HomeDeck for it (Wake.java); a foreground service keeps HomeDeck running while one is under
+     way or near and calls HomeDeckPulse() every two seconds, which runs the recorder even when Android
+     holds back the timers of a page that is not on screen. */
+  var busyNow = null;
+  if (B.wakeSet) window.HomeDeckWake = {
+    set: function (times) { B.wakeSet(JSON.stringify(times || [])); },
+    woke: function () { var at = +B.wokeAt() || 0; return at > 0 && Date.now() - at < 3 * 60000; },
+    busy: function (on) { if (busyNow !== !!on) { busyNow = !!on; B.busy(busyNow); } },
+    hide: function () { B.toBack(); }
+  };
+  window.HomeDeckPulse = function () {
+    try { if (window.FrameRecord) window.FrameRecord.tick(); } catch (e) { /* next pulse */ }
+    try { if (window.FrameShift && window.FrameShift.kick) window.FrameShift.kick(); } catch (e) { /* next pulse */ }
+  };
 }());

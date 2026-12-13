@@ -7,6 +7,11 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.media.tv.TvContract;
+import android.media.tv.TvInputInfo;
+import android.media.tv.TvInputManager;
+import android.net.Uri;
+import android.os.Build;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 
@@ -14,6 +19,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -131,4 +137,43 @@ final class Bridge {
     @JavascriptInterface public String avTracks() { return act.player.totalTracks(); }
     @JavascriptInterface public String avCurrent() { return act.player.current(); }
     @JavascriptInterface public boolean avSelectAudio(int index) { return act.player.selectAudio(index); }
+
+    // ---------- timeshift and recordings (android.js FrameUsbIo, Store.java) ----------
+    @JavascriptInterface public String fsStorages() { return act.store.storages(); }
+    @JavascriptInterface public void fsOp(String name, String args, int id) { act.store.op(name, args, id); }
+
+    // ---------- planned recordings (android.js HomeDeckWake, Wake.java, RecordService.java) ----------
+    @JavascriptInterface public void wakeSet(String times) { Wake.set(act, times); }
+    @JavascriptInterface public double wokeAt() { return Wake.wokeAt; }
+    @JavascriptInterface public void busy(final boolean on) { act.runOnUiThread(new Runnable() { @Override public void run() { RecordService.set(act, on); } }); }
+    @JavascriptInterface public void toBack() { act.runOnUiThread(new Runnable() { @Override public void run() { act.moveTaskToBack(true); } }); }
+
+    // ---------- the remote ----------
+    /** The page registers a key (tizen.tvinputdevice in android.js): only the volume keys change anything. */
+    @JavascriptInterface public void wantKey(String name, boolean on) {
+        if ("VolumeUp".equals(name) || "VolumeDown".equals(name) || "VolumeMute".equals(name)) MainActivity.volumeKeys = on;
+    }
+
+    // ---------- HDMI (a Google TV television; a box has none) ----------
+    /** Opens TV input n (HDMI n) in the TV's own viewer: "" when it opened, "none" when there is no such
+     *  input, else why not. The inputs are those Android lists as HDMI, by the number in their name, else
+     *  in their order. */
+    @JavascriptInterface public String hdmi(int n) {
+        if (Build.VERSION.SDK_INT < 21) return "none";
+        TvInputManager m = (TvInputManager) act.getSystemService(android.content.Context.TV_INPUT_SERVICE);
+        if (m == null) return "none";
+        List<TvInputInfo> all;
+        try { all = m.getTvInputList(); } catch (Exception e) { return "none"; }
+        List<TvInputInfo> hdmi = new ArrayList<>();
+        for (TvInputInfo i : all) if (i.getType() == TvInputInfo.TYPE_HDMI && i.getParentId() == null) hdmi.add(i);
+        TvInputInfo pick = null;
+        for (TvInputInfo i : hdmi) {
+            String label = String.valueOf(i.loadLabel(act)).replaceAll("[^0-9]", "");
+            if (label.equals(String.valueOf(n))) { pick = i; break; }
+        }
+        if (pick == null && n >= 1 && n <= hdmi.size()) pick = hdmi.get(n - 1);
+        if (pick == null) return "none";
+        Uri uri = TvContract.buildChannelUriForPassthroughInput(pick.getId());
+        return start(new Intent(Intent.ACTION_VIEW, uri));
+    }
 }

@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.79.3';
+  var APP_VERSION = '0.80.0';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -49,8 +49,11 @@
   var BKK_PAGE = window.FrameFork && window.FrameFork.bkkPage || '', FT = window.FrameBKK && BKK_PAGE ? window.FrameBKK : null;
   /* Live TV (assets/iptv.js): a HomeDeck tile among the apps, not an app on the TV. */
   var LIVETV_PAGE = window.FrameFork && window.FrameFork.livetvPage || '', FI = window.FrameIPTV && LIVETV_PAGE ? window.FrameIPTV : null;
-  /* Timeshift to a USB drive: the Samsung TV only (the Android box will record on its own storage). */
-  var SHIFT = FI && window.FrameShift && !window.HomeDeckAndroid ? window.FrameShift : null;
+  /* Timeshift to a USB drive; on Android to a USB drive or the box's own storage (android/web/android.js). */
+  var SHIFT = FI && window.FrameShift ? window.FrameShift : null;
+  /* The same words for the TV and, where they differ, for the Android box. */
+  var BOX = !!window.HomeDeckAndroid;
+  function TB(tv, box) { return BOX ? box : tv; }
   /* Recordings (assets/recordings.js): planned from the programme table, made to the USB drive. */
   var REC = SHIFT && window.FrameRecord ? window.FrameRecord : null;
   function recOn() { return !!(REC && REC.supported()); }
@@ -2568,9 +2571,9 @@
         FI.buffer() ? { action: 'livetv.buffer', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later. OK changes it.') }
           : { action: 'livetv.buffer', label: T('Load ahead: automatic'), description: !SHIFT ? T('Channels start after 6 seconds. OK changes it.') : T('Channels start after 6 seconds; one whose server keeps sending late plays from the timeshift recording, about 20 seconds behind live ({0} so far). OK changes it.', FI.slowCount()) },
         { action: 'livetv.connect', label: T('Add from the phone'), description: T('A new playlist, or single channels. The TV checks them first.') },
-        SHIFT && SHIFT.supported() ? { action: 'livetv.shift', label: T('Timeshift to a USB drive: {0}', shiftName()), description: shiftLine() } : null,
+        SHIFT && SHIFT.supported() ? { action: 'livetv.shift', label: T(TB('Timeshift to a USB drive: {0}', 'Timeshift: {0}'), shiftName()), description: shiftLine() } : null,
         recOn() ? { action: 'livetv.reclate', label: T('Recordings go on after the end: {0} min', REC.late()), description: T('Programmes often run later than the guide says. OK changes it (3, 15, 30 or 60 minutes); it applies to what records now too.') } : null,
-        window.FrameUsbProbe && !window.HomeDeckAndroid ? { action: 'livetv.usbprobe', label: T('USB timeshift test'), description: T('Whether this TV can record Live TV to a USB drive and play it back. Takes about a minute.') } : null,
+        window.FrameUsbProbe ? { action: 'livetv.usbprobe', label: T(TB('USB timeshift test', 'Timeshift storage test')), description: T(TB('Whether this TV can record Live TV to a USB drive and play it back. Takes about a minute.', 'Whether this box can record Live TV to a USB drive or its own storage and play it back. Takes about a minute.')) } : null,
         { action: 'livetv.sort', label: T('Channel order: {0}', ltSortName()), description: T('In every group. OK changes it.') },
         livetvTabsItem()].filter(Boolean),
         reason: T('CH + and CH − change the channel, OK opens the channel list and Back returns to Home. A remote button can open Live TV: Connections → Remote buttons.') },
@@ -2589,11 +2592,12 @@
     var st = SHIFT.status(), why = { noapi: 'This TV gives no access to USB drives', nodrive: 'No USB drive is plugged in', nopart: 'No partition of the USB drive takes a file', nothls: 'This channel cannot be recorded (not HLS): Pause works as before',
       audio: 'This channel’s sound comes separately: Pause works as before', key: 'This channel is encrypted: Pause works as before', format: 'This channel’s format is not recorded: Pause works as before',
       server: 'The channel’s server does not answer', write: 'Writing to the USB drive failed' }[st.why], mins;
-    if (!st.on) return T('Records the channel you watch to a USB drive, so Play after Pause goes on where you paused, and ◀ goes back. OK changes it.');
+    if (BOX) why = { noapi: 'This box gives no access to its storage', nodrive: 'No storage to record to', nopart: 'No storage of the box takes a file', write: 'Writing to the storage failed' }[st.why] || why;
+    if (!st.on) return T(TB('Records the channel you watch to a USB drive, so Play after Pause goes on where you paused, and ◀ goes back. OK changes it.', 'Records the channel you watch to a USB drive or the box’s own storage, so Play after Pause goes on where you paused, and ◀ goes back. OK changes it.'));
     if (why) return T(why) + (st.detail ? ' (' + st.detail + ')' : '');
     if (!st.seconds) return T('Records from when a channel plays in Live TV. OK changes it.');
     mins = Math.floor(st.seconds / 60);
-    return T('Recording to {0}: {1} kept', st.drive, mins ? T('{0} min', mins) : T('{0} s', Math.round(st.seconds))) + (st.mbps ? ' · ' + T('writes {0} MB/s', st.mbps.toFixed(1)) : '') + (st.skipped ? ' · ' + T('{0} gaps', st.skipped) : '') + (st.level && st.level < st.best ? ' · ' + T('lower quality ({0} Mbit/s), the line is slow', (st.level / 1e6).toFixed(1)) : '');
+    return T('Recording to {0}: {1} kept', T(st.drive), mins ? T('{0} min', mins) : T('{0} s', Math.round(st.seconds))) + (st.mbps ? ' · ' + T('writes {0} MB/s', st.mbps.toFixed(1)) : '') + (st.skipped ? ' · ' + T('{0} gaps', st.skipped) : '') + (st.level && st.level < st.best ? ' · ' + T('lower quality ({0} Mbit/s), the line is slow', (st.level / 1e6).toFixed(1)) : '');
   }
   if (SHIFT) SHIFT.onChange(function () { if (top().id === 'settings' || top().id === 'appearance' || (top().id === 'livetv' && (Date.now() < lt.banner || lt.paused))) render(); });
   function livetvRefresh() { FI.load(true, function () { render(); }); render(); }
@@ -2922,10 +2926,10 @@
   function ltSlow(n) {
     var r;
     if (!ltSmoothOn()) {
-      if (FI.buffer() === 0 && SHIFT) ltNote(T('This channel’s server sends the picture late. With Timeshift to a USB drive on, HomeDeck plays such a channel from the drive, a little behind live, so it does not stop.'));
+      if (FI.buffer() === 0 && SHIFT) ltNote(T(TB('This channel’s server sends the picture late. With Timeshift to a USB drive on, HomeDeck plays such a channel from the drive, a little behind live, so it does not stop.', 'This channel’s server sends the picture late. With Timeshift on, HomeDeck plays such a channel from the recording, a little behind live, so it does not stop.')));
       return;
     }
-    ltNote(T('This channel’s server sends the picture late: it now plays from the USB drive, about {0} seconds behind live, so it does not stop.', LT_SMOOTH));
+    ltNote(T(TB('This channel’s server sends the picture late: it now plays from the USB drive, about {0} seconds behind live, so it does not stop.', 'This channel’s server sends the picture late: it now plays from the recording, about {0} seconds behind live, so it does not stop.'), LT_SMOOTH));
     r = ltCanShift() ? SHIFT.range() : null;
     if (r && r.end - r.start >= LT_SMOOTH) ltShiftTo(ltSmoothAt(r));
     else ltTune(n, lt.pg);
@@ -2970,7 +2974,7 @@
   function ltShiftWhy() {
     var st;
     if (!SHIFT) return;
-    if (!SHIFT.minutes()) { ltNote(T('To go back and forth, turn on Settings → Live TV → Timeshift to a USB drive')); return; }
+    if (!SHIFT.minutes()) { ltNote(T(TB('To go back and forth, turn on Settings → Live TV → Timeshift to a USB drive', 'To go back and forth, turn on Settings → Live TV → Timeshift'))); return; }
     st = SHIFT.status();
     ltNote(st.why ? shiftLine() : T('The recording has only just started: in a few seconds ◀ and ▶ work'));
   }
@@ -3549,7 +3553,7 @@
         + '<b>' + esc(o.name) + '</b>' + (o.note ? '<i>' + esc(o.note) + '</i>' : '') + '</div>';
     });
     setHTML(ltPickEl, '<div class="ltp-card"><div class="ltp-head">' + ltLogo(c) + '<div><p>' + esc(c.name + ' · ' + ltDayName(pk.p.s) + ' ' + ltClock(pk.p.s) + '–' + ltClock(pk.p.e)) + '</p><h2>' + esc(pk.p.t) + '</h2></div></div><div class="ltp-list">' + html + '</div>'
-      + '<p class="ltp-note">' + esc(T('Recordings go to the USB drive while HomeDeck runs.')) + '</p></div>');
+      + '<p class="ltp-note">' + esc(T(TB('Recordings go to the USB drive while HomeDeck runs.', 'Recordings go to a USB drive or the box’s storage while HomeDeck runs.'))) + '</p></div>');
   }
   /* Recordings: a page of its own over the whole screen, in four categories (◀ ▶): recorded, to come
      (under way first), series and not recorded. ▲ ▼ choose, the card on the right tells about the chosen
@@ -3579,7 +3583,7 @@
   function ltRecWhen(o) { return ltDayName(o.s) + ' ' + ltClock(o.s) + '–' + ltClock(o.e); }
   function ltRecSize(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1048576)) + ' MB'; }
   function ltRecWhy(o) {
-    return T({ missed: 'not recorded: HomeDeck was not running', noapi: 'no USB access', nodrive: 'no USB drive', nopart: 'USB not writable', nothls: 'not HLS', key: 'encrypted', format: 'format not recorded', server: 'server not answering', write: 'write failed', empty: 'nothing was recorded' }[o.why] || o.why || 'nothing was recorded');
+    return T((BOX ? { noapi: 'no storage access', nodrive: 'no storage', nopart: 'storage not writable' } : {})[o.why] || { missed: 'not recorded: HomeDeck was not running', noapi: 'no USB access', nodrive: 'no USB drive', nopart: 'USB not writable', nothls: 'not HLS', key: 'encrypted', format: 'format not recorded', server: 'server not answering', write: 'write failed', empty: 'nothing was recorded' }[o.why] || o.why || 'nothing was recorded');
   }
   function ltRecNote(o) {
     if (o.kind === 'series') return T('{0} recorded · {1} planned', o.made, o.plans);
@@ -3628,12 +3632,12 @@
       html += '<div class="lrv-row is-' + o.kind + (o.rec ? ' is-rec' : '') + (i === pk.i ? ' is-focus' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.recs.' + i + '">' + ltRecDate(o)
         + '<span class="lrv-copy"><b>' + esc(o.t || T('Untitled')) + '</b><em>' + esc(o.c) + '</em></span><span class="lrv-note">' + (o.kind === 'rec' || o.rec ? '<span class="lrv-dot"></span>' : '') + esc(ltRecNote(o)) + '</span></div>';
     }
-    return ('<div class="lrv"><div class="lrv-head"><span class="lrv-ico">' + LT_ICON.rec + '</span><div><h1>' + esc(T('Recordings')) + '</h1><p>' + esc(T('USB drive') + ' · ' + T('{0} recordings', made) + (bytes ? ' · ' + ltRecSize(bytes) : '')) + '</p></div>'
+    return ('<div class="lrv"><div class="lrv-head"><span class="lrv-ico">' + LT_ICON.rec + '</span><div><h1>' + esc(T('Recordings')) + '</h1><p>' + esc(T(BOX ? SHIFT.status().drive || 'Box storage' : 'USB drive') + ' · ' + T('{0} recordings', made) + (bytes ? ' · ' + ltRecSize(bytes) : '')) + '</p></div>'
       + (pk.opts.length ? '<span class="lrv-count">' + esc(T('{0} of {1}', pk.i + 1, pk.opts.length)) + '</span>' : '') + '</div>'
       + '<div class="lrv-tabs">' + tabs + '</div>'
       + '<div class="lrv-list">' + (html || '<p class="lrv-empty">' + esc(T({ done: 'Nothing recorded yet. In the programme table, OK on a programme to come records it.', plan: 'No recording is planned. In the programme table, OK on a programme to come records it.', series: 'No series is recorded. In the programme table, OK on a programme: Record every episode.', failed: 'Every recording was made.' }[pk.cat])) + '</p>') + '</div>'
       + '<div class="lrv-side">' + (pk.opts[pk.i] ? ltRecDetail(pk.opts[pk.i]) : '') + '</div>'
-      + '<p class="lrv-foot">' + esc(T('Recordings go to the USB drive while HomeDeck runs, also in the background. HomeDeck asks the TV to start it for a recording.')) + '</p></div>');
+      + '<p class="lrv-foot">' + esc(T(TB('Recordings go to the USB drive while HomeDeck runs, also in the background. HomeDeck asks the TV to start it for a recording.', 'Recordings go to a USB drive or the box’s storage while HomeDeck runs, also in the background. HomeDeck asks the box to start it for a recording.'))) + '</p></div>');
   }
   function ltRecsKey(k) {
     var pk = lt.pick, o, c;
@@ -6115,7 +6119,7 @@
         + '<div class="phone-acts" data-slot="acts"></div></div></div></div>';
     },
     usbprobe: function () {
-      return '<div class="rt usbp"><h2 class="s-title">' + T('USB timeshift test') + '</h2><p class="s-sub" data-slot="sub"></p>'
+      return '<div class="rt usbp"><h2 class="s-title">' + T(TB('USB timeshift test', 'Timeshift storage test')) + '</h2><p class="s-sub" data-slot="sub"></p>'
         + '<ol class="usbp-list" data-slot="list"></ol><p class="usbp-foot" data-slot="foot"></p></div>';
     },
     remotetest: function () {
@@ -6807,7 +6811,7 @@
     if (!REC || !REC.woke()) return false;
     if (document.hidden || (hiddenAt && Date.now() - shownAt < 4000)) {
       rtLog('started for a recording: back to the background');
-      try { tizen.application.getCurrentApplication().hide(); } catch (e) { /* stays in front */ }
+      try { if (window.HomeDeckWake) HomeDeckWake.hide(); else tizen.application.getCurrentApplication().hide(); } catch (e) { /* stays in front */ }
     }
     return true;
   }

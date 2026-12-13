@@ -6,12 +6,14 @@
         grows while it plays (the TV's player does not play lists from a drive: 0.77.2 found that),
      5. play it with hls.js in a video element, reading the parts from the drive, with a jump,
      6. and list what the TV's JavaScript player route (Media Source Extensions) supports.
-   Everything it writes goes to <drive>/HomeDeck-probe and is deleted at the end. ES5 only. */
+   Everything it writes goes to <drive>/HomeDeck-probe and is deleted at the end.
+   On Android (io.android) the same test checks the box's storage: a USB drive or its own storage, one
+   way of writing, and hls.js playing from it; the TV-player steps do not apply there. ES5 only. */
 (function () {
   'use strict';
   var DIR = 'HomeDeck-probe';
 
-  function fsys() { return window.tizen && window.tizen.filesystem; }
+  function fsys() { return io && io.fsys ? io.fsys() : null; }
   function av() { return window.webapis && window.webapis.avplay; }
   function now() { return Date.now(); }
   function errText(e) { return e ? String(e.name || '') + (e.message ? ': ' + e.message : '') || String(e) : '?'; }
@@ -117,7 +119,7 @@
 
   function start(channel, on) {
     var me = run = { steps: [], done: false, on: on, channel: channel ? channel.name : '', cancelled: false }, root = '', dir = '', drives = [], media = null, parts = [], firstDur = 0, ext = '.ts';
-    var sDrive = step('drive', 'USB drive'), sWrite = step('write', 'Write to the drive'), sFetch = step('fetch', 'Fetch a few seconds of the channel'),
+    var sDrive = step('drive', io.android ? 'Storage' : 'USB drive'), sWrite = step('write', 'Write to the drive'), sFetch = step('fetch', 'Fetch a few seconds of the channel'),
       sFile = step('file', 'Play a recorded file and jump in it'), sGrow = step('grow', 'Play a recorded file while it grows'), sHls = step('hls', 'JavaScript player, from the drive'),
       sMse = step('mse', 'JavaScript player (Media Source)'), sClean = step('clean', 'Clean up');
     function alive() { return run === me && !me.cancelled; }
@@ -138,6 +140,7 @@
         var seen = (list || []).map(function (s) { return s.label + ' (' + s.type + ', ' + s.state + ')'; });
         drives = (list || []).filter(function (s) { return s.type === 'EXTERNAL' && s.state === 'MOUNTED'; }).map(function (s) { return s.label; });
         if (!drives.length) { set(sDrive, 'fail', 'No USB drive mounted. Seen: ' + (seen.join(', ') || 'none')); skipRest(sWrite); mse(); return; }
+        if (io.android) { set(sDrive, 'ok', (list || []).map(function (s) { return s.label + (s.free ? ' · ' + (s.free / 1e9).toFixed(1) + ' of ' + (s.total / 1e9).toFixed(1) + ' GB free' : ''); }).join(', ')); write(); return; }
         set(sDrive, 'ok', drives.join(', ') + (io.modern() ? ' · file API 5.0+' : ' · older file API') + (fsys().resolve ? ' · older API too' : ''));
         space(function (text) { if (text) set(sDrive, 'ok', sDrive.detail + ' · ' + text); write(); });
       }, function (e) { set(sDrive, 'fail', errText(e)); skipRest(sWrite); mse(); });
@@ -176,6 +179,7 @@
     }
     /* Nothing on the drive took a file: does writing work at all, in the app's own storage? */
     function own(tried) {
+      if (io.android) { set(sWrite, 'fail', tried.join(' | ')); skipRest(sFetch); mse(); return; }
       io.mkdir('wgt-private', function (e, d) {
         if (!alive()) return;
         if (e) { set(sWrite, 'fail', tried.join(' | ') + ' | app storage: folder ✗ ' + errText(e)); skipRest(sFetch); mse(); return; }
@@ -209,6 +213,7 @@
       var tries = [['data', 1024], ['data', 16384], ['data', 65536], ['data', 262144], ['data', 524288], ['async', 65536], ['async', 524288], ['blob', 65536], ['blob', 1048576]], notes = [], fails = [], best = null, k = 0;
       if (!io.modern()) tries = [];
       if (fsys().resolve) tries.push(['old', 16384], ['old', 65536]);
+      if (io.android) tries = [['data', 1048576]];
       function one() {
         if (!alive()) return;
         if (k >= tries.length) {
@@ -330,6 +335,7 @@
     /* The TV's player plays the recording as one file; past 1.5 s it jumps 4 s before the end. */
     function playFile() {
       if (!alive()) return;
+      if (io.android) { set(sFile, 'skip', 'The box plays recordings with hls.js (below), not with its own player'); set(sGrow, 'skip', 'Not needed on the box'); playHls(); return; }
       if (!av()) { set(sFile, 'fail', 'No webapis.avplay'); skipRest(sGrow); mse(); return; }
       set(sFile, 'busy');
       var all = total(), to = Math.max(0, all - 4) * 1000, jumped = 0, said = '';
@@ -422,7 +428,7 @@
       video.muted = true;
       video.style.cssText = 'position:fixed;right:0;bottom:0;width:320px;height:180px;opacity:0.01';
       document.body.appendChild(video);
-      try { hls = new Hls({ loader: Drive, maxBufferLength: 10 }); } catch (e) { done('could not start: ' + errText(e), false); return; }
+      try { hls = new Hls({ loader: io.http ? Base : Drive, maxBufferLength: 10 }); } catch (e) { done('could not start: ' + errText(e), false); return; }
       hls.on(Hls.Events.ERROR, function (ev, d) { if (d && d.fatal) end('error: ' + d.type + ' ' + d.details + (d.reason ? ' (' + d.reason + ')' : '') + (d.response && d.response.text ? ' (' + d.response.text + ')' : ''), false); });
       hls.on(Hls.Events.MANIFEST_PARSED, function () { var p = video.play(); if (p && p.catch) p.catch(function () { /* muted: allowed */ }); });
       hls.attachMedia(video);

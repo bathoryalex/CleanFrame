@@ -5,6 +5,8 @@
 (function () {
   'use strict';
   function fsys() { return window.tizen && window.tizen.filesystem; }
+  /* On Android, android/web/android.js has put its own in place (the box's storage over the bridge). */
+  if (window.FrameUsbIo) return;
   window.FrameUsbIo = function (DIR) {
     var io = {
       modern: function () { var f = fsys(); return !!(f && typeof f.openFile === 'function'); },

@@ -1,7 +1,8 @@
 # HomeDeck on Android TV and Google TV
 
 The same web app as the Samsung widget, in an Android app: a WebView shows `app/` and a native player
-(Media3 ExoPlayer) under it plays Live TV. It is built for a Google TV box used as the TV's home screen.
+(Media3 ExoPlayer) under it plays Live TV. It is built for a Google TV box used as the TV's home screen, and has the same features as the Samsung
+version.
 Tested in the browser only (`npm run check:android`, with a mock of the Android side) and by building
 the APK; no Android device has been checked yet.
 
@@ -11,10 +12,11 @@ the APK; no Android device has been checked yet.
 | --- | --- |
 | Home, widgets, Settings, backup | The same app. A backup made on the Samsung TV restores here: the Home row keeps its Samsung app ids and each shortcut is matched to its Android app. |
 | Apps | All apps lists what Android TV can open. The Home shortcuts open their Android apps: YouTube, Spotify and HBO Max by package, any other by the same name (Nuvio, for one). A shortcut without its app says it is not installed. |
-| HDMI shortcuts | Not on a box: they say the box has no TV inputs. Remove them from Home. |
+| HDMI shortcuts | On a Google TV television they open its HDMI input (Android's TV inputs: the number in the shortcut's name, otherwise the nth input). A box has no inputs: the shortcuts say so; remove them from Home. |
 | Live TV | ExoPlayer under the page: HLS and plain streams, sound tracks, radios, picture size and bit rate, buffering. *Load ahead* asks ExoPlayer to play a live stream that many seconds (plus four) behind its live edge. |
-| Timeshift and recordings | Not yet: no recording while a channel plays (so no going back and forth, and a slow channel cannot play from a recording), no scheduled or series recordings, no Recordings page, no USB timeshift test. Settings → Live TV leaves these rows out, and Pause holds only what the player has buffered. |
-| Remote | Arrows, OK, Back, Channel up/down, Guide, Info, play/pause and the media keys, the colour keys where the remote has them. Volume, Mute, Home and power stay with Android, so on Now playing the Volume keys do not set Spotify's volume (the on-screen − and + do). |
+| Timeshift and recordings | As on the TV, with the same code (`timeshift.js`, `recordings.js`): recording while a channel plays (Pause, ◀ ▶, REW, FF, a slow channel from the recording), programmes and series, the Recordings page, the storage test. It records to a USB drive when one is plugged in, otherwise to the box's storage; either way to HomeDeck's own folder there, so no storage permission is asked. The box downloads each part straight into its file (`Store.java`), and a recording plays with hls.js from `https://homedeck.files/…`, which the app answers from the file. |
+| Planned recordings | `Wake.java` keeps an alarm (`setAlarmClock`) for the next recording, set again after a restart or an update. When it goes off it wakes HomeDeck, or starts it if it was not running (it then goes back behind the app that was on), and `RecordService.java` runs: a foreground service with a notification and a wake lock that keeps HomeDeck's timers going while a recording is under way or near. Android may not let an app start from the background; its rules allow it for an app whose accessibility service is on, such as the *HomeDeck Home button*. Not tried on a device. |
+| Remote | Arrows, OK, Back, Channel up/down, Guide, Info, play/pause and the media keys, the colour keys where the remote has them. Volume, Mute, Home and power stay with Android, except on Now playing, where the Volume and Mute keys set Spotify's volume as on the TV. |
 | Home button | Google TV keeps its own home screen on the Home button. The *HomeDeck Home button* accessibility service brings HomeDeck back instead (below). |
 | Leave HomeDeck | Settings → System → *Google TV Home* opens Google TV's home screen once; the Home button comes back to HomeDeck. *Android settings* opens Android's own. |
 | Phone pages | The owner's pages open for the TVs listed in `docs/lock.js`. A new box has a new key, so its code (Settings → System → Phone pages code) has to be listed before its first restore; after a restore it uses the TV's key, which travels with the backup. |
@@ -31,8 +33,9 @@ the APK; no Android device has been checked yet.
 4. Open HomeDeck, Settings → Backup → *Restore from a backup*.
 
 Google Play Protect may refuse a sideloaded app with an accessibility service ("App blocked to protect
-your device"), as it did on a phone. HomeDeck asks for nothing else of note: internet and network state,
-and the apps a launcher can open. Installing it then takes turning off *Scan apps with Play Protect* in
+your device"), as it did on a phone. Besides that, HomeDeck asks for internet and network state, the apps a
+launcher can open, and for planned recordings exact alarms, starting after a restart, a foreground
+service and keeping the box awake. Installing it then takes turning off *Scan apps with Play Protect* in
 the Play Store's settings for the install, or `adb install`. A phone is no place to try it: the app is
 made for a remote, and a phone may offer it as its home screen.
 
@@ -50,8 +53,11 @@ from `.local/` included, so the APK is not for publishing), puts `android/web/de
 | File | Role |
 | --- | --- |
 | `android/app/src/main/java/app/homedeck/tv/MainActivity.java` | The screen: WebView over the player's surface, the remote's keys as Samsung key codes, Home as `appcontrol`, icons for All apps |
-| `…/Bridge.java` | `window.HomeDeckAndroid`: installed apps, opening one, Android settings, Google TV Home, the player |
+| `…/Bridge.java` | `window.HomeDeckAndroid`: installed apps, opening one, Android settings, Google TV Home, HDMI inputs, the player, storage, the recording alarm |
+| `…/Store.java` | Storage for timeshift and recordings: the USB drive or the box, files, downloads, serving a recording to the page |
+| `…/Wake.java` | The alarm for the next planned recording |
+| `…/RecordService.java` | The foreground service that keeps HomeDeck going during a recording |
 | `…/NativePlayer.java` | ExoPlayer with Samsung AVPlay's events and track lists |
 | `…/HomeService.java` | The accessibility service for the Home button |
-| `android/web/android.js` | Keys into the page, `webapis.avplay` over the bridge |
+| `android/web/android.js` | Keys into the page, `webapis.avplay` over the bridge, `FrameUsbIo` and `HomeDeckWake` for the recorder |
 | `android/web/device.js` | `FrameDevice` for Android: apps, shortcuts, System rows |

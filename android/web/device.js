@@ -51,7 +51,13 @@
   }
   function launchApp(id, done) {
     var c = configured(id), pkg = pkgOf[id], want, i, why;
-    if (typeof id === 'string' && id.indexOf('hdmi-') === 0) { done({ message: t('This box has no TV inputs.'), detail: t('Open {0} on the TV itself.', c ? c.name : id) }); return; }
+    /* A Google TV television opens its HDMI input in its own viewer; a box has none. */
+    if (typeof id === 'string' && id.indexOf('hdmi-') === 0) {
+      why = B.hdmi ? B.hdmi(+id.slice(5) || 0) : 'none';
+      if (why === 'none') done({ message: t('This box has no TV inputs.'), detail: t('Open {0} on the TV itself.', c ? c.name : id) });
+      else done(opened(why, c ? c.name : id));
+      return;
+    }
     if (!pkg && c) { match(installed()); pkg = pkgOf[id]; }
     if (pkg) { done(opened(B.launch(pkg), c ? c.name : pkg)); return; }
     if (c) {

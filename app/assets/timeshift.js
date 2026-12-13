@@ -20,7 +20,8 @@
   try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); if (MINUTES.indexOf(saved.minutes) >= 0) pref.minutes = saved.minutes; } catch (e) { /* off */ }
   function persist() { try { localStorage.setItem(KEY, JSON.stringify(pref)); } catch (e) { /* this session only */ } }
 
-  function fsys() { return window.tizen && window.tizen.filesystem; }
+  /* The storage list: Tizen's file API, or on Android the box's storages (android/web/android.js). */
+  function fsys() { return io && io.fsys ? io.fsys() : null; }
   function now() { return Date.now(); }
   function errText(e) { return e ? (typeof e === 'string' ? e : String(e.name || '') + (e.message ? ': ' + e.message : '')) || String(e) : '?'; }
   function absolute(rel, base) {
@@ -125,7 +126,8 @@
   /* A recording: o.io and o.prepare(done(why, dir)) say where it goes; o.keep() the seconds kept (0: all);
      o.lname and o.sname name its lists and parts; o.tell() hears of every change. */
   function begin(url, o) {
-    var r = { back: o.back || 0, url: url, io: o.io, dir: '', lname: o.lname, sname: o.sname, keep: o.keep || function () { return 0; }, tell: o.tell || function () {}, tracks: [], why: '', detail: '', busy: false, inflight: 0, writing: false, lost: 0, gone: false, done: false, timer: null, wrote: 0, wroteMs: 0, moveOk: true, behind: 0, master: '', stamp: 0, span: 0, order: 0, mastered: false, vars: [], vi: 0, downs: 0 };
+    var r = { dueAt: 0, back: o.back || 0, url: url, io: o.io, dir: '', lname: o.lname, sname: o.sname, keep: o.keep || function () { return 0; }, tell: o.tell || function () {}, tracks: [], why: '', detail: '', busy: false, inflight: 0, writing: false, lost: 0, gone: false, done: false, timer: null, wrote: 0, wroteMs: 0, moveOk: true, behind: 0, master: '', stamp: 0, span: 0, order: 0, mastered: false, vars: [], vi: 0, downs: 0 };
+    active.push(r);
     findDrive(function (why) {
       if (r.gone) return;
       if (why) { r.why = why; r.tell(); return; }
@@ -143,7 +145,20 @@
     return r;
   }
   function record2(r) { get(r.url, '', 15000, function (e, text, at) { if (r.gone) return; if (e) { retry(r, 10000, function () { record2(r); }); return; } start(r, text, at); }); }
-  function retry(r, ms, fn) { clearTimeout(r.timer); if (r.done) return; r.timer = setTimeout(function () { if (!r.gone && !r.done) fn(); }, ms); }
+  function retry(r, ms, fn) { clearTimeout(r.timer); if (r.done) return; r.dueAt = now() + ms; r.dueFn = fn; r.timer = setTimeout(function () { r.dueAt = 0; if (!r.gone && !r.done) fn(); }, ms); }
+  /* Recordings under way. kick() runs what is overdue: on Android a page in the background may have its
+     timers held back, and the box's recording service calls this every few seconds instead. */
+  var active = [];
+  function kick() {
+    var t0 = now();
+    active = active.filter(function (r) { return !r.gone; });
+    active.forEach(function (r) {
+      var fn;
+      if (r.done) return;
+      if (r.dueAt && t0 >= r.dueAt) { fn = r.dueFn; r.dueAt = 0; clearTimeout(r.timer); fn(); }
+      r.tracks.forEach(function (t) { if (t.dueAt && t0 >= t.dueAt && !r.gone && !r.done) { t.dueAt = 0; clearTimeout(t.timer); poll(r, t); } });
+    });
+  }
   function track(r, kind, media, k) {
     var t = { kind: kind, k: k, media: media, segs: [], queue: [], last: -1, n: 0, from: 0, discSeq: 0, target: 6, fails: 0, timer: null, ext: 'ts', ver: 0, rs: [], since: 0, switched: false, lastPdt: 0 };
     t.prefix = r.sname + (kind === 'a' ? 'a' + k : '') + 'p';
@@ -177,6 +192,7 @@
     r.tracks.forEach(function (t) { poll(r, t); });
   }
   function poll(r, t) {
+    t.dueAt = 0;
     if (r.gone || r.done) return;
     var ver = t.ver;
     get(t.media, '', 15000, function (e, text, at) {
@@ -187,7 +203,7 @@
       take(r, t, parse(text, at));
     });
   }
-  function again(r, t, ms) { clearTimeout(t.timer); if (r.done) return; t.timer = setTimeout(function () { if (!r.gone) poll(r, t); }, ms); }
+  function again(r, t, ms) { clearTimeout(t.timer); if (r.done) return; t.dueAt = now() + ms; t.timer = setTimeout(function () { if (!r.gone) poll(r, t); }, ms); }
   /* New parts of the list, oldest first. On the first reading the picture takes its last two (so the
      recording starts about now) and a sound track the parts that cover the same time. A gap in the
      numbers is marked (for the picture alone), so the player does not mix the timelines. */
@@ -291,6 +307,9 @@
   function fetchPart(r, t, s) {
     var e = { s: s, st: 'wait', buf: null, tries: 0 };
     t.got.push(e); r.inflight = (r.inflight || 0) + 1;
+    /* On Android the box downloads the part straight into a file beside the recording (io.fetch); it is
+       renamed when its turn to be saved comes. */
+    if (r.io.fetch) { fetchFile(r, t, e); return; }
     (function ask() {
       var asked = now();
       e.tries++;
@@ -304,6 +323,19 @@
       });
     }());
   }
+  function fetchFile(r, t, e) {
+    var s = e.s, asked = now(), name;
+    e.tries++;
+    r.dl = (r.dl || 0) + 1; name = r.sname + 'dl' + r.dl + '.part';
+    r.io.fetch(s.url, r.dir + '/' + name, 30000, function (err, size) {
+      if (r.gone) { if (!err) r.io.drop(r.dir + '/' + name); return; }
+      if (t.kind === 'v') judge(r, t, err ? 9 : (now() - asked) / Math.max(500, s.dur * 1000));
+      if (err && e.tries < TRIES && !r.done) { setTimeout(function () { if (!r.gone) fetchFile(r, t, e); }, 1000); return; }
+      r.inflight--;
+      e.st = err ? 'lost' : 'ok'; if (!err) { e.file = name; e.size = size || 0; }
+      pump(r);
+    });
+  }
   /* The next part to save: the oldest whose download has ended, at the head of its track. */
   function writeNext(r) {
     var t = null, e, s, name, at, alone = r.tracks.length === 1;
@@ -314,11 +346,12 @@
     if (e.st === 'lost') { r.lost = (r.lost || 0) + 1; if (alone) gapAfter(t); writeNext(r); return; }
     name = t.prefix + t.n + '.' + t.ext; at = now();
     r.writing = true; r.busy = true;
-    r.io.write(r.dir, name, [new Uint8Array(e.buf)], function (e2) {
+    (e.file ? function (cb) { r.io.move(r.dir + '/' + e.file, r.dir + '/' + name, cb); } : function (cb) { r.io.write(r.dir, name, [new Uint8Array(e.buf)], cb); })(function (e2) {
       if (r.gone) { r.io.drop(r.dir + '/' + name); return; }
       r.writing = false;
-      if (e2) { r.why = 'write'; r.detail = errText(e2); r.tell(); if (alone) gapAfter(t); pump(r); return; }
-      r.wrote += e.buf.byteLength; r.wroteMs += now() - at;
+      if (e2) { if (e.file) r.io.drop(r.dir + '/' + e.file); r.why = 'write'; r.detail = errText(e2); r.tell(); if (alone) gapAfter(t); pump(r); return; }
+      /* A part the box downloaded into its file counts its size; how fast it was written is not known. */
+      if (e.file) r.wrote += e.size; else { r.wrote += e.buf.byteLength; r.wroteMs += now() - at; }
       t.segs.push({ n: t.n++, dur: s.dur, disc: s.disc && t.segs.length > 0, name: name, from: t.from, pdt: s.pdt });
       t.from += s.dur;
       r.why = '';
@@ -378,7 +411,7 @@
   /* Stops a recording and deletes its files (only its own: the next one may be writing beside them). */
   function drop(r) {
     r.gone = true; clearTimeout(r.timer);
-    r.tracks.forEach(function (t) { clearTimeout(t.timer); });
+    r.tracks.forEach(function (t) { clearTimeout(t.timer); (t.got || []).forEach(function (e) { if (e.file) r.io.drop(r.dir + '/' + e.file); }); });
     if (r.dir) remove(r.io, r.dir, summary(r));
   }
   /* What a recording left on the drive, enough to play it and to delete it later. */
@@ -482,7 +515,8 @@
         v.addEventListener('error', function () { if (!p.gone) emit('error', v.error ? 'MEDIA_ERR_' + v.error.code : 'video'); });
         host.appendChild(v);
         /* The list keeps growing: hls.js treats it as live, but must not jump to its end by itself. */
-        p.hls = new Hls({ loader: Drive, startPosition: Math.max(0, at - p.origin), liveSyncDurationCount: 1, liveMaxLatencyDurationCount: Infinity, maxBufferLength: 20, backBufferLength: 10, enableWorker: true });
+        /* On Android the box answers plain requests for the recording's files (io.http), so hls.js loads them itself. */
+        p.hls = new Hls({ loader: io.http ? Base : Drive, startPosition: Math.max(0, at - p.origin), liveSyncDurationCount: 1, liveMaxLatencyDurationCount: Infinity, maxBufferLength: 20, backBufferLength: 10, enableWorker: true });
         p.hls.on(Hls.Events.ERROR, function (ev, d) {
           if (p.gone || !d || !d.fatal) return;
           if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !p.healed) { p.healed = true; p.hls.recoverMediaError(); return; }
@@ -555,6 +589,7 @@
     begin: begin, finish: finish, drop: drop, remove: remove, summary: summary, length: length, playFrom: playFrom,
     drive: function (done) { findDrive(function (why) { done(why, drive.root); }); },
     io: function (dir) { var x = window.FrameUsbIo ? window.FrameUsbIo(dir) : null; if (x) { x.how = io.how; x.chunk = io.chunk; } return x; },
+    kick: kick,
     stop: stop
   };
   function stop() { stopPlaying(); stopRecording(); }

@@ -19,6 +19,10 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.util.HashMap;
+import java.util.Map;
 
 /** HomeDeck's one screen: the web app (assets/www, the same files as the Samsung widget) in a
  *  transparent WebView, over a SurfaceView where the native player draws Live TV. */
@@ -28,12 +32,19 @@ public class MainActivity extends Activity {
     SurfaceView video;
     NativePlayer player;
     Bridge bridge;
+    Store store;
     boolean pageReady;
+    /** Keys the page asked for (tizen.tvinputdevice.registerKey in android.js): the volume keys reach it
+     *  only then, so they set Spotify's volume on Now playing and the box's volume everywhere else. */
+    static volatile boolean volumeKeys = false;
+
+    boolean pageAlive() { return web != null && pageReady; }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         current = this;
+        if (getIntent() != null && getIntent().getBooleanExtra(Wake.MARK, false)) Wake.wokeAt = System.currentTimeMillis();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -71,6 +82,7 @@ public class MainActivity extends Activity {
             @Override public void onPageFinished(WebView view, String url) { pageReady = true; }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 String u = req.getUrl().toString();
+                if (u.startsWith(Store.URL)) return recording(req);
                 if (!u.startsWith(Bridge.ICON_PREFIX)) return null;
                 byte[] png = bridge != null ? bridge.iconPng(u) : null;
                 if (png == null) return new WebResourceResponse("image/png", null, 404, "Not found", null, new ByteArrayInputStream(new byte[0]));
@@ -79,10 +91,23 @@ public class MainActivity extends Activity {
         });
 
         player = new NativePlayer(this, video);
+        store = new Store(this);
         bridge = new Bridge(this);
         web.addJavascriptInterface(bridge, "HomeDeckAndroid");
         web.loadUrl("file:///android_asset/www/index.html");
         web.requestFocus();
+    }
+
+    /** A file of a recording, for hls.js in the page (Store.URL + "<label>/<path>"). */
+    private WebResourceResponse recording(WebResourceRequest req) {
+        Map<String, String> h = new HashMap<>();
+        h.put("Access-Control-Allow-Origin", "*");
+        h.put("Cache-Control", "no-store");
+        String path = req.getUrl().getPath();
+        File f = store != null && path != null ? store.served(path.startsWith("/") ? path.substring(1) : path) : null;
+        if (f == null) return new WebResourceResponse("text/plain", null, 404, "Not found", h, new ByteArrayInputStream(new byte[0]));
+        try { return new WebResourceResponse(Store.mime(f.getName()), null, 200, "OK", h, new FileInputStream(f)); }
+        catch (Exception e) { return new WebResourceResponse("text/plain", null, 404, "Not found", h, new ByteArrayInputStream(new byte[0])); }
     }
 
     /** Runs a line of JavaScript in the page (on the UI thread). */
@@ -120,9 +145,21 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** The volume keys, as the Samsung remote sends them (447, 448, 449), while the page wants them. */
+    static int volumeKey(int code) {
+        if (!volumeKeys) return 0;
+        switch (code) {
+            case KeyEvent.KEYCODE_VOLUME_UP: return 447;
+            case KeyEvent.KEYCODE_VOLUME_DOWN: return 448;
+            case KeyEvent.KEYCODE_VOLUME_MUTE: return 449;
+            default: return 0;
+        }
+    }
+
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         int code = webKey(e.getKeyCode());
-        // Volume, Home, power and the rest stay with Android; letters reach a focused text field.
+        if (code == 0) code = volumeKey(e.getKeyCode());
+        // Home, power and the rest stay with Android (volume too, unless the page asked); letters reach a focused text field.
         if (code == 0 || web == null || !pageReady) return super.dispatchKeyEvent(e);
         if (e.getAction() == KeyEvent.ACTION_DOWN) js("window.HomeDeckKey&&HomeDeckKey('keydown'," + code + "," + (e.getRepeatCount() > 0) + ")");
         else if (e.getAction() == KeyEvent.ACTION_UP) js("window.HomeDeckKey&&HomeDeckKey('keyup'," + code + ",false)");
@@ -132,6 +169,7 @@ public class MainActivity extends Activity {
     // ---------- coming back ----------
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (intent != null && intent.getBooleanExtra(Wake.MARK, false)) Wake.wokeAt = System.currentTimeMillis();
         // Home pressed (by Android, or by HomeService): the web app closes every panel (main.js goHome).
         if (pageReady) js("window.dispatchEvent(new Event('appcontrol'))");
     }

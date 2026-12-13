@@ -134,27 +134,127 @@ try {
   check('Buffering is reported, a late event from the last channel is dropped, a failed start is an error', live.seen.join() === 'loading,playing,buffering,playing,2:loading,2:error' && live.stale, live.seen);
   check('Stopping stops and closes the native player', live.calls.slice(-2).join() === 'avStop,avClose', live.calls);
 
-  // Settings → Live TV on Android: no USB timeshift, recordings or USB test, and the automatic load-ahead does not promise them.
+  // Timeshift, recordings, the storage test, volume keys and HDMI on Android, with a stand-in for the
+  // box: its storage in memory (Store.java), parts downloaded "by the box" through the test server, and
+  // the recording's files answered at https://homedeck.files/ as MainActivity does.
   const lp = await preview.browser.newPage({ viewport: { width: 1920, height: 1080 } });
   lp.on('pageerror', e => errors.push(String(e)));
   await lp.route('**/home/', async route => { const res = await route.fetch(); await route.fulfill({ response: res, body: android(await res.text()) }); });
   await lp.route('**/home/device.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/device.js', 'utf8') }));
   await lp.route('**/home/android.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/android.js', 'utf8') }));
   await lp.route('file:///homedeck-icon/**', route => route.fulfill({ status: 404, body: '' }));
-  await lp.route('http://iptv.example/**', route => route.fulfill({ status: 200, contentType: 'audio/x-mpegurl', body: '#EXTM3U\n#EXTINF:-1,Sample One\nhttp://iptv.example/one.m3u8\n' }));
+  const parts = [...Array(10).keys()].map(i => readFileSync(root + 'scripts/fixtures/shift/s' + i + '.ts'));
+  const H = { 'Access-Control-Allow-Origin': '*' };
+  let t0 = 0;
+  await lp.route('http://shift.example/**', route => { const u = route.request().url();
+    if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U\n#EXTINF:-1 group-title="News",Harbour News\nhttp://shift.example/a/index.m3u8\n#EXTINF:-1 group-title="News",Bay Sport\nhttp://shift.example/b/index.m3u8\n' });
+    if (u.endsWith('/index.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=1280x720\nhi.m3u8\n' });
+    if (u.endsWith('/hi.m3u8')) { if (!t0) t0 = Date.now(); const top = Math.min(9, 2 + Math.floor((Date.now() - t0) / 2000)), first = Math.max(0, top - 2);
+      return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:' + (100 + first) + '\n' + [...Array(top - first + 1).keys()].map(i => '#EXTINF:2.000,\nseg' + (100 + first + i) + '.ts').join('\n') + '\n' }); }
+    const m = /\/seg1(\d\d)\.ts$/.exec(u);
+    if (m) return route.fulfill({ headers: H, contentType: 'video/mp2t', body: parts[+m[1]] });
+    return route.fulfill({ status: 404, headers: H }); });
+  await lp.route('https://homedeck.files/**', async route => {
+    const path = decodeURIComponent(new URL(route.request().url()).pathname.slice(1));
+    const b64 = await lp.evaluate(p => { const f = __fs[p]; if (!f) return null; let s = ''; for (let i = 0; i < f.length; i += 32768) s += String.fromCharCode.apply(null, f.subarray(i, i + 32768)); return btoa(s); }, path);
+    if (b64 === null) return route.fulfill({ status: 404, headers: H, body: '' });
+    return route.fulfill({ status: 200, headers: H, contentType: /\.m3u8$/.test(path) ? 'application/vnd.apple.mpegurl' : 'video/mp2t', body: Buffer.from(b64, 'base64') });
+  });
   await lp.addInitScript(mockBridge);
-  await lp.addInitScript(() => { try { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://iptv.example/list.m3u8', last: '' })); } } catch (e) {} });
+  await lp.addInitScript(() => {
+    const B = window.HomeDeckAndroid, fs = window.__fs = {}, ops = window.__ops = [], box = window.__box = { wake: [], busy: [], back: 0, keys: [], hdmi: [] };
+    window.__hdmi = 'none';
+    const reply = (id, err, val) => setTimeout(() => window.HomeDeckIO && HomeDeckIO.done(id, err || '', val === undefined ? '' : String(val)), 2);
+    const bin = s => { const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255; return b; };
+    const ok = p => /^(Box storage|USB drive)\//.test(p) && !/\.\./.test(p);
+    B.fsStorages = () => JSON.stringify([{ label: 'Box storage', type: 'EXTERNAL', state: 'MOUNTED', free: 5e9, total: 8e9 }]);
+    B.fsOp = (name, json, id) => {
+      const a = JSON.parse(json); ops.push(name);
+      const p = a.path || a.from;
+      if (p && !ok(p)) return reply(id, 'NotFoundError: ' + p);
+      if (name === 'mkdir' || name === 'del') { if (name === 'del') delete fs[a.path]; return reply(id); }
+      if (name === 'rmdir') { Object.keys(fs).forEach(k => { if (k.indexOf(a.path + '/') === 0) delete fs[k]; }); return reply(id); }
+      if (name === 'text') { fs[a.path] = bin(a.text); return reply(id); }
+      if (name === 'b64') { const d = bin(atob(a.data)), old = a.append && fs[a.path] ? fs[a.path] : new Uint8Array(0), n = new Uint8Array(old.length + d.length); n.set(old); n.set(d, old.length); fs[a.path] = n; return reply(id); }
+      if (name === 'read') { const f = fs[a.path]; if (!f) return reply(id, 'NotFoundError'); let s = ''; for (let i = 0; i < f.length; i += 32768) s += String.fromCharCode.apply(null, f.subarray(i, i + 32768)); return reply(id, '', btoa(s)); }
+      if (name === 'size') return fs[a.path] ? reply(id, '', fs[a.path].length) : reply(id, 'NotFoundError');
+      if (name === 'move') { if (!fs[a.from]) return reply(id, 'NotFoundError'); fs[a.to] = fs[a.from]; delete fs[a.from]; return reply(id); }
+      if (name === 'fetch') { const x = new XMLHttpRequest(); x.open('GET', a.url); x.responseType = 'arraybuffer';
+        x.onload = () => { if (x.status !== 200) return reply(id, 'HTTP ' + x.status); fs[a.path] = new Uint8Array(x.response); reply(id, '', x.response.byteLength); };
+        x.onerror = () => reply(id, 'network'); x.send(); return; }
+      reply(id, 'unknown ' + name);
+    };
+    B.wakeSet = t => box.wake.push(JSON.parse(t));
+    B.wokeAt = () => 0;
+    B.busy = on => box.busy.push(on);
+    B.toBack = () => { box.back++; };
+    B.wantKey = (n, on) => box.keys.push(n + ':' + on);
+    B.hdmi = n => { box.hdmi.push(n); return window.__hdmi; };
+    /* The native player plays as soon as it is asked to. */
+    B.avPrepare = () => { __calls.push(['avPrepare']); setTimeout(() => window.HomeDeckAV && HomeDeckAV.emit(window.__gen, 'prepared', ''), 10); };
+    try { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://shift.example/list.m3u8', last: 'http://shift.example/a/index.m3u8' }));
+      localStorage.setItem('cleanframe.shift.v1', JSON.stringify({ minutes: 30 })); } } catch (e) { /* first run only */ }
+  });
   await lp.goto(preview.baseURL + '/home/');
   await lp.waitForFunction(() => window.ShoreQA && ShoreQA.ready && ShoreQA.ready(), null, { timeout: 15000 });
+  const key = c => lp.evaluate(k => { HomeDeckKey('keydown', k, false); HomeDeckKey('keyup', k, false); }, c);
+  check('On Android timeshift and recordings are there: the box’s storage is listed, the recorder and the recordings are supported', await lp.evaluate(() => FrameShift.supported() && FrameRecord.supported() && !!window.HomeDeckWake));
+
   await lp.evaluate(() => ShoreQA.scene('settings'));
   await lp.waitForFunction(() => ShoreQA.actions().includes('settings.group.connections'));
   await lp.evaluate(() => ShoreQA.activate('settings.group.connections'));
   await lp.waitForFunction(() => ShoreQA.actions().includes('conn.livetv'));
   await lp.evaluate(() => ShoreQA.activate('conn.livetv'));
   await lp.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
-  const ltv = await lp.evaluate(() => ({ actions: ShoreQA.actions(), buffer: (document.querySelector('[data-action="livetv.buffer"]') || {}).textContent || '' }));
-  check('Settings → Live TV on Android has no USB timeshift, recordings or USB test', ['livetv.buffer', 'livetv.sort'].every(a => ltv.actions.includes(a)) && !['livetv.shift', 'livetv.reclate', 'livetv.usbprobe'].some(a => ltv.actions.includes(a)), ltv.actions);
-  check('Automatic load-ahead on Android does not promise the timeshift recording', /automatic/.test(ltv.buffer) && /start after 6 seconds/.test(ltv.buffer) && !/timeshift|USB/i.test(ltv.buffer), ltv.buffer);
+  const ltv = await lp.evaluate(() => ({ actions: ShoreQA.actions(), text: document.body.innerText }));
+  check('Settings → Live TV on Android has Timeshift, the recordings’ late margin and the storage test, in the box’s words', ['livetv.shift', 'livetv.reclate', 'livetv.usbprobe'].every(a => ltv.actions.includes(a)) && /Timeshift: 30 minutes/.test(ltv.text) && /Timeshift storage test/.test(ltv.text) && !/USB timeshift test/.test(ltv.text), ltv.actions);
+
+  // Live TV: the channel plays on the native player and is recorded to the box's storage.
+  await lp.evaluate(() => ShoreQA.activate('livetv.open'));
+  await lp.waitForFunction(() => __calls.some(c => c[0] === 'avOpen' && /a\/index\.m3u8$/.test(c[1])), null, { timeout: 15000 });
+  await lp.waitForFunction(() => FrameShift.status().seconds >= 4, null, { timeout: 20000 });
+  let r = await lp.evaluate(() => ({ files: Object.keys(__fs).sort(), ops: __ops.slice(), st: FrameShift.status(), list: __fs['Box storage/HomeDeck-timeshift/rec1.m3u8'] ? new TextDecoder().decode(__fs['Box storage/HomeDeck-timeshift/rec1.m3u8']) : '' }));
+  check('The channel is recorded to the box’s storage while it plays: the box downloads each part into a file (no part goes through the page)', r.st.drive === 'Box storage' && r.files.includes('Box storage/HomeDeck-timeshift/g1p0.ts') && /g1p1\.ts\n/.test(r.list) && r.ops.includes('fetch') && r.ops.includes('move') && r.ops.filter(o => o === 'b64').length <= 1, r);
+  await key(19);
+  await lp.waitForTimeout(1500);
+  await key(415);
+  await lp.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && v.currentTime > 0.5 && !v.paused; }, null, { timeout: 25000 });
+  r = await lp.evaluate(() => ({ closed: __calls.some(c => c[0] === 'avClose'), pos: FrameShift.position() }));
+  check('Pause, then Play: the native player stops and hls.js plays the recording from the box’s files', r.closed && r.pos >= 0, r);
+  await key(38);
+  await lp.waitForTimeout(400);
+  check('▲ goes back to live on the native player', await lp.evaluate(() => !document.querySelector('video.ltv-shift-video') && __calls.slice(-6).some(c => c[0] === 'avPlay')));
+  await key(10009); await key(10009);
+  await lp.waitForTimeout(600);
+  check('Leaving Live TV deletes the recording from the box', await lp.evaluate(() => !Object.keys(__fs).some(k => /HomeDeck-timeshift\/.*\.(ts|m3u8|part)$/.test(k))), await lp.evaluate(() => Object.keys(__fs)));
+
+  // Recordings: the box gets the alarm, keeps HomeDeck running, and the recording is made to its storage.
+  const plan = await lp.evaluate(async () => {
+    FrameRecord.setTiming(500, 1500);
+    const now = Date.now(), later = FrameRecord.add({ s: now + 3600000, e: now + 5400000, t: 'Late Feature' }, { url: 'http://shift.example/b/index.m3u8', name: 'Bay Sport' });
+    await new Promise(r => setTimeout(r, 900));
+    const wake = __box.wake[__box.wake.length - 1] || [];
+    FrameRecord.add({ s: now + 1500, e: now + 7000, t: 'Evening Report' }, { url: 'http://shift.example/a/index.m3u8', name: 'Harbour News' });
+    return { wake, want: later.s - 500 - 30000 };
+  });
+  check('A planned recording sets the box’s alarm, 30 seconds before it starts', plan.wake.includes(plan.want), plan);
+  await lp.waitForFunction(() => { HomeDeckPulse(); return FrameRecord.list().some(x => x.kind === 'rec'); }, null, { timeout: 20000, polling: 500 });
+  check('A recording near or under way keeps HomeDeck running on the box (its recording service)', await lp.evaluate(() => __box.busy.includes(true)));
+  await lp.waitForFunction(() => { HomeDeckPulse(); return FrameRecord.list().some(x => x.kind === 'done' && x.t === 'Evening Report'); }, null, { timeout: 30000, polling: 500 });
+  r = await lp.evaluate(() => ({ done: FrameRecord.list().find(x => x.t === 'Evening Report'), files: Object.keys(__fs).filter(k => /HomeDeck-recordings/.test(k)) }));
+  check('The recording is made to the box’s storage and joins Recordings', r.done.secs > 0 && r.files.some(f => /\.ts$/.test(f)) && r.files.some(f => /\.m3u8$/.test(f)), r);
+  check('The pulse from the box’s service runs the recorder and the timeshift without errors', await lp.evaluate(() => { try { HomeDeckPulse(); return true; } catch (e) { return false; } }));
+
+  // The storage test.
+  const probe = await lp.evaluate(() => new Promise(res => { FrameUsbProbe.start({ name: 'Harbour News', url: 'http://shift.example/a/index.m3u8' }, r => { if (r.done) res(r.steps.map(s => s.id + ':' + s.state)); }); setTimeout(() => res(FrameUsbProbe.current().steps.map(s => s.id + ':' + s.state + ' ' + s.detail)), 60000); }));
+  check('The storage test checks the box: storage, writing, fetching the channel, hls.js from the storage, clean up; the TV-player steps are skipped', probe.join() === 'drive:ok,write:ok,fetch:ok,file:skip,grow:skip,hls:ok,mse:ok,clean:ok', probe);
+
+  // The remote's volume keys and HDMI.
+  const vol = await lp.evaluate(() => { tizen.tvinputdevice.registerKey('VolumeUp'); tizen.tvinputdevice.unregisterKey('VolumeUp'); return __box.keys.slice(-2); });
+  check('The page’s volume key registration reaches the box (Spotify’s volume on Now playing)', vol.join() === 'VolumeUp:true,VolumeUp:false', vol);
+  const hd = await lp.evaluate(() => new Promise(r => { window.__hdmi = ''; FrameDevice.launchApp('hdmi-2', e => r({ e, asked: __box.hdmi.slice() })); }));
+  check('On a Google TV television an HDMI shortcut opens that input', !hd.e && hd.asked.join() === '2', hd);
   await lp.close();
 
   // A phone-sized WebView: the stage fits the screen instead of widening the page.
