@@ -785,6 +785,15 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.19
+
+- **Sound tracks from timeshift and from recordings.** Most IPTV channels send their sound tracks inside the picture's parts (one MPEG-TS stream with several audio streams). The recording keeps all of them, but hls.js plays only the first one it can play, so timeshift and recordings always sounded in the stream's first language, whatever played live. Now `assets/timeshift.js` reads the parts' table of streams (PAT/PMT, with each track's ISO 639 language), and while a track is chosen, every part on its way to hls.js names that track alone in its table (the other streams stay in the part, unread; the table's CRC is written again). On Android the parts take the same way through a wrapper around hls.js's own loader.
+  - From timeshift, the recording plays the track that played live. The channel's options (OK → ▶ on the channel) offer *Sound track…* again: they list the recording's tracks, and the chosen one plays on from where it was (set up again, a second or two). The channel keeps it, so live plays it next.
+  - A channel with separate sound lists changes track at once (hls.js's own track switch), and keeps it the same way.
+  - A finished recording starts with the track its channel keeps. With more than one track, OK opens the tracks (*For this playback only*), and ▶ ❚❚ pauses; the hints show *OK Sound track*. With one track, OK pauses as before.
+  - Only tracks hls.js can play here are offered (AAC; MP3 and AC-3 where the browser plays them; never E-AC-3).
+- Checked in the browser with real parts that carry a 440 Hz (Hungarian) and a 1000 Hz (English) tone: the loudest frequency of what plays was measured after each choice. Not checked on the TV.
+
 ## 0.80.18
 
 - **The timeshift panel folds back with an animation too.** ▼ on the unfolded panel used to swap it for the small *Timeshift* mark at once. Now the panel shrinks back toward the mark, its tiles fading first (about 0.3 s), and the mark then fades in where it was.

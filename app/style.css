@@ -1136,7 +1136,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .settings-v2 .set-value{flex:none;max-width:56%;font-size:24px;line-height:30px;font-weight:500;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
 .settings-v2 .set-row.is-focus .set-value{color:var(--solid-mute)}
 .settings-v2 .set-chev{flex:none;width:24px;height:24px;opacity:.6}
-/* 0.80.19: a long description goes under the name and wraps, instead of ending in "…". */
+/* 0.80.18: a long description goes under the name and wraps, instead of ending in "…". */
 .settings-v2 .set-row.is-long{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;row-gap:2px}
 .settings-v2 .set-row.is-long .set-label{grid-column:1;grid-row:1}
 .settings-v2 .set-row.is-long .set-value{grid-column:1;grid-row:2;max-width:none;white-space:normal;overflow:visible;text-overflow:clip;text-align:left}

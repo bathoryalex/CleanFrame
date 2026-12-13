@@ -297,12 +297,13 @@
     if (keep) d.pos = keep; else delete d.pos;
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* this session only */ }
   }
-  function play(host, id, at, on) {
+  /* sound: the track kept for the channel ({ lang, at }), so a recording sounds as the channel does live. */
+  function play(host, id, at, on, sound) {
     var d = state.done[byId(state.done, id)];
     if (!d || !d.list) { on('error', 'nothing recorded'); return; }
     folder(function (why) {
       if (why) { on('error', why); return; }
-      S.playFrom(host, { dir: d.dir, list: d.list, origin: 0, live: false }, at || 0, on);
+      S.playFrom(host, { dir: d.dir, list: d.list, origin: 0, live: false }, at || 0, on, sound);
     });
   }
 

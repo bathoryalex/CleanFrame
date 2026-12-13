@@ -783,6 +783,14 @@
     persist();
     return true;
   }
+  /* A track chosen while the channel plays from timeshift: kept the same way, for live and later. */
+  function keepAudio(n, lang, at, single) {
+    var c = channel(n);
+    if (!c || at < 0) return false;
+    state.audio[c.url] = lang && lang !== 'und' && single ? 'lang:' + lang : 'at:' + at;
+    persist();
+    return true;
+  }
   /* Once a channel plays: the track kept for it, when the stream has it and it is not playing already. */
   /* Once the channel plays, its kept track. A TV was seen to go on reporting the track chosen on the
      last stream after the next one opened, while it played that stream's first track; asked for the
@@ -875,7 +883,7 @@
     sets: sets, addSet: addSet, renameSet: renameSet, dropSet: dropSet, inSet: inSet, toggleInSet: toggleInSet,
     sort: function () { return state.sort; }, nextSort: function () { state.sort = SORTS[(SORTS.indexOf(state.sort) + 1) % SORTS.length]; marksAt++; persist(); return state.sort; },
     radioGuess: radioGuess, hasVideo: hasVideo,
-    audio: audio, chooseAudio: chooseAudio, keptAudio: keptAudio, audioKept: function (n) { var c = channel(n); return c ? state.audio[c.url] || '' : ''; },
+    audio: audio, chooseAudio: chooseAudio, keptAudio: keptAudio, keepAudio: keepAudio, audioKept: function (n) { var c = channel(n); return c ? state.audio[c.url] || '' : ''; },
     countries: countries, found: function (n) { var c = channel(n), f = c ? state.found[c.url] || '' : ''; return f === '-' ? '' : f; }, onFound: function (fn) { foundOn.push(fn); }, findLogos: findLogos,
     pairGuide: pairGuide, pairedGuide: function (n) { var c = channel(n); return c ? c.pin || '' : ''; },
     guideChannels: function () { return guide.list; },

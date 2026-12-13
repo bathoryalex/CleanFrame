@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.18';
+  var APP_VERSION = '0.80.19';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2832,12 +2832,22 @@
     lt.audio = FI.audio();
     FI.keptAudio(n, function () { if (lt.now === n && top().id === 'livetv') { lt.audio = FI.audio(); render(); } });
   }
+  /* The tracks of what plays: from timeshift or a recording, those of the recording (assets/timeshift.js,
+     indexed by place); live, the TV's player's (0.80.19). */
+  function ltSoundNow() {
+    var t;
+    if ((lt.shifted || lt.recPlay) && SHIFT && SHIFT.sound) {
+      t = SHIFT.sound();
+      return t ? { shift: true, cur: t.cur, list: t.list.map(function (x, i) { return { index: i, lang: String(x.lang || '').toLowerCase(), codec: x.codec || '', ch: 0, at: x.at, name: x.name || '' }; }) } : null;
+    }
+    return lt.audio;
+  }
   function ltAudioNow() {
-    var t = lt.audio, i;
+    var t = ltSoundNow(), i;
     for (i = 0; i < t.list.length; i++) if (t.list[i].index === t.cur) return ltAudioName(t.list[i], i, t.list) + ' · ' + T('{0} sound tracks', t.list.length);
     return T('{0} sound tracks', t.list.length);
   }
-  function ltMoreAudio() { return !!(lt.audio && lt.audio.list.length > 1); }
+  function ltMoreAudio() { var t = ltSoundNow(); return !!(t && t.list.length > 1); }
   var LT_LANGS = { hun: 'Hungarian', hu: 'Hungarian', eng: 'English', en: 'English', ger: 'German', deu: 'German', de: 'German', fre: 'French', fra: 'French', fr: 'French', ita: 'Italian', it: 'Italian',
     spa: 'Spanish', es: 'Spanish', pol: 'Polish', pl: 'Polish', cze: 'Czech', ces: 'Czech', cs: 'Czech', slo: 'Slovak', slk: 'Slovak', sk: 'Slovak', rum: 'Romanian', ron: 'Romanian', ro: 'Romanian',
     rus: 'Russian', ru: 'Russian', ukr: 'Ukrainian', uk: 'Ukrainian', hrv: 'Croatian', hr: 'Croatian', srp: 'Serbian', sr: 'Serbian', por: 'Portuguese', pt: 'Portuguese', dut: 'Dutch', nld: 'Dutch', nl: 'Dutch',
@@ -2850,26 +2860,42 @@
   }
   function ltAudioNote(t) { return [t.codec.toUpperCase(), t.ch === 1 ? T('mono') : t.ch === 2 ? T('stereo') : t.ch > 2 ? t.ch + T('-channel') : ''].filter(Boolean).join(' · '); }
   function ltOpenAudio(n) {
-    var t = FI.audio(), i;
-    lt.audio = t;
+    var t = ltSoundNow(), i;
+    if (!t || !t.shift) { t = FI.audio(); lt.audio = t; }
     if (t.list.length < 2) return false;
-    lt.pick = { n: n, kind: 'audio', opts: t.list.map(function (x, k) { return { id: x.index, name: ltAudioName(x, k, t.list), note: ltAudioNote(x) }; }), i: 0 };
+    lt.pick = { n: n, kind: 'audio', shift: !!t.shift, opts: t.list.map(function (x, k) { return { id: x.index, name: ltAudioName(x, k, t.list), note: ltAudioNote(x) }; }), i: 0 };
     for (i = 0; i < t.list.length; i++) if (t.list[i].index === t.cur) lt.pick.i = i;
     lt.panel = false; lt.menu = null; lt.banner = 0;
     return true;
   }
   function ltRenderAudioPick(p) {
-    var c = FI.channel(p.n), html = '', cur = lt.audio ? lt.audio.cur : -1;
+    var c = FI.channel(p.n), html = '', t = p.shift ? ltSoundNow() : lt.audio, cur = t ? t.cur : -1, rp = lt.recPlay;
     p.i = clamp(p.i, 0, p.opts.length - 1);
     p.opts.forEach(function (o, i) {
       html += '<div class="ltp-row' + (i === p.i ? ' is-focus' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.pick.' + i + '"><span class="ltp-tick">' + (o.id === cur ? LT_ICON.tick : '') + '</span>'
         + '<b>' + esc(o.name) + '</b>' + (o.note ? '<i>' + esc(o.note) + '</i>' : '') + '</div>';
     });
-    setHTML(ltPickEl, '<div class="ltp-card"><div class="ltp-head">' + ltLogo(c) + '<div><p>' + esc(T('Sound track')) + '</p><h2>' + esc(c.name) + '</h2></div>'
+    setHTML(ltPickEl, '<div class="ltp-card"><div class="ltp-head">' + (c ? ltLogo(c) : '<span class="ltv-bnum ltr-bico">' + LT_ICON.rec + '</span>') + '<div><p>' + esc(T('Sound track')) + '</p><h2>' + esc(c && !rp ? c.name : rp ? rp.t || T('Untitled') : '') + '</h2></div>'
       + '<span class="ltp-count">' + esc(T('{0} of {1}', p.i + 1, p.opts.length)) + '</span></div><div class="ltp-list">' + html + '</div>'
-      + '<p class="ltp-note">' + esc(T('The TV keeps the choice for this channel, by its language.')) + '</p></div>');
+      + '<p class="ltp-note">' + esc(T(rp ? 'For this playback only.' : 'The TV keeps the choice for this channel, by its language.')) + '</p></div>');
     ltPickEl._on = true;
     ltPickEl.className = 'ltv-pick is-on';
+  }
+  /* A track chosen: live, the TV's player changes it; from timeshift or a recording, the recording plays
+     it from where it is. From timeshift the channel keeps it too, so live plays it next (0.80.19). */
+  function ltChooseSound(p) {
+    var t, o, same;
+    lt.pick = null;
+    if (!p.shift) { FI.chooseAudio(p.n, p.opts[p.i].id); lt.audio = FI.audio(); ltBanner(); return; }
+    t = ltSoundNow(); o = t && t.list[p.i];
+    if (!o || !SHIFT.setSound(p.i)) { ltBanner(); return; }
+    if (lt.recPlay) lt.recPlay.paused = false;
+    else {
+      lt.shiftSound = { lang: o.lang, at: o.at };
+      same = t.list.filter(function (x) { return x.lang === o.lang; }).length;
+      if (lt.now >= 0) FI.keepAudio(lt.now, o.lang, o.at, same === 1);
+    }
+    ltBanner();
   }
   function ltUnpause() { lt.paused = 0; lt.pauseAt = -1; clearInterval(lt.pauseTimer); lt.pauseTimer = null; }
   /* ---------- timeshift (assets/timeshift.js) ----------
@@ -2879,7 +2905,7 @@
   function ltCanShift() { var c = lt.now >= 0 ? FI.channel(lt.now) : null; return !!(SHIFT && c && SHIFT.ready(c.url)); }
   /* Whether the banner is on the screen now (as render() decides it for a channel). */
   function ltBannerUp() { return !lt.recPlay && lt.now >= 0 && !lt.panel && !lt.grid && (Date.now() < lt.banner || lt.st !== 'playing' || !!lt.paused); }
-  function ltShiftOff() { if (lt.shifted && SHIFT) SHIFT.stopPlaying(); lt.shifted = false; lt.statsOpen = false; clearInterval(lt.shiftTimer); lt.shiftTimer = null; }
+  function ltShiftOff() { if (lt.shifted && SHIFT) SHIFT.stopPlaying(); lt.shifted = false; lt.shiftSound = null; lt.statsOpen = false; clearInterval(lt.shiftTimer); lt.shiftTimer = null; }
   /* Once a second the bar and the time behind live move on, without drawing the rest again. */
   function ltShiftTick() {
     var el = ltBannerEl && ltBannerEl.querySelector('.ltv-shift'), html, rp = lt.recPlay;
@@ -2893,7 +2919,7 @@
   function ltShiftTo(at) {
     var n = lt.now, r = SHIFT.range(), t = lt.audio, k = t ? ltPos(t.list.map(function (x) { return x.index; }), t.cur) : -1;
     /* A channel with separate sound plays the recording with the sound that played live. */
-    var sound = k >= 0 ? { lang: t.list[k].lang, at: k } : null;
+    var sound = lt.shiftSound || (k >= 0 ? { lang: t.list[k].lang, at: k } : null);
     if (r) at = clamp(at, r.start, r.end - 1);
     FI.stop();
     clearInterval(lt.shiftTimer); lt.shiftTimer = setInterval(ltShiftTick, 1000);
@@ -3234,6 +3260,7 @@
       }
       if (lt.alert && (k === 'ok' || k === 'back' || (k === 'right' && recOn()))) { ltAlertKey(k); return; }
       if (lt.alert && k === 'red') { ltAlertKey('right'); return; }
+      if (lt.recPlay && lt.pick && lt.pick.kind === 'audio') { ltPickKey(k); return; }
       if (lt.recPlay) { ltRecPlayKey(k); return; }
       if (k === 'red') { ltRedKey(); return; }
       /* A programme's options open over the table. */
@@ -3311,8 +3338,7 @@
     if (FI.guide().files) out.push({ id: 'epg', label: T('Programme guide…') });
     out.push({ id: 'logo', label: T('Logo…') });
     out.push({ id: 'sets', label: T('Add to a group…') });
-    /* Not from the timeshift recording: the TV's player that changes the track plays live only (0.80.18). */
-    if (n === lt.now && !lt.shifted && ltMoreAudio()) out.push({ id: 'audio', label: T('Sound track…') });
+    if (n === lt.now && ltMoreAudio()) out.push({ id: 'audio', label: T('Sound track…') });
     /* A channel whose server is late without the TV noticing: from the recording by hand. */
     if (ltSmoothOn() && FI.channel(n)) out.push({ id: 'slow', label: T(FI.isSlow(FI.channel(n).url) ? 'Play live, not from the recording' : 'Play from the recording (late server)') });
     if ((FI.channel(n) || {}).own) out.push({ id: 'remove', label: T('Remove this channel') });
@@ -3515,7 +3541,7 @@
     else if (p.kind === 'logo') { if (k === 'ok') { FI.setLogo(p.n, p.opts[p.i].id); lt.pick = null; } }
     else if (p.kind === 'sets') ltSetPickKey(k);
     else if (p.kind === 'prog') ltProgKey(k);
-    else if (p.kind === 'audio') { if (k === 'ok') { FI.chooseAudio(p.n, p.opts[p.i].id); lt.pick = null; lt.audio = FI.audio(); ltBanner(); } }
+    else if (p.kind === 'audio') { if (k === 'ok') ltChooseSound(p); }
     else if (k === 'right') {
       l = ltLetter(p.opts[p.i]);
       for (i = p.i + 1; i <= max && (!ltLetter(p.opts[i]) || ltLetter(p.opts[i]) === l); i++);
@@ -3856,7 +3882,7 @@
     lt.pick = null; lt.panel = false; lt.grid = null;
     ltShiftOff(); ltUnpause();
     FI.stop();
-    lt.recPlay = { id: o.id, t: o.t, c: o.c, s: o.s, st: 'loading', why: '', paused: false, saved: Date.now(), seekAt: 0, seekN: 0, seekDir: 0 };
+    lt.recPlay = { id: o.id, t: o.t, c: o.c, s: o.s, u: o.u, st: 'loading', why: '', paused: false, saved: Date.now(), seekAt: 0, seekN: 0, seekDir: 0 };
     lt.st = 'loading';
     clearInterval(lt.shiftTimer); lt.shiftTimer = setInterval(ltShiftTick, 1000);
     ltBanner();
@@ -3867,7 +3893,12 @@
       if (st === 'ended') { ltStopRec(); render(); return; }
       if (st === 'error') { ltStopRec(); ltNote(T('The recording does not play ({0})', detail)); render(); return; }
       rp.st = st; rp.why = detail; render();
-    });
+    }, ltKeptSound(o.u));
+  }
+  /* The track kept for a channel, as the recording's player takes it ({ lang } or { at }). */
+  function ltKeptSound(u) {
+    var n = u && FI.ready() ? FI.byUrl(u) : -1, k = n >= 0 && FI.audioKept ? FI.audioKept(n) : '', m = /^(lang|at):(.+)$/.exec(k || '');
+    return !m ? null : m[1] === 'lang' ? { lang: m[2], at: -1 } : { lang: '', at: +m[2] };
   }
   function ltStopRec() {
     var rp = lt.recPlay;
@@ -3899,6 +3930,8 @@
     if (k === 'back') { ltStopRec(); return; }
     if (k === 'left' || k === 'right') { SHIFT.seek(ltRecSeekStep(rp, k === 'left' ? -1 : 1)); ltBanner(); return; }
     if (k === 'up' || k === 'down' || k === 'rew' || k === 'ffwd') { rp.step = k === 'up' ? 300 : k === 'down' ? -300 : k === 'rew' ? -60 : 60; rp.seekAt = Date.now(); rp.seekN = 0; rp.seekDir = 0; SHIFT.seek(rp.step); ltBanner(); return; }
+    /* OK opens the sound tracks when the recording has more than one; ▶ ❚❚ pauses (0.80.19). */
+    if (k === 'ok' && ltMoreAudio() && ltOpenAudio(FI.ready() && rp.u ? FI.byUrl(rp.u) : -1)) return;
     if (k === 'playpause' || k === 'play' || k === 'pause' || k === 'ok') {
       if (rp.paused && k !== 'pause') { SHIFT.resume(); rp.paused = false; }
       else if (!rp.paused && k !== 'play') { if (SHIFT.pause()) rp.paused = true; }
@@ -4971,7 +5004,7 @@
     ltRenderGrid();
     ltRenderPick();
     ltRenderAlert();
-    hint = lt.recPlay ? (!showBanner ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('Seek (again: faster)')) + '</span><span><span class="remote-key">▲ ▼</span>' + esc(T('5 minutes')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.recPlay.paused ? 'Go on' : 'Pause')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Recordings')) + '</span>')
+    hint = lt.recPlay ? (!showBanner ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('Seek (again: faster)')) + '</span><span><span class="remote-key">▲ ▼</span>' + esc(T('5 minutes')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.recPlay.paused ? 'Go on' : 'Pause')) + '</span>' + (ltMoreAudio() ? '<span><span class="remote-key">OK</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Recordings')) + '</span>')
       : lt.pick && (lt.pick.kind === 'prog' || lt.pick.kind === 'recact') ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Back')) + '</span>'
       : lt.pick && lt.pick.kind === 'recs' ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Categories')) + '</span>' + (lt.pick.opts.length ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Options')) + '</span>' + ((lt.pick.opts[lt.pick.i] || {}).kind === 'done' ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Play')) + '</span>' : '') : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.grid && lt.grid.desc ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Scroll')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Programmes')) + '</span><span><span class="remote-key">OK</span>' + esc(ltGridOk(true)) + '</span>' + ltRedHint() + '<span><span class="remote-key">BACK</span>' + esc(T('Back')) + '</span>'
@@ -6098,7 +6131,7 @@
     body += '<span class="set-label">' + esc(label) + '</span>';
     if (item.phone) body += '<span class="setting-swatch setting-phone" aria-hidden="true">' + icon('phone') + '</span>';
     if (item.thumbnail) body += '<img class="setting-swatch" src="' + esc(wallAsset(S.c.wall, 'thumb')) + '" alt="">';
-    /* A row that changes a value in place (item.ok) has no chevron: nothing opens (0.80.19). */
+    /* A row that changes a value in place (item.ok) has no chevron: nothing opens (0.80.18). */
     body += (value ? '<span class="set-value">' + esc(value) + '</span>' : '') + (item.ok ? '' : icon('right', 'set-chev'));
     return command(item, body, 'set-row set-link' + (item.ok ? ' is-inplace' : '') + (!titled && value.length > 34 ? ' is-long' : ''));
   }

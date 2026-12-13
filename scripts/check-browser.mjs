@@ -3136,9 +3136,134 @@ try {
     check('Played from the recording, picture and sound play together, with the sound that played live (Hungarian)', !!snd && snd.list.length === 2 && snd.cur === 1 && snd.list[1].lang === 'hu', snd);
     const info = await current.evaluate(() => FrameShift.startInfo());
     check('With separate sound, the picture and sound parts are counted apart, and how far each is loaded ahead is known', info.pic > 0 && info.sound > 0 && info.pic + info.sound === info.parts && info.picAhead >= 0 && info.soundAhead >= 0, info);
+    /* From timeshift, the channel's options offer the recording's tracks; English plays at once. */
+    await nav('ok'); await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-row.is-focus'));
+    await nav('right');
+    const opts = await current.evaluate(() => [...document.querySelectorAll('.ltv-menu.is-on .ltv-mi')].map(m => m.textContent));
+    check('From timeshift, the channel’s options offer Sound track…', opts.includes('Sound track…'), opts);
+    for (let i = 0; i < opts.indexOf('Sound track…'); i++) await nav('down');
+    await nav('ok');
+    const sp = await current.evaluate(() => [...document.querySelectorAll('.ltv-pick.is-on .ltp-row')].map(r => r.querySelector('b').textContent + (r.querySelector('.ltp-tick svg') ? ' ✓' : '')));
+    check('…listing the recording’s tracks, Hungarian ticked', sp.length === 2 && sp[1] === 'Hungarian ✓' && /^English/.test(sp[0]), sp);
+    await nav('up', 'ok');
+    await current.waitForFunction(() => { const s = FrameShift.sound(); return s && s.cur === 0; }, null, { timeout: 5000 });
+    check('Chosen from timeshift, the recording plays English, and the channel keeps it for live', await current.evaluate(() => !document.querySelector('.ltv-pick.is-on') && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).audio['http://dub.example/c/index.m3u8'] === 'lang:en'),
+      await current.evaluate(() => [FrameShift.sound(), JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).audio]));
     await nav('up'); await current.waitForTimeout(300);
     await nav('back'); await nav('back'); await current.waitForTimeout(500);
     check('Leaving Live TV deletes every track of the recording', !(await current.evaluate(() => Object.keys(__files))).some(f => /\.ts$|\.m3u8$/.test(f)));
+  });
+  await run('Live TV: a channel whose sound tracks come inside its parts plays the chosen one from timeshift and from a recording', async () => {
+    await page();
+    /* A finished recording of the channel is on the drive: three of the same parts, with both tracks. */
+    const seed = [0, 1, 2].map(i => readFileSync(root + 'scripts/fixtures/shift-muxed/m' + i + '.ts').toString('base64'));
+    await current.addInitScript(seed => {
+      const files = window.__files = {}, R = 'removable_sda1/HomeDeck-recordings/';
+      const bin = b => { const t = atob(b), o = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) o[i] = t.charCodeAt(i); return o; };
+      seed.forEach((b, i) => { files[R + 'r1-' + i + '.ts'] = { chunks: [bin(b)] }; });
+      files[R + 'r1.m3u8'] = { chunks: [new TextEncoder().encode('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n' + seed.map((b, i) => '#EXTINF:2.000,\nr1-' + i + '.ts\n').join('') + '#EXT-X-ENDLIST\n')] };
+      window.tizen.filesystem = {
+        listStorages(ok) { setTimeout(() => ok([{ label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }]), 5); },
+        pathExists() { return false; },
+        createDirectory(p, mk, ok) { setTimeout(ok, 2); },
+        openFile(p, mode) {
+          if (mode === 'w') files[p] = { chunks: [] };
+          const f = files[p]; if (!f) throw { name: 'NotFoundError', message: p };
+          const all = () => { const n = f.chunks.reduce((a, c) => a + c.length, 0), out = new Uint8Array(n); let at = 0; f.chunks.forEach(c => { out.set(c, at); at += c.length; }); return out; };
+          const put = d => { f.chunks.push(new Uint8Array(d)); };
+          return { writeData: put, writeDataNonBlocking(d, ok) { setTimeout(() => { put(d); ok(); }, 1); },
+            readDataNonBlocking(ok) { const b = all(); setTimeout(() => ok(b), 3); }, readData() { return all(); }, seek() { return all().length; }, close() {} };
+        },
+        moveFile(a, b, over, ok, err) { setTimeout(() => { if (!files[a]) return err({ name: 'NotFoundError' }); files[b] = files[a]; delete files[a]; ok(); }, 1); },
+        deleteFile(p, ok) { delete files[p]; setTimeout(ok, 1); },
+        toURI(p) { return 'file:///opt/media/USBDriveA1/' + p.split('/').slice(1).join('/'); },
+        deleteDirectory(p, r, ok) { Object.keys(files).forEach(k => { if (k.indexOf(p + '/') === 0) delete files[k]; }); setTimeout(ok, 1); }
+      };
+    }, seed);
+    /* The TV's player names the two tracks of the parts, Hungarian then English, and plays English. */
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', state: 'idle' };
+      window.webapis = { avplay: { open(u) { __av.url = u; __av.state = 'open'; }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
+        setStreamingProperty() {}, setBufferingParam() {}, play() { __av.state = 'playing'; }, pause() { __av.state = 'paused'; }, stop() { __av.state = 'stopped'; }, close() { __av.state = 'closed'; },
+        getTotalTrackInfo() { return [{ type: 'VIDEO', index: 0, extra_info: '{}' }, { type: 'AUDIO', index: 1, extra_info: '{"language":"hun"}' }, { type: 'AUDIO', index: 2, extra_info: '{"language":"eng"}' }]; },
+        getCurrentStreamInfo() { return [{ type: 'AUDIO', index: 2 }]; }, setSelectTrack() {} } };` }));
+    /* One list; each 2 s part carries a test picture and two sound tracks: Hungarian (a 440 Hz tone) and
+       English (1000 Hz), as most IPTV channels send them. */
+    const parts = [...Array(10).keys()].map(i => readFileSync(root + 'scripts/fixtures/shift-muxed/m' + i + '.ts'));
+    const H = { 'Access-Control-Allow-Origin': '*' };
+    let t0 = 0;
+    const media = () => { if (!t0) t0 = Date.now(); const top = Math.min(9, 2 + Math.floor((Date.now() - t0) / 2000)), first = Math.max(0, top - 2);
+      return '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:' + first + '\n' + [...Array(top - first + 1).keys()].map(i => '#EXTINF:2.000,\nm' + (first + i) + '.ts').join('\n') + '\n'; };
+    await current.route('http://mux.example/**', route => { const u = route.request().url();
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U\n#EXTINF:-1 group-title="Films",Two Tongues\nhttp://mux.example/c/index.m3u8\n' });
+      if (u.endsWith('/index.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: media() });
+      const m = /\/m(\d)\.ts$/.exec(u);
+      if (m) return route.fulfill({ headers: H, contentType: 'video/mp2t', body: parts[+m[1]] });
+      return route.fulfill({ status: 404, headers: H }); });
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://mux.example/list.m3u8', last: 'http://mux.example/c/index.m3u8' }));
+      localStorage.setItem('cleanframe.shift.v1', JSON.stringify({ minutes: 30 }));
+      const t = Date.now() - 3600000;
+      localStorage.setItem('cleanframe.recordings.v1', JSON.stringify({ next: 2, plans: [], series: [], late: 15, done: [{ id: 1, u: 'http://mux.example/c/index.m3u8', c: 'Two Tongues', t: 'Twin Film', s: t, e: t + 6000, at: t, dir: 'removable_sda1/HomeDeck-recordings', list: 'r1.m3u8', lists: ['r1.m3u8'], tracks: [], secs: 6, bytes: 150000 }] }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    /* The loudest frequency of what the recording's video plays now. */
+    const tone = () => current.evaluate(() => new Promise(res => {
+      const v = document.querySelector('video.ltv-shift-video'); if (!v) return res(-1);
+      const C = window.__ac || (window.__ac = new AudioContext()); C.resume();
+      const src = v.__src || (v.__src = C.createMediaElementSource(v)), an = C.createAnalyser(); an.fftSize = 8192; src.connect(an); an.connect(C.destination);
+      setTimeout(() => { const d = new Float32Array(an.frequencyBinCount); an.getFloatFrequencyData(d); let k = 1; for (let i = 2; i < d.length; i++) if (d[i] > d[k]) k = i; src.disconnect(an); res(Math.round(k * C.sampleRate / an.fftSize)); }, 800); }));
+    const near = (f, want) => Math.abs(f - want) < want * 0.06;
+    const playing = () => current.waitForFunction(() => { const x = document.querySelector('video.ltv-shift-video'); return x && x.currentTime > 0.8 && !x.paused; }, null, { timeout: 25000 });
+    await key(405);
+    await current.waitForFunction(() => window.__av && /c\/index\.m3u8$/.test(__av.url) && __av.state === 'playing');
+    await current.waitForFunction(id => FrameShift.ready(id) && FrameShift.status().seconds >= 4, 'http://mux.example/c/index.m3u8', { timeout: 20000 });
+    await current.waitForTimeout(1600);
+    await key(19); await current.waitForTimeout(1200);
+    await key(415);
+    await playing();
+    const s1 = await current.evaluate(() => FrameShift.sound()), f1 = await tone();
+    check('From timeshift, both tracks inside the parts are read, and the one that played live (English) plays, not the first', !!s1 && s1.kind === 'parts' && s1.list.map(t => t.lang).join() === 'hun,eng' && s1.cur === 1
+      && await current.evaluate(() => FrameShift.keptParts() > 0) && near(f1, 1000), [s1, f1]);
+    check('The banner names the track that plays from timeshift', /English · 2 sound tracks/.test(await current.evaluate(() => (document.querySelector('.ltv-banner .ltv-q.is-audio') || {}).textContent || '')),
+      await current.evaluate(() => (document.querySelector('.ltv-banner .ltv-q.is-audio') || {}).textContent));
+    await nav('ok'); await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-row.is-focus'));
+    await nav('right');
+    const opts = await current.evaluate(() => [...document.querySelectorAll('.ltv-menu.is-on .ltv-mi')].map(m => m.textContent));
+    for (let i = 0; i < opts.indexOf('Sound track…'); i++) await nav('down');
+    await nav('ok');
+    const sp = await current.evaluate(() => [...document.querySelectorAll('.ltv-pick.is-on .ltp-row')].map(r => r.querySelector('b').textContent + (r.querySelector('i') ? ' (' + r.querySelector('i').textContent + ')' : '') + (r.querySelector('.ltp-tick svg') ? ' ✓' : '')));
+    check('The options offer the tracks of the parts, English ticked', opts.includes('Sound track…') && same(sp, ['Hungarian (AAC)', 'English (AAC) ✓']), [opts, sp]);
+    const pos = await current.evaluate(() => FrameShift.position());
+    await nav('up', 'ok');
+    await current.waitForFunction(() => { const s = FrameShift.sound(); return s && s.cur === 0; }, null, { timeout: 8000 });
+    await playing();
+    const f2 = await tone(), pos2 = await current.evaluate(() => FrameShift.position());
+    check('Hungarian chosen: the recording plays on from about where it was, now with the Hungarian sound', near(f2, 440) && pos2 >= pos - 3, [f2, pos, pos2]);
+    check('…and the channel keeps Hungarian for live too', await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).audio['http://mux.example/c/index.m3u8'] === 'lang:hun'));
+    /* The finished recording: it starts with the track the channel keeps (Hungarian now); OK lists its
+       tracks, English plays from where it was, and ▶ ❚❚ still pauses. */
+    await nav('up'); await current.waitForTimeout(600);
+    await nav('ok'); await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-row.is-focus'));
+    await nav('up');
+    for (let i = 0; i < 8 && !(await current.evaluate(() => !!document.querySelector('.ltv-recbtn.is-focus'))); i++) await nav('right');
+    await nav('ok');
+    await current.waitForFunction(() => document.querySelector('.lrv'));
+    await nav('ok'); await nav('ok');
+    await playing();
+    const r1 = await current.evaluate(() => ({ s: FrameShift.sound(), hint: document.querySelector('.ltv-hint').textContent })), f3 = await tone();
+    check('A recording of the channel starts with the track the channel keeps (Hungarian), and the hints offer OK for the sound track', !!r1.s && r1.s.cur === 0 && near(f3, 440) && /OKSound track/.test(r1.hint), [r1, f3]);
+    await nav('ok');
+    const rp = await current.evaluate(() => ({ rows: [...document.querySelectorAll('.ltv-pick.is-on .ltp-row')].map(r => r.querySelector('b').textContent + (r.querySelector('.ltp-tick svg') ? ' ✓' : '')), head: (document.querySelector('.ltv-pick.is-on h2') || {}).textContent, note: (document.querySelector('.ltv-pick.is-on .ltp-note') || {}).textContent }));
+    await current.screenshot({ path: out + 'recording-sound.png' });
+    check('OK on a recording lists its tracks, under its title, for this playing only', same(rp.rows, ['Hungarian ✓', 'English']) && rp.head === 'Twin Film' && /this playback only/.test(rp.note), rp);
+    await nav('down', 'ok');
+    await current.waitForFunction(() => { const s = FrameShift.sound(); return s && s.cur === 1; }, null, { timeout: 8000 });
+    await playing();
+    const f4 = await tone();
+    check('English chosen: the recording plays on with the English sound', near(f4, 1000), f4);
+    check('…and the channel still keeps Hungarian for live', await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).audio['http://mux.example/c/index.m3u8'] === 'lang:hun'));
+    await key(19); await current.waitForTimeout(400);
+    check('▶ ❚❚ still pauses the recording', await current.evaluate(() => document.querySelector('video.ltv-shift-video').paused && !document.querySelector('.ltv-pick.is-on')));
   });
   await run('Live TV: the recorder keeps up with a slow server by fetching parts side by side, and asks again for a lost one', async () => {
     await page();

@@ -928,6 +928,7 @@ window.CleanFrameI18n = {
     'The open database could not be read.': 'A nyílt adatbázist nem sikerült beolvasni.',
     /* Live TV: sound tracks (0.74) */
     'Sound track': 'Hangsáv',
+    'For this playback only.': 'Csak erre a lejátszásra érvényes.',
     'Sound track…': 'Hangsáv…',
     'Sound track {0}': '{0}. hangsáv',
     '{0} sound tracks': '{0} hangsáv',

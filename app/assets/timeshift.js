@@ -504,6 +504,94 @@
     }());
   }
 
+  /* ---------- sound tracks in the recorded parts ----------
+     Most channels send their sound tracks inside the picture's parts (one MPEG-TS stream with several
+     audio streams). hls.js plays only the first one it can play, so the recording would always sound in
+     the stream's first language. The parts' table of streams (the PMT) is read for the tracks, and while
+     a track is chosen, every part given to hls.js names that track alone (0.80.19). */
+  var CRC = null;
+  function crc32(b, from, to) {
+    var c = 0xffffffff, i, k, x;
+    if (!CRC) { CRC = []; for (i = 0; i < 256; i++) { x = i << 24; for (k = 0; k < 8; k++) x = x & 0x80000000 ? (x << 1) ^ 0x04c11db7 : x << 1; CRC[i] = x >>> 0; } }
+    for (i = from; i < to; i++) c = ((c << 8) ^ CRC[((c >>> 24) ^ b[i]) & 255]) >>> 0;
+    return c >>> 0;
+  }
+  function canPlay(type) { try { return !!(window.MediaSource && MediaSource.isTypeSupported(type)); } catch (e) { return false; } }
+  /* The audio stream an entry of the table names: { codec, ok (hls.js plays it here) }, or null. */
+  function audioKind(type, b, d, end) {
+    var tags = [];
+    for (; d + 2 <= end; d += 2 + b[d + 1]) tags.push(b[d]);
+    if (type === 0x0f) return { codec: 'aac', ok: true };
+    if (type === 0x03 || type === 0x04) return { codec: 'mp3', ok: canPlay('audio/mpeg') || canPlay('audio/mp4; codecs="mp3"') };
+    if (type === 0x81 || (type === 0x06 && tags.indexOf(0x6a) >= 0)) return { codec: 'ac3', ok: canPlay('audio/mp4; codecs="ac-3"') };
+    if (type === 0x87 || (type === 0x06 && tags.indexOf(0x7a) >= 0)) return { codec: 'eac3', ok: false };
+    if (type === 0x11) return { codec: 'aac', ok: false };
+    return null;
+  }
+  /* Where the section of a packet with a new section starts (after the pointer), or -1. */
+  function sectionAt(b, i) {
+    var o = i + 4;
+    if (!(b[i + 1] & 0x40) || !(b[i + 3] & 0x10)) return -1;
+    if (b[i + 3] & 0x20) o += b[i + 4] + 1;
+    if (o >= i + 188) return -1;
+    o += b[o] + 1;
+    return o < i + 188 ? o : -1;
+  }
+  /* The tracks a part carries: { pmt, list: [{ pid, lang, codec, ok }] }, or null when it has no table. */
+  function tsTracks(b) {
+    var i, pid, o, len, end, p, pmt = -1, list, type, epid, il, d, k, lang, n = Math.min(b.length, 188 * 600);
+    if (!b || b[0] !== 0x47) return null;
+    for (i = 0; i + 188 <= n; i += 188) {
+      if (b[i] !== 0x47) return null;
+      pid = ((b[i + 1] & 0x1f) << 8) | b[i + 2];
+      if ((pid !== 0 && pid !== pmt) || (o = sectionAt(b, i)) < 0) continue;
+      len = ((b[o + 1] & 0x0f) << 8) | b[o + 2]; end = Math.min(o + 3 + len - 4, i + 188);
+      if (pid === 0 && pmt < 0 && b[o] === 0) {
+        for (p = o + 8; p + 4 <= end; p += 4) if ((b[p] << 8 | b[p + 1]) !== 0) { pmt = ((b[p + 2] & 0x1f) << 8) | b[p + 3]; break; }
+      } else if (pid === pmt && b[o] === 2) {
+        list = [];
+        for (p = o + 12 + (((b[o + 10] & 0x0f) << 8) | b[o + 11]); p + 5 <= end; p += 5 + il) {
+          type = b[p]; epid = ((b[p + 1] & 0x1f) << 8) | b[p + 2]; il = ((b[p + 3] & 0x0f) << 8) | b[p + 4];
+          k = audioKind(type, b, p + 5, Math.min(p + 5 + il, end));
+          if (!k) continue;
+          lang = '';
+          for (d = p + 5; d + 2 <= Math.min(p + 5 + il, end); d += 2 + b[d + 1]) if (b[d] === 0x0a && b[d + 1] >= 3) lang = String.fromCharCode(b[d + 2], b[d + 3], b[d + 4]).toLowerCase().replace(/[^a-z]/g, '');
+          list.push({ pid: epid, lang: lang, codec: k.codec, ok: k.ok });
+        }
+        return { pmt: pmt, list: list };
+      }
+    }
+    return null;
+  }
+  /* Every table of streams in the part names the chosen audio stream (pid) alone; the others stay in
+     the part, unread. A table longer than its packet is left as it is. */
+  function tsKeep(b, pmt, keep) {
+    var i, o, len, end, p, w, il, type, epid, k, out, x, n = 0;
+    for (i = 0; i + 188 <= b.length; i += 188) {
+      if (b[i] !== 0x47) return n;
+      if ((((b[i + 1] & 0x1f) << 8) | b[i + 2]) !== pmt || (o = sectionAt(b, i)) < 0 || b[o] !== 2) continue;
+      len = ((b[o + 1] & 0x0f) << 8) | b[o + 2]; end = o + 3 + len - 4;
+      if (end + 4 > i + 188) continue;
+      p = w = o + 12 + (((b[o + 10] & 0x0f) << 8) | b[o + 11]);
+      out = [];
+      for (; p + 5 <= end; p += 5 + il) {
+        type = b[p]; epid = ((b[p + 1] & 0x1f) << 8) | b[p + 2]; il = ((b[p + 3] & 0x0f) << 8) | b[p + 4];
+        k = audioKind(type, b, p + 5, Math.min(p + 5 + il, end));
+        if (k && epid !== keep) continue;
+        for (x = p; x < p + 5 + il && x < end; x++) out.push(b[x]);
+      }
+      for (x = 0; x < out.length; x++) b[w + x] = out[x];
+      w += out.length;
+      len = w + 4 - (o + 3);
+      b[o + 1] = (b[o + 1] & 0xf0) | (len >> 8 & 0x0f); b[o + 2] = len & 255;
+      x = crc32(b, o, w);
+      b[w] = x >>> 24; b[w + 1] = x >>> 16 & 255; b[w + 2] = x >>> 8 & 255; b[w + 3] = x & 255;
+      for (x = w + 4; x < i + 188; x++) b[x] = 0xff;
+      n++;
+    }
+    return n;
+  }
+
   /* ---------- playing the recording ----------
      hls.js (assets/lib, loaded on first use) in a video element over the TV's player; the list and the
      parts are read with the file API (the test showed it works with jumps on the owner's TV). */
@@ -521,6 +609,7 @@
   function pickSound(tracks, sound) {
     var by = [], i, a, b;
     if (!sound || tracks.length < 2) return -1;
+    if (sound.pid) for (i = 0; i < tracks.length; i++) if (tracks[i].pid === sound.pid) return i;
     a = String(sound.lang || '').toLowerCase();
     if (a && a !== 'und') for (i = 0; i < tracks.length; i++) { b = String(tracks[i].lang || '').toLowerCase(); if (b && (b === a || b.slice(0, 2) === a.slice(0, 2))) by.push(i); }
     if (by.length === 1) return by[0];
@@ -532,12 +621,59 @@
     var r = rec;
     if (!r || !full(r) || r.master && !r.mastered) { stopPlaying(); on('error', 'nothing recorded'); return; }
     playFrom(host, { dir: r.dir, list: listName(r), origin: vid(r).segs[0].from, live: true }, at, on, sound);
+    /* Another sound track starts it again from where it is, with the list as it is then. */
+    if (pl) pl.again = function (at2, sound2) { play(host, at2, on, sound2); };
+  }
+  /* A part on its way to hls.js: the tracks it carries are read once, and with a track chosen, its
+     table names that track alone. */
+  function fixPart(p, data) {
+    var b, t, k;
+    if (!data || typeof data === 'string' || p.gone) return data;
+    b = new Uint8Array(data);
+    if (b[0] !== 0x47) return data;
+    if (!p.mux && (p.scans = (p.scans || 0) + 1) <= 3 && (t = tsTracks(b)) && t.list.length > 1) {
+      p.mux = t;
+      k = pickSound(t.list, p.sound);
+      p.apid = k >= 0 && t.list[k].ok ? t.list[k].pid : -1;
+    }
+    if (p.mux && p.apid > 0) p.kept = (p.kept || 0) + tsKeep(b, p.mux.pmt, p.apid);
+    return data;
+  }
+  /* The sound tracks of what plays: separate lists (hls.js names them), or the streams in the parts
+     (only those hls.js can play here). at: the track's place among all of them, as the TV's player
+     counts them. */
+  function soundList(p) {
+    var h = p && p.hls, out = [];
+    if (!p) return out;
+    if (h && h.audioTracks && h.audioTracks.length > 1) return h.audioTracks.map(function (t, i) { return { lang: t.lang || '', name: t.name || '', codec: '', at: i, pid: 0 }; });
+    if (p.mux) p.mux.list.forEach(function (t, i) { if (t.ok) out.push({ lang: t.lang, name: '', codec: t.codec, at: i, pid: t.pid }); });
+    return out.length > 1 ? out : [];
+  }
+  function soundNow() {
+    var p = pl, h = p && p.hls, list = soundList(p), i;
+    if (!list.length) return null;
+    if (h && h.audioTracks && h.audioTracks.length > 1) return { kind: 'lists', list: list, cur: h.audioTrack };
+    for (i = 0; i < list.length; i++) if (list[i].pid === p.apid) return { kind: 'parts', list: list, cur: i };
+    return { kind: 'parts', list: list, cur: 0 };
+  }
+  /* Another sound track (k: its place in soundNow().list). Separate lists change at once; a track in
+     the parts plays from where it is, set up again (a second or two). */
+  function setSound(k) {
+    var p = pl, h = p && p.hls, now = soundNow(), t, at;
+    if (!now || !now.list[k]) return false;
+    if (now.kind === 'lists') { p.picked = true; h.audioTrack = k; return true; }
+    if (k === now.cur && p.apid > 0) return true;
+    t = now.list[k]; at = position();
+    if (at < 0) return false;
+    p.again(at, { pid: t.pid, lang: t.lang, at: t.at });
+    return true;
   }
   /* Plays a list from the drive: src = { dir, list, origin (seconds of its first part), live (still
      growing) }. A finished recording plays as a whole, with its length. */
   function playFrom(host, src, at, on, sound) {
     stopPlaying();
-    var p = pl = { on: on, video: null, hls: null, base: '', origin: src.origin || 0, live: !!src.live, gone: false };
+    var p = pl = { on: on, video: null, hls: null, base: '', origin: src.origin || 0, live: !!src.live, gone: false, sound: sound, apid: -1 };
+    p.again = function (at2, sound2) { playFrom(host, src, at2, on, sound2); };
     emit('loading');
     loadHls(function (Hls) {
       if (p.gone) return;
@@ -561,11 +697,24 @@
             st.loading.first = st.loading.end = performance.now();
             st.loaded = st.total = bytes.length;
             st.bwEstimate = st.total * 8000 / Math.max(1, st.loading.end - st.loading.start);
-            callbacks.onSuccess({ url: url, data: data, code: 200 }, st, context, null);
+            callbacks.onSuccess({ url: url, data: fixPart(p, data), code: 200 }, st, context, null);
           });
         };
         Drive.prototype.abort = function () { this.done = true; this.stats.aborted = true; this.inner.abort(); };
         Drive.prototype.destroy = function () { this.done = true; this.inner.destroy(); };
+        /* On Android hls.js loads the files itself; the parts still pass fixPart on their way. */
+        function Http(config) { this.inner = new Base(config); this.stats = this.inner.stats; }
+        Http.prototype.load = function (context, config, callbacks) {
+          var cb = {}, k;
+          for (k in callbacks) cb[k] = callbacks[k];
+          cb.onSuccess = function (res, st, ctx, net) { if (res) res.data = fixPart(p, res.data); callbacks.onSuccess(res, st, ctx, net); };
+          this.inner.load(context, config, cb);
+          this.stats = this.inner.stats; this.context = this.inner.context;
+        };
+        Http.prototype.abort = function () { this.inner.abort(); };
+        Http.prototype.destroy = function () { this.inner.destroy(); };
+        Http.prototype.getCacheAge = function () { return this.inner.getCacheAge ? this.inner.getCacheAge() : null; };
+        Http.prototype.getResponseHeader = function (n) { return this.inner.getResponseHeader ? this.inner.getResponseHeader(n) : null; };
         var v = p.video = document.createElement('video');
         v.className = 'ltv-video ltv-shift-video'; v.setAttribute('playsinline', '');
         v.addEventListener('playing', function () { if (!p.gone) { p.started = true; emit('playing'); } });
@@ -578,7 +727,7 @@
         host.appendChild(v);
         /* The list keeps growing: hls.js treats it as live, but must not jump to its end by itself. */
         /* On Android the box answers plain requests for the recording's files (io.http), so hls.js loads them itself. */
-        p.hls = new Hls({ loader: io.http ? Base : Drive, startPosition: Math.max(0, at - p.origin), liveSyncDurationCount: 1, liveMaxLatencyDurationCount: Infinity, maxBufferLength: 20, backBufferLength: 10, enableWorker: true });
+        p.hls = new Hls({ loader: io.http ? Http : Drive, startPosition: Math.max(0, at - p.origin), liveSyncDurationCount: 1, liveMaxLatencyDurationCount: Infinity, maxBufferLength: 20, backBufferLength: 10, enableWorker: true });
         p.hls.on(Hls.Events.FRAG_BUFFERED, function (ev, d) { p.frags = (p.frags || 0) + 1; if (d && d.frag && d.frag.type === 'audio') p.afrags = (p.afrags || 0) + 1; else p.vfrags = (p.vfrags || 0) + 1; });
         p.hls.on(Hls.Events.ERROR, function (ev, d) {
           if (d && d.details) p.lastErr = d.details;
@@ -740,7 +889,11 @@
     _gate: gate,
     allFreezes: function () { return freezes + (pl ? pl.freezes || 0 : 0); },
     /* With separate sound: the sound tracks of what plays from the recording, and which one plays. */
-    sound: function () { var h = pl && pl.hls; return h && h.audioTracks && h.audioTracks.length > 1 ? { list: h.audioTracks.map(function (t) { return { lang: t.lang || '', name: t.name || '' }; }), cur: h.audioTrack } : null; },
+    /* The sound tracks of what plays from the recording ({ kind, list: [{ lang, name, codec, at }], cur }),
+       or null with one; setSound(k) plays another. */
+    sound: soundNow, setSound: setSound,
+    _ts: { tracks: tsTracks, keep: tsKeep },
+    keptParts: function () { return pl ? pl.kept || 0 : 0; },
     position: position, range: range, seek: seek, pause: pause, resume: resume,
     onChange: function (fn) { listener = fn; },
     /* For assets/recordings.js: recordings of its own (begin, finish, drop), deleting what one left
