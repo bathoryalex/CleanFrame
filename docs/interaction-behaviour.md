@@ -785,6 +785,11 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.2
+
+- **A channel that stutters without the TV saying so is found slow too.** On some channels the TV's player played a second, then showed only a still picture now and then, without sound, while it kept saying it played: it never reported a stop, so the channel was never taken for slow and never played from the recording. Now Live TV also watches the player's play time: when, while it says it plays, the play time moves less than half as fast as the clock over 8 seconds, that counts as a stop (twice within two minutes: slow, as before). A player that gives no play time (always 0) is not judged. How the TV's play time behaves on such a channel has not been seen; checked in the browser with a stand-in player.
+- **By hand:** a channel's options (Right in the channel list) offer *Play from the recording (late server)*, or *Play live, not from the recording* for one already marked, when *Load ahead* is automatic and timeshift is on. The channel playing switches at once.
+
 ## 0.80.1
 
 - **A slow channel from the recording no longer plays a part twice and then jumps.** On the TV, a channel playing from the recording sometimes stopped, played a part again, and then went on a few seconds later than it should have. In the browser, with a stand-in server that sends parts late and stops for up to 45 s, the recording came out right and hls.js only stopped at the end of what was recorded, without playing anything twice; so the likely cause is the TV's own player when it runs dry (not seen on the TV itself).

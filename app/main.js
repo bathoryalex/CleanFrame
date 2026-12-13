@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.1';
+  var APP_VERSION = '0.80.2';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2926,6 +2926,14 @@
     render();
   }
   function ltSmoothStop() { clearInterval(lt.smoothTimer); lt.smoothTimer = null; lt.smoothWait = -1; }
+  /* By hand: the channel plays from the recording from now on (or live again); the one playing switches. */
+  function ltSlowToggle(n) {
+    var on = FI.setSlow(FI.channel(n).url, !FI.isSlow(FI.channel(n).url));
+    if (n !== lt.now) return;
+    ltSmoothStop();
+    if (on) { lt.forceLive = false; ltTune(n, lt.pg); } else { lt.forceLive = true; ltTune(n, lt.pg); }
+    render();
+  }
   function ltSlow(n) {
     var r;
     if (!ltSmoothOn()) {
@@ -3158,6 +3166,8 @@
     out.push({ id: 'logo', label: T('Logo…') });
     out.push({ id: 'sets', label: T('Add to a group…') });
     if (n === lt.now && ltMoreAudio()) out.push({ id: 'audio', label: T('Sound track…') });
+    /* A channel whose server is late without the TV noticing: from the recording by hand. */
+    if (ltSmoothOn() && FI.channel(n)) out.push({ id: 'slow', label: T(FI.isSlow(FI.channel(n).url) ? 'Play live, not from the recording' : 'Play from the recording (late server)') });
     if ((FI.channel(n) || {}).own) out.push({ id: 'remove', label: T('Remove this channel') });
     return out;
   }
@@ -3167,7 +3177,7 @@
     else if (k === 'back' || k === 'left') lt.menu = null;
     else if (k === 'ok') {
       id = (items[lt.menu.i] || items[0]).id; lt.menu = null;
-      if (id === 'name') ltRename(n); else if (id === 'epg') ltOpenPick(n); else if (id === 'logo') ltOpenLogoPick(n); else if (id === 'sets') ltOpenSetPick(n); else if (id === 'audio') ltOpenAudio(n); else if (id === 'remove') ltRemoveOwn(n); else if (id === 'recs') ltOpenRecs(); else if (id === 'recnow') ltRecToggle(n); else ltMark(id, n);
+      if (id === 'name') ltRename(n); else if (id === 'epg') ltOpenPick(n); else if (id === 'logo') ltOpenLogoPick(n); else if (id === 'sets') ltOpenSetPick(n); else if (id === 'audio') ltOpenAudio(n); else if (id === 'remove') ltRemoveOwn(n); else if (id === 'recs') ltOpenRecs(); else if (id === 'recnow') ltRecToggle(n); else if (id === 'slow') ltSlowToggle(n); else ltMark(id, n);
     }
   }
   /* A channel of one's own leaves the list; the one playing stops when it is the one removed. Channels
@@ -4732,7 +4742,7 @@
     audio: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     remove: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
-  LT_ICON.recs = LT_ICON.rec; LT_ICON.recnow = LT_ICON.rec;
+  LT_ICON.recs = LT_ICON.rec; LT_ICON.recnow = LT_ICON.rec; LT_ICON.slow = LT_ICON.play;
   /* A ring that turns while the channel tunes; the compositor alone moves it. */
   function ltSpinner(text) {
     return '<div class="ltv-spin"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="ltv-spin-track" cx="40" cy="40" r="34"/><circle class="ltv-spin-arc" cx="40" cy="40" r="34"/></svg>'

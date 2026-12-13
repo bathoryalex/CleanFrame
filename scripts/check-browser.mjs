@@ -3050,6 +3050,81 @@ try {
     check('Then it plays from the recording, about 30 seconds behind live, with the parts the list offered at once', on.video && !/lag\.example/.test(on.av) && on.live - on.at > 10 && Object.keys(asked).length >= 8 && asked[0] === 1, [on, asked]);
     await nav('back'); await nav('back');
   });
+  await run('Live TV: a channel that stutters while the TV’s player says it plays is found slow too, and can be set by hand', async () => {
+    await page();
+    await current.addInitScript(() => {
+      const files = window.__files = {};
+      window.tizen.filesystem = {
+        listStorages(ok) { setTimeout(() => ok([{ label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }]), 5); },
+        pathExists() { return false; },
+        createDirectory(p, mk, ok) { setTimeout(ok, 2); },
+        openFile(p, mode) {
+          if (mode === 'w') files[p] = { chunks: [] };
+          const f = files[p]; if (!f) throw { name: 'NotFoundError', message: p };
+          const all = () => { const n = f.chunks.reduce((a, c) => a + c.length, 0), out = new Uint8Array(n); let at = 0; f.chunks.forEach(c => { out.set(c, at); at += c.length; }); return out; };
+          const put = d => { f.chunks.push(new Uint8Array(d)); };
+          return { writeData: put, writeDataNonBlocking(d, ok, err) { setTimeout(() => { try { put(d); ok(); } catch (e) { err(e); } }, 1); },
+            readDataNonBlocking(ok) { const b = all(); setTimeout(() => ok(b), 3); }, readData() { return all(); }, seek() { return all().length; }, close() {} };
+        },
+        moveFile(a, b, over, ok, err) { setTimeout(() => { if (!files[a]) return err({ name: 'NotFoundError' }); files[b] = files[a]; delete files[a]; ok(); }, 1); },
+        deleteFile(p, ok) { delete files[p]; setTimeout(ok, 1); },
+        toURI(p) { return 'file:///opt/media/USBDriveA1/' + p.split('/').slice(1).join('/'); },
+        deleteDirectory(p, r, ok) { Object.keys(files).forEach(k => { if (k.indexOf(p + '/') === 0) delete files[k]; }); setTimeout(ok, 1); }
+      };
+    });
+    /* The TV's player: says it plays, never that it stops, but its play time moves at a fifth of the clock. */
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', state: 'NONE', opens: 0, t: 0, at: 0, rate: 0.2 };
+      window.__tick = () => { if (__av.state === 'PLAYING') __av.t += (Date.now() - __av.at) * __av.rate; __av.at = Date.now(); };
+      window.webapis = { avplay: { open(u) { __av.url = u; __av.opens++; __av.state = 'IDLE'; __av.t = 0; }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { __av.state = 'READY'; setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
+        setStreamingProperty() {}, setBufferingParam() {}, play() { __tick(); __av.state = 'PLAYING'; }, pause() { __tick(); __av.state = 'PAUSED'; }, stop() { __av.state = 'IDLE'; }, close() { __av.state = 'NONE'; },
+        getState() { return __av.state; }, getCurrentTime() { __tick(); return Math.round(__av.t); } } };` }));
+    const parts = [...Array(10).keys()].map(i => readFileSync(root + 'scripts/fixtures/shift/s' + i + '.ts'));
+    const H = { 'Access-Control-Allow-Origin': '*' };
+    let t0 = 0;
+    const media = () => { if (!t0) t0 = Date.now(); const top = 15 + Math.floor((Date.now() - t0) / 2000), first = Math.max(0, top - 30);
+      return '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:' + first + '\n' + [...Array(top - first + 1).keys()].map(k => { const i = first + k; return (i % 10 === 0 && i > 0 ? '#EXT-X-DISCONTINUITY\n' : '') + '#EXTINF:2.000,\nr' + i + '.ts'; }).join('\n') + '\n'; };
+    await current.route('http://stutter.example/**', route => { const u = route.request().url();
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U\n#EXTINF:-1 group-title="Film",Still Film\nhttp://stutter.example/s/index.m3u8\n' });
+      if (u.endsWith('/index.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: media() });
+      const m = /\/r(\d+)\.ts$/.exec(u);
+      if (m) return route.fulfill({ headers: H, contentType: 'video/mp2t', body: parts[+m[1] % 10] });
+      return route.fulfill({ status: 404, headers: H }); });
+    const URL = 'http://stutter.example/s/index.m3u8';
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://stutter.example/list.m3u8', last: 'http://stutter.example/s/index.m3u8', bufv: 2, buf: 0 }));
+      localStorage.setItem('cleanframe.shift.v1', JSON.stringify({ minutes: 30 }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    const look = () => current.evaluate(u => { const v = document.querySelector('video.ltv-shift-video');
+      return { av: __av.state, video: !!v, playing: !!v && !v.paused && v.currentTime > 0.3, slow: FrameIPTV.isSlow(u), lags: FrameIPTV.lags(), buffering: !!document.querySelector('.ltv-status.is-wait'), note: (document.querySelector('.ltv-note') || {}).textContent || '' }; }, URL);
+    await key(405);
+    await current.waitForFunction(() => window.__av && __av.state === 'PLAYING', null, { timeout: 15000 });
+    await current.waitForFunction(() => FrameIPTV.lags() >= 1, null, { timeout: 15000 }).catch(() => {});
+    let r = await look();
+    check('While the TV’s player says it plays but its play time falls behind, Live TV shows no spinner, and it is counted', r.lags === 1 && !r.slow && !r.buffering && !r.video, r);
+    await current.waitForFunction(() => document.querySelector('video.ltv-shift-video') && document.querySelector('video.ltv-shift-video').currentTime > 0.3, null, { timeout: 30000 }).catch(() => {});
+    r = await look();
+    check('The second time within two minutes, the channel is remembered as slow and plays from the recording, with a note', r.lags >= 2 && r.slow && r.playing && /plays from the USB drive, about 30 seconds behind live/.test(r.note), r);
+    /* By hand, in the channel's options: back to live, and again from the recording. */
+    await nav('ok'); await nav('right');
+    const items = () => current.evaluate(() => [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent));
+    let list = await items();
+    check('The channel’s options offer to play it live instead', list.includes('Play live, not from the recording'), list);
+    for (let i = 0; i < list.indexOf('Play live, not from the recording'); i++) await nav('down');
+    await nav('ok');
+    await current.waitForTimeout(500);
+    r = await look();
+    check('… which plays it live on the TV’s player, and forgets that it is slow', !r.slow && !r.video && (r.av === 'PLAYING' || r.av === 'READY'), r);
+    await current.evaluate(() => { __av.rate = 1; });
+    await nav('ok'); await nav('right');
+    list = await items();
+    for (let i = 0; i < list.indexOf('Play from the recording (late server)'); i++) await nav('down');
+    await nav('ok');
+    await current.waitForFunction(() => document.querySelector('video.ltv-shift-video') && document.querySelector('video.ltv-shift-video').currentTime > 0.3, null, { timeout: 30000 }).catch(() => {});
+    r = await look();
+    check('Play from the recording, by hand: remembered, and it plays from the recording', list.includes('Play from the recording (late server)') && r.slow && r.playing, [list, r]);
+    await nav('back'); await nav('back'); await nav('back');
+  });
   await run('Live TV: playing from a recording that stops growing pauses itself, and nothing the list still offers is skipped', async () => {
     await page();
     await current.addInitScript(() => {

@@ -629,6 +629,26 @@
     trimSlow(); persist();
     setTimeout(function () { if (player.url === url) emit('slow'); }, 0);
   }
+  /* Some channels never say they stop: the TV's player stays playing while only a still picture now and
+     then comes, without sound (seen on the owner's TV). Its play time then falls behind the clock: when
+     over 8 s it moves less than half as far, that counts as a stop too. */
+  var WATCH = 8000;
+  function watch(a, url) {
+    var last = null;
+    clearInterval(player.watch);
+    if (typeof a.getCurrentTime !== 'function') return;
+    player.watch = setInterval(function () {
+      var st, t, now = Date.now();
+      if (player.url !== url || player.mode !== 'avplay') { clearInterval(player.watch); return; }
+      try { st = a.getState(); t = +a.getCurrentTime() || 0; } catch (e) { last = null; return; }
+      if (st !== 'PLAYING' || player.pct >= 0 || !player.played) { last = null; return; }
+      /* A player that gives no play time (always 0) is not judged. */
+      if (!last || t < last.t || t <= 0) { last = { at: now, t: t }; return; }
+      if (now - last.at < WATCH) return;
+      if (t - last.t < (now - last.at) * 0.5) { player.lags = (player.lags || 0) + 1; stalled(url); }
+      last = { at: now, t: t };
+    }, 1000);
+  }
   function trimSlow() { var k = Object.keys(state.slow); if (k.length > 300) k.slice(0, k.length - 300).forEach(function (u) { delete state.slow[u]; }); }
   function play(url, host, on) {
     player.on = on; player.url = url; player.stalls = 0; player.played = false; player.stallAt = []; player.slowTold = false; player.pct = -1;
@@ -665,6 +685,7 @@
         onerror: function (e) { if (player.url === url) emit('error', String(e && (e.name || e) || '')); }
       });
       emit('loading');
+      watch(a, url);
       a.prepareAsync(function () {
         if (player.url !== url) return;
         try { a.play(); player.played = true; emit('playing'); } catch (e) { emit('error', e.name || String(e)); }
@@ -800,7 +821,7 @@
   }
   function stop() {
     var a = av();
-    player.url = ''; player.on = null;
+    player.url = ''; player.on = null; clearInterval(player.watch);
     if (player.mode === 'avplay' && a) { try { a.stop(); } catch (e) { /* idle */ } try { a.close(); } catch (e) { /* idle */ } }
     if (player.video) { try { player.video.pause(); } catch (e) { /* idle */ } player.video.removeAttribute('src'); try { player.video.load(); } catch (e) { /* idle */ } }
     if (player.object && player.object.parentNode) player.object.parentNode.removeChild(player.object);
@@ -835,6 +856,10 @@
        much of it is in (0-100, -1 when it is not loading). */
     slowCount: function () { return state.buf ? 0 : Object.keys(state.slow).length; },
     isSlow: function (url) { return !state.buf && !!state.slow[url]; },
+    /* By hand, from the channel's options: play it from the recording (or no longer). */
+    setSlow: function (url, on) { if (on) state.slow[url] = '1'; else delete state.slow[url]; trimSlow(); persist(); return !!state.slow[url]; },
+    /* How often the play time fell behind the clock while the player said it was playing. */
+    lags: function () { return player.lags || 0; },
     ahead: function () { return player.mode === 'avplay' ? { secs: player.ahead || aheadFor(player.url), pct: player.pct } : null; },
     /* Loads the TV's player while the playlist is read, so the first channel starts sooner. */
     prepare: function () { loadWebapis(function () {}); },
