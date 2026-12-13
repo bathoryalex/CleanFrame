@@ -792,6 +792,7 @@ window.CleanFrameI18n = {
     'More rides out a slow server, but channels start later. OK changes it.': 'Több idő kibírja a lassú szervert, de a csatornák később indulnak. Az OK gomb váltja.',
     '{0} stall': '{0} akadás',
     '{0} stalls': '{0} akadás',
+    'Channels start after 6 seconds. OK changes it.': 'A csatornák 6 másodperc után indulnak. Az OK gomb váltja.',
     'Channels start after 6 seconds; one whose server keeps sending late plays from the timeshift recording, about 20 seconds behind live ({0} so far). OK changes it.': 'A csatornák 6 másodperc után indulnak; amelyiknek a szervere rendre késik, az a timeshift-felvételről megy, kb. 20 másodperccel az élő adás mögött (eddig {0}). Az OK gomb váltja.',
     'This channel’s server sends the picture late: it now plays from the USB drive, about {0} seconds behind live, so it does not stop.': 'Ennek a csatornának a szervere késve küldi a képet: mostantól az USB-meghajtóról megy, kb. {0} másodperccel az élő adás mögött, hogy ne akadjon.',
     'This channel’s server sends the picture late. With Timeshift to a USB drive on, HomeDeck plays such a channel from the drive, a little behind live, so it does not stop.': 'Ennek a csatornának a szervere késve küldi a képet. Ha bekapcsolod a timeshiftet USB-meghajtóra, a HomeDeck az ilyen csatornát a meghajtóról játssza le, kicsit az élő adás mögött, hogy ne akadjon.',

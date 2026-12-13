@@ -134,6 +134,29 @@ try {
   check('Buffering is reported, a late event from the last channel is dropped, a failed start is an error', live.seen.join() === 'loading,playing,buffering,playing,2:loading,2:error' && live.stale, live.seen);
   check('Stopping stops and closes the native player', live.calls.slice(-2).join() === 'avStop,avClose', live.calls);
 
+  // Settings → Live TV on Android: no USB timeshift, recordings or USB test, and the automatic load-ahead does not promise them.
+  const lp = await preview.browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  lp.on('pageerror', e => errors.push(String(e)));
+  await lp.route('**/home/', async route => { const res = await route.fetch(); await route.fulfill({ response: res, body: android(await res.text()) }); });
+  await lp.route('**/home/device.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/device.js', 'utf8') }));
+  await lp.route('**/home/android.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/android.js', 'utf8') }));
+  await lp.route('file:///homedeck-icon/**', route => route.fulfill({ status: 404, body: '' }));
+  await lp.route('http://iptv.example/**', route => route.fulfill({ status: 200, contentType: 'audio/x-mpegurl', body: '#EXTM3U\n#EXTINF:-1,Sample One\nhttp://iptv.example/one.m3u8\n' }));
+  await lp.addInitScript(mockBridge);
+  await lp.addInitScript(() => { try { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://iptv.example/list.m3u8', last: '' })); } } catch (e) {} });
+  await lp.goto(preview.baseURL + '/home/');
+  await lp.waitForFunction(() => window.ShoreQA && ShoreQA.ready && ShoreQA.ready(), null, { timeout: 15000 });
+  await lp.evaluate(() => ShoreQA.scene('settings'));
+  await lp.waitForFunction(() => ShoreQA.actions().includes('settings.group.connections'));
+  await lp.evaluate(() => ShoreQA.activate('settings.group.connections'));
+  await lp.waitForFunction(() => ShoreQA.actions().includes('conn.livetv'));
+  await lp.evaluate(() => ShoreQA.activate('conn.livetv'));
+  await lp.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
+  const ltv = await lp.evaluate(() => ({ actions: ShoreQA.actions(), buffer: (document.querySelector('[data-action="livetv.buffer"]') || {}).textContent || '' }));
+  check('Settings → Live TV on Android has no USB timeshift, recordings or USB test', ['livetv.buffer', 'livetv.sort'].every(a => ltv.actions.includes(a)) && !['livetv.shift', 'livetv.reclate', 'livetv.usbprobe'].some(a => ltv.actions.includes(a)), ltv.actions);
+  check('Automatic load-ahead on Android does not promise the timeshift recording', /automatic/.test(ltv.buffer) && /start after 6 seconds/.test(ltv.buffer) && !/timeshift|USB/i.test(ltv.buffer), ltv.buffer);
+  await lp.close();
+
   // A phone-sized WebView: the stage fits the screen instead of widening the page.
   const phone = await preview.browser.newContext({ viewport: { width: 915, height: 412 }, isMobile: true, hasTouch: true });
   const pp = await phone.newPage();

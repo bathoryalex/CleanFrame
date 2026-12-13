@@ -785,6 +785,11 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.79.3
+
+- **Android: no promise of a recording it cannot make.** On Android (no timeshift yet) *Load ahead: automatic* in Settings → Live TV now says only that channels start after 6 seconds, and a channel whose server sends late no longer brings up a note suggesting *Timeshift to a USB drive*, a setting Android does not have.
+- **README:** no channel names in the text (the sample pictures keep their made-up ones), and a section on the experimental Android (Google TV) app with what it does not have yet.
+
 ## 0.79.2
 
 - **The right icon on *Record: …*.** In a channel's options, the *Record: …* row showed the crossed-out eye of *Hide channel*, because it had no icon of its own; it now shows the red record dot.

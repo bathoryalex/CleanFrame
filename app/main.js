@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.79.2';
+  var APP_VERSION = '0.79.3';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2566,7 +2566,7 @@
         { action: 'livetv.open', label: T('Open Live TV'), description: livetvLine() },
         FI.hasPlaylist() ? { action: 'livetv.refresh', label: T('Read the playlist again'), description: FI.loading() ? T('Reading…') : FI.readAt() ? T('Read at {0}', fmtHM(FI.readAt())) : FI.error() ? livetvErrText(FI.error()) : T('When Live TV opens') } : null,
         FI.buffer() ? { action: 'livetv.buffer', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later. OK changes it.') }
-          : { action: 'livetv.buffer', label: T('Load ahead: automatic'), description: T('Channels start after 6 seconds; one whose server keeps sending late plays from the timeshift recording, about 20 seconds behind live ({0} so far). OK changes it.', FI.slowCount()) },
+          : { action: 'livetv.buffer', label: T('Load ahead: automatic'), description: !SHIFT ? T('Channels start after 6 seconds. OK changes it.') : T('Channels start after 6 seconds; one whose server keeps sending late plays from the timeshift recording, about 20 seconds behind live ({0} so far). OK changes it.', FI.slowCount()) },
         { action: 'livetv.connect', label: T('Add from the phone'), description: T('A new playlist, or single channels. The TV checks them first.') },
         SHIFT && SHIFT.supported() ? { action: 'livetv.shift', label: T('Timeshift to a USB drive: {0}', shiftName()), description: shiftLine() } : null,
         recOn() ? { action: 'livetv.reclate', label: T('Recordings go on after the end: {0} min', REC.late()), description: T('Programmes often run later than the guide says. OK changes it (3, 15, 30 or 60 minutes); it applies to what records now too.') } : null,
@@ -2922,7 +2922,7 @@
   function ltSlow(n) {
     var r;
     if (!ltSmoothOn()) {
-      if (FI.buffer() === 0) ltNote(T('This channel’s server sends the picture late. With Timeshift to a USB drive on, HomeDeck plays such a channel from the drive, a little behind live, so it does not stop.'));
+      if (FI.buffer() === 0 && SHIFT) ltNote(T('This channel’s server sends the picture late. With Timeshift to a USB drive on, HomeDeck plays such a channel from the drive, a little behind live, so it does not stop.'));
       return;
     }
     ltNote(T('This channel’s server sends the picture late: it now plays from the USB drive, about {0} seconds behind live, so it does not stop.', LT_SMOOTH));
