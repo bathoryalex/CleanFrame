@@ -18,13 +18,16 @@
   'use strict';
   var KEY = 'cleanframe.recordings.v1', DIR = 'HomeDeck-recordings', EARLY = 60000, LATE = 3 * 60000, TICK = 15000, WAKE = 30000, MARK = 'homedeck.record', RESUME = 15, TAIL = 30;
   var S = window.FrameShift;
+  /* Minutes recorded after the guide's end: programmes on commercial channels often run late. */
+  var LATES = [3, 15, 30, 60];
   var state = load(), running = {}, listener = null, guide = null, recIo = null, expandedAt = 0, wakeTimer = 0, wakeAt = 0;
 
+  LATE = state.late * 60000;
   function load() {
     var s = null;
     try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* none */ }
     s = s && typeof s === 'object' ? s : {};
-    return { next: +s.next || 1, plans: arr(s.plans), series: arr(s.series), done: arr(s.done) };
+    return { next: +s.next || 1, plans: arr(s.plans), series: arr(s.series), done: arr(s.done), late: LATES.indexOf(s.late) >= 0 ? s.late : 15 };
   }
   function arr(a) { return Array.isArray(a) ? a.filter(function (x) { return x && typeof x === 'object'; }) : []; }
   function persist() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* this session only */ } clearTimeout(wakeTimer); wakeTimer = setTimeout(wakeUps, 500); }
@@ -179,7 +182,7 @@
   function keepDone(x, sm, note) {
     var at = byId(state.plans, x.id), d;
     if (at >= 0) state.plans.splice(at, 1);
-    d = { id: x.id, u: x.u, c: x.c, t: x.t, d: x.d || '', s: x.s, e: x.e, at: x.at || x.s, dir: x.dir || '', list: sm.list, lists: sm.lists, tracks: sm.tracks, secs: Math.round(sm.secs || 0), bytes: sm.bytes || 0, note: note || '', why: '' };
+    d = { id: x.id, u: x.u, c: x.c, t: x.t, d: x.d || '', s: x.s, e: x.e, at: x.at || x.s, dir: x.dir || '', list: sm.list, lists: sm.lists, tracks: sm.tracks, secs: Math.round(sm.secs || 0), bytes: sm.bytes || 0, gaps: sm.gaps || 0, note: note || '', why: '' };
     if (!d.secs) { d.why = sm.why || 'empty'; d.detail = clip(sm.detail, 120); if (d.dir && recIo) S.remove(recIo, d.dir, sm); d.list = ''; d.tracks = []; d.lists = []; }
     if (x.prev) d.prev = x.prev;
     state.done.unshift(d);
@@ -261,7 +264,7 @@
       out.push({ id: x.id, kind: r ? 'rec' : 'plan', u: x.u, c: x.c, t: x.t, d: x.d || '', s: x.s, e: x.e, series: x.series, secs: Math.round(sec), why: r ? r.why : '', starts: x.s - EARLY - now });
     });
     out.sort(function (a, b) { return (a.kind === 'rec' ? 0 : 1) - (b.kind === 'rec' ? 0 : 1) || a.s - b.s; });
-    return out.concat(state.done.map(function (d) { return { id: d.id, kind: d.why ? 'failed' : 'done', pos: d.pos || 0, u: d.u, c: d.c, t: d.t, d: d.d || '', s: d.s, e: d.e, at: d.at, secs: d.secs, bytes: d.bytes, why: d.why, detail: d.detail || '', note: d.note || '' }; }));
+    return out.concat(state.done.map(function (d) { return { id: d.id, kind: d.why ? 'failed' : 'done', pos: d.pos || 0, u: d.u, c: d.c, t: d.t, d: d.d || '', s: d.s, e: d.e, at: d.at, secs: d.secs, bytes: d.bytes, gaps: d.gaps || 0, why: d.why, detail: d.detail || '', note: d.note || '' }; }));
   }
   function remove(id) {
     var at = byId(state.done, id), d = at >= 0 ? state.done[at] : null;
@@ -306,6 +309,9 @@
     tick: tick,
     /* For the browser checks: how early a recording starts and how late it ends (ms). */
     setTiming: function (early, late) { EARLY = early; LATE = late; },
+    /* Settings: minutes recorded after the guide's end (3, 15, 30, 60); it applies to what records now too. */
+    late: function () { return state.late; },
+    nextLate: function () { state.late = LATES[(LATES.indexOf(state.late) + 1) % LATES.length]; LATE = state.late * 60000; persist(); tell(); return state.late; },
     /* For the browser checks: from how far in, and until how near the end, a place is kept (s). */
     setResume: function (from, tail) { RESUME = from; TAIL = tail; },
     count: function () { return state.plans.length + state.done.length; }

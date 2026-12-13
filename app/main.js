@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.79.0';
+  var APP_VERSION = '0.79.1';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -1420,6 +1420,7 @@
     else if (item.action === 'livetv.open') openLiveTv();
     else if (item.action === 'livetv.refresh') livetvRefresh();
     else if (item.action === 'livetv.buffer') { FI.nextBuffer(); render(); }
+    else if (item.action === 'livetv.reclate') { REC.nextLate(); render(); }
     else if (item.action === 'livetv.shift') { SHIFT.nextMinutes(); if (SHIFT.minutes() && lt.now >= 0 && FI.channel(lt.now)) SHIFT.record(FI.channel(lt.now).url); render(); }
     else if (item.action === 'livetv.usbprobe') openUsbProbe();
     else if (item.action === 'livetv.sort') { FI.nextSort(); ltCache.at = -1; render(); }
@@ -2565,9 +2566,10 @@
         { action: 'livetv.open', label: T('Open Live TV'), description: livetvLine() },
         FI.hasPlaylist() ? { action: 'livetv.refresh', label: T('Read the playlist again'), description: FI.loading() ? T('Reading…') : FI.readAt() ? T('Read at {0}', fmtHM(FI.readAt())) : FI.error() ? livetvErrText(FI.error()) : T('When Live TV opens') } : null,
         FI.buffer() ? { action: 'livetv.buffer', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later. OK changes it.') }
-          : { action: 'livetv.buffer', label: T('Load ahead: automatic'), description: T('Channels start after 6 seconds; one that keeps stopping loads 15, then 30 seconds ahead from then on ({0} so far). OK changes it.', FI.slowCount()) },
+          : { action: 'livetv.buffer', label: T('Load ahead: automatic'), description: T('Channels start after 6 seconds; one whose server keeps sending late plays from the timeshift recording, about 20 seconds behind live ({0} so far). OK changes it.', FI.slowCount()) },
         { action: 'livetv.connect', label: T('Add from the phone'), description: T('A new playlist, or single channels. The TV checks them first.') },
         SHIFT && SHIFT.supported() ? { action: 'livetv.shift', label: T('Timeshift to a USB drive: {0}', shiftName()), description: shiftLine() } : null,
+        recOn() ? { action: 'livetv.reclate', label: T('Recordings go on after the end: {0} min', REC.late()), description: T('Programmes often run later than the guide says. OK changes it (3, 15, 30 or 60 minutes); it applies to what records now too.') } : null,
         window.FrameUsbProbe && !window.HomeDeckAndroid ? { action: 'livetv.usbprobe', label: T('USB timeshift test'), description: T('Whether this TV can record Live TV to a USB drive and play it back. Takes about a minute.') } : null,
         { action: 'livetv.sort', label: T('Channel order: {0}', ltSortName()), description: T('In every group. OK changes it.') },
         livetvTabsItem()].filter(Boolean),
@@ -2704,19 +2706,23 @@
     if (!c) return;
     if (was && was.url !== c.url) { lt.prev = was.url; lt.prevG = lt.pg; }
     ltBackCancel();
+    ltSmoothStop();
     lt.now = n; lt.pg = g; lt.st = 'loading'; lt.why = ''; lt.panel = false; lt.menu = null; lt.grid = null; lt.pick = null; lt.info = null; lt.audio = null; lt.tunedAt = Date.now(); lt.radio = FI.radioGuess(n); ltSongStop();
     ltUnpause();
     ltShiftOff();
     FI.remember(n);
     ltBanner();
+    /* A channel known to be slow plays from the recording (ltSmoothStart), unless live was asked for. */
+    if (!lt.forceLive && ltSmoothOn() && FI.isSlow(c.url)) { FI.stop(); ltSmoothStart(n, g); return; }
+    lt.forceLive = false;
     /* After a while the spinner says it is still trying. */
     clearTimeout(lt.slowTimer);
     lt.slowTimer = setTimeout(function () { lt.slowTimer = null; if (top().id === 'livetv' && lt.now === n) render(); }, 10500);
     ltAheadWatch(n);
     FI.play(c.url, ltScreen, function (st, detail) {
       if (top().id !== 'livetv' || lt.now !== n) return;
-      /* Automatic load-ahead: the channel kept stopping, so it starts again loading more ahead. */
-      if (st === 'ahead') { lt.tunedAt = Date.now(); lt.info = null; ltNote(T('This channel’s server sends the picture late: it now loads {0} seconds ahead, so it does not stop.', detail)); ltAheadWatch(n); render(); return; }
+      /* The channel kept stopping: its server sends late (ltSlow). */
+      if (st === 'slow') { ltSlow(n); render(); return; }
       /* A channel paused for longer than its stream keeps goes back to live. */
       if (st === 'error' && lt.resumed && Date.now() - lt.resumed < 20000) { lt.resumed = 0; ltTune(n, lt.pg); render(); return; }
       if (st === lt.st && detail === lt.why) return;
@@ -2875,17 +2881,55 @@
     clearTimeout(lt.shiftWait);
     lt.shiftWait = setTimeout(function () {
       if (top().id !== 'livetv' || lt.now !== n || !lt.shifted || lt.st === 'playing' || lt.paused) return;
-      ltNote(T('Timeshift stopped ({0}): back to live', T('the recording did not start playing'))); ltTune(n, lt.pg); render();
+      ltNote(T('Timeshift stopped ({0}): back to live', T('the recording did not start playing'))); lt.forceLive = true; ltTune(n, lt.pg); render();
     }, 15000);
     SHIFT.play(ltScreen, at, function (st, detail) {
       if (top().id !== 'livetv' || lt.now !== n || !lt.shifted) return;
-      if (st === 'error') { ltNote(T('Timeshift stopped ({0}): back to live', detail)); ltTune(n, lt.pg); render(); return; }
+      if (st === 'error') { ltNote(T('Timeshift stopped ({0}): back to live', detail)); lt.forceLive = true; ltTune(n, lt.pg); render(); return; }
       if (st === lt.st && detail === lt.why) return;
       lt.st = st; lt.why = detail; render();
     }, sound);
     ltBanner(); render();
   }
-  function ltGoLive() { ltTune(lt.now, lt.pg); render(); }
+  function ltGoLive() { lt.forceLive = true; ltTune(lt.now, lt.pg); render(); }
+  /* ---------- a slow server: play from the timeshift recording ----------
+     With Load ahead on automatic and Timeshift on, a channel whose server keeps sending the picture late
+     (assets/iptv.js 'slow') plays from the recording on the USB drive, about 20 s behind live, instead of
+     on the TV's player: the recorder fetches several parts at once (and starts with what the channel's
+     list still offers), and the TV's player no longer takes half of the line. The channel is remembered,
+     so the next time it starts that way: the spinner counts the 20 s in. ▲ (or ▶ at the end) still goes
+     live. Loading more ahead in the TV's own player did not help (0.79.0): it only waited longer. */
+  var LT_SMOOTH = 20;
+  function ltSmoothOn() { return FI.buffer() === 0 && !!SHIFT && SHIFT.supported() && SHIFT.minutes() > 0; }
+  function ltSmoothAt(r) { return Math.max(r.start, r.end - LT_SMOOTH - 10); }
+  function ltSmoothStart(n, g) {
+    var c = FI.channel(n), t0 = Date.now();
+    lt.smoothWait = n; lt.smoothHave = 0; lt.st = 'loading';
+    SHIFT.record(c.url, 60);
+    clearInterval(lt.smoothTimer);
+    lt.smoothTimer = setInterval(function () {
+      var r, have;
+      if (top().id !== 'livetv' || lt.now !== n || lt.smoothWait !== n) { ltSmoothStop(); return; }
+      r = SHIFT.ready(c.url) ? SHIFT.range() : null; have = r ? r.end - r.start : 0;
+      lt.smoothHave = have;
+      if (r && (have >= LT_SMOOTH || have >= 8 && Date.now() - t0 > 30000)) { ltSmoothStop(); ltShiftTo(ltSmoothAt(r)); return; }
+      if (Date.now() - t0 > 45000) { ltSmoothStop(); ltNote(T('The recording did not start in time: the channel plays live.')); lt.forceLive = true; ltTune(n, g); render(); return; }
+      render();
+    }, 1000);
+    render();
+  }
+  function ltSmoothStop() { clearInterval(lt.smoothTimer); lt.smoothTimer = null; lt.smoothWait = -1; }
+  function ltSlow(n) {
+    var r;
+    if (!ltSmoothOn()) {
+      if (FI.buffer() === 0) ltNote(T('This channel’s server sends the picture late. With Timeshift to a USB drive on, HomeDeck plays such a channel from the drive, a little behind live, so it does not stop.'));
+      return;
+    }
+    ltNote(T('This channel’s server sends the picture late: it now plays from the USB drive, about {0} seconds behind live, so it does not stop.', LT_SMOOTH));
+    r = ltCanShift() ? SHIFT.range() : null;
+    if (r && r.end - r.start >= LT_SMOOTH) ltShiftTo(ltSmoothAt(r));
+    else ltTune(n, lt.pg);
+  }
   /* Moves within the recording; reaching its end goes live. From live, a step back starts the recording. */
   function ltSeek(d) {
     var to, r;
@@ -3558,7 +3602,7 @@
       state = o.rec ? T('Recording now') : T('Every episode of the guide is recorded');
     } else {
       facts.push([T('On air'), ltRecWhen(o)]);
-      if (o.kind === 'done') { facts.push([T('Length'), ltMinSec(o.secs)]); if (o.bytes) facts.push([T('Size'), ltRecSize(o.bytes)]); if (o.pos) facts.push([T('Watched to'), ltMinSec(o.pos)]); }
+      if (o.kind === 'done') { facts.push([T('Length'), ltMinSec(o.secs)]); if (o.bytes) facts.push([T('Size'), ltRecSize(o.bytes)]); if (o.pos) facts.push([T('Watched to'), ltMinSec(o.pos)]); if (o.gaps) facts.push([T('Gaps'), T(o.gaps === 1 ? '{0} (the server sent a part too late)' : '{0} (the server sent parts too late)', o.gaps)]); }
       if (o.kind === 'rec') facts.push([T('Recorded so far'), ltMinSec(o.secs)]);
       if (o.series) facts.push([T('Series'), T('every episode')]);
       state = o.kind === 'failed' ? ltRecWhy(o) : o.kind === 'done' ? (o.note === 'cut' ? T('cut short') : T('Ready to play')) : o.kind === 'rec' ? T('Recording now') : T('Recorded automatically');
@@ -4693,6 +4737,7 @@
   function ltWaitText() {
     var a = lt.recPlay ? null : FI.ahead && FI.ahead();
     if (lt.recPlay) return '';
+    if (lt.smoothWait >= 0 && lt.smoothWait === lt.now) return T('Loading {0} seconds ahead…', LT_SMOOTH) + (lt.smoothHave > 0 ? ' ' + Math.min(99, Math.round(lt.smoothHave / LT_SMOOTH * 100)) + '%' : '');
     if (a && a.secs > 6) return T('Loading {0} seconds ahead…', a.secs) + (a.pct > 0 && a.pct < 100 ? ' ' + Math.round(a.pct) + '%' : '');
     if (lt.st === 'buffering' && FI.stalls()) return T('The server sends the picture late…');
     return Date.now() - lt.tunedAt > 10000 ? T('Still connecting…') : '';
@@ -4703,7 +4748,7 @@
     return (info.h >= 2000 ? '4K' : info.h + 'p') + (info.kbps ? ' · ' + (info.kbps / 1000).toFixed(1) + ' Mbit/s' : '') + (a && a.secs > 6 ? ' · ' + T('{0} s ahead', a.secs) : '');
   }
   function renderLiveTv(t) {
-    var on = t.id === 'livetv', av = on && FI && FI.mode() === 'avplay', gs, g, chans, groupsCol, c, msg, hint, showBanner, wait, status, meta, next;
+    var on = t.id === 'livetv', av = on && FI && FI.mode() === 'avplay', gs, g, chans, groupsCol, c, msg, hint, showBanner, wait, status;
     if (!ltEl) return;
     document.documentElement.classList.toggle('ltv-av', av);
     ltEl.className = 'ltv' + (on ? ' is-on' : '') + (av ? ' is-av' : '') + (on && lt.panel ? ' has-panel' : '') + (on && lt.grid ? ' has-grid' : '') + (on && lt.pick ? ' has-pick' : '');
@@ -4728,9 +4773,8 @@
       /* The picture's size and the stalls come a moment after the picture: in their own corner, so nothing moves. */
       + ltShiftBar()
       + '<span class="ltv-bmeta">' + (ltMoreAudio() ? '<span class="ltv-q is-audio">' + LT_ICON.audio + esc(ltAudioNow()) + '</span>' : '') + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + ltRecChip() + '</span>' : '');
-    ltBannerEl.className = 'ltv-banner' + (showBanner ? ' is-on' : '');
-    /* The next programme's line ends before the chips in the corner (as wide as they are). */
-    if (showBanner) { meta = ltBannerEl.querySelector('.ltv-bmeta'); next = ltBannerEl.querySelector('.ltv-epg-next'); if (meta && next) next.style.marginRight = (meta.offsetWidth ? meta.offsetWidth + 28 : 0) + 'px'; }
+    ltBannerEl.className = 'ltv-banner' + (c && !lt.recPlay ? ' is-chan' : '') + (showBanner ? ' is-on' : '');
+
     if (lt.panel && FI.ready() && !lt.grid) {
       gs = ltGroups(); lt.g = clamp(lt.g, 0, gs.length - 1); g = gs[lt.g]; lt.i = clamp(lt.i, 0, Math.max(0, g.list.length - 1));
       groupsCol = gs.length > 1 || recOn();

@@ -88,9 +88,10 @@
   state.audio = mapOf(state.audio, 40);
   if (typeof state.foundAt !== 'number') state.foundAt = 0;
   /* Seconds the TV loads ahead before it plays: more rides out a slow server, but tunes slower.
-     0 = automatic: 6 seconds, and for a channel that keeps stopping 15, then 30 from then on (state.slow,
-     by stream address). 6 was the setting before 0.79 and becomes automatic once (bufv). */
-  var BUFFERS = [0, 6, 15, 30], AHEAD = [6, 15, 30];
+     0 = automatic: 6 seconds, and a channel that keeps stopping (state.slow, by stream address) plays
+     from the timeshift recording, behind live. 6 was the setting before 0.79 and becomes automatic once
+     (bufv). */
+  var BUFFERS = [0, 6, 15, 30];
   if (state.bufv !== 2) { if (state.buf === 6 || state.buf === undefined) state.buf = 0; state.bufv = 2; }
   if (BUFFERS.indexOf(state.buf) < 0) state.buf = 0;
   state.slow = mapOf(state.slow, 3);
@@ -610,26 +611,27 @@
   function emit(st, detail) { if (player.on) player.on(st, detail || ''); }
   /* host: the element the picture sits in. The AVPlay picture is drawn under the page, behind an
      <object type="application/avplayer"> that must exist while it plays; the page above it stays clear. */
-  /* How many seconds the player loads ahead for this channel. */
-  function aheadFor(url) { return state.buf || +state.slow[url] || AHEAD[0]; }
-  /* Automatic: a channel that stops twice within two minutes of playing loads more ahead from then on
-     (6 -> 15 -> 30 s), and starts again at once with it. The server is slow, not the line: a deeper
-     buffer rides out the moments it sends late, at the price of a later start. */
-  function stalled(url, again) {
-    var now = Date.now(), at = player.ahead, next;
+  /* How many seconds the player loads ahead. */
+  function aheadFor() { return state.buf || 6; }
+  /* A channel that stops twice within two minutes of playing has a server that sends the picture late:
+     with the automatic setting it is remembered (state.slow), and 'slow' tells Live TV, which can play it
+     from the timeshift recording instead (main.js ltSmooth). Loading more ahead in the TV's player did
+     not help on the owner's TV: after each stop it only waited longer. */
+  function stalled(url) {
+    var now = Date.now();
     player.stalls++;
     if (now - (player.resumedAt || 0) < 15000) return; /* waking from a pause is not the server */
     player.stallAt = (player.stallAt || []).filter(function (t) { return now - t < 120000; });
     player.stallAt.push(now);
-    if (state.buf || player.stallAt.length < 2 || at >= AHEAD[AHEAD.length - 1]) return;
-    next = AHEAD[AHEAD.indexOf(at) + 1] || AHEAD[AHEAD.length - 1];
-    state.slow[url] = String(next);
+    if (state.buf || player.stallAt.length < 2 || player.slowTold) return;
+    player.slowTold = true;
+    state.slow[url] = '1';
     trimSlow(); persist();
-    setTimeout(function () { if (player.url === url) { emit('ahead', String(next)); again(); } }, 0);
+    setTimeout(function () { if (player.url === url) emit('slow'); }, 0);
   }
   function trimSlow() { var k = Object.keys(state.slow); if (k.length > 300) k.slice(0, k.length - 300).forEach(function (u) { delete state.slow[u]; }); }
   function play(url, host, on) {
-    player.on = on; player.url = url; player.stalls = 0; player.played = false; player.stallAt = []; player.pct = -1;
+    player.on = on; player.url = url; player.stalls = 0; player.played = false; player.stallAt = []; player.slowTold = false; player.pct = -1;
     loadWebapis(function () {
       if (player.url !== url) return;
       var a = av();
@@ -646,7 +648,7 @@
     if (player.object.parentNode !== host) host.appendChild(player.object);
     try { a.stop(); } catch (e) { /* idle */ }
     try { a.close(); } catch (e) { /* idle */ }
-    player.played = false; player.stallAt = []; player.pct = -1; player.ahead = aheadFor(url);
+    player.played = false; player.stallAt = []; player.slowTold = false; player.pct = -1; player.ahead = aheadFor(url);
     try {
       a.open(url);
       a.setDisplayRect(0, 0, 1920, 1080);
@@ -656,7 +658,7 @@
       try { a.setStreamingProperty('ADAPTIVE_INFO', 'STARTBITRATE=HIGHEST'); } catch (e) { /* not adaptive, or an older TV */ }
       try { a.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', player.ahead); a.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', player.ahead); } catch (e) { /* the TV's own */ }
       a.setListener({
-        onbufferingstart: function () { if (player.url === url) { player.pct = 0; emit('buffering'); if (player.played) stalled(url, function () { playAv(a, url, host); }); } },
+        onbufferingstart: function () { if (player.url === url) { player.pct = 0; emit('buffering'); if (player.played) stalled(url); } },
         onbufferingprogress: function (pc) { if (player.url === url) player.pct = +pc || 0; },
         onbufferingcomplete: function () { if (player.url === url) { player.pct = -1; emit('playing'); } },
         onstreamcompleted: function () { if (player.url === url) emit('ended'); },
@@ -676,7 +678,7 @@
       v = player.video = document.createElement('video');
       v.className = 'ltv-video'; v.setAttribute('playsinline', ''); v.preload = 'auto';
       v.addEventListener('playing', function () { player.played = true; emit('playing'); });
-      v.addEventListener('waiting', function () { if (player.played) player.stalls++; emit('buffering'); });
+      v.addEventListener('waiting', function () { emit('buffering'); if (player.played) stalled(player.url); });
       v.addEventListener('ended', function () { emit('ended'); });
       v.addEventListener('error', function () { if (v.getAttribute('src')) emit('error', v.error ? 'MEDIA_ERR_' + v.error.code : ''); });
     }
@@ -832,6 +834,7 @@
     /* How many channels load more ahead (automatic), and how far ahead the one playing loads, with how
        much of it is in (0-100, -1 when it is not loading). */
     slowCount: function () { return state.buf ? 0 : Object.keys(state.slow).length; },
+    isSlow: function (url) { return !state.buf && !!state.slow[url]; },
     ahead: function () { return player.mode === 'avplay' ? { secs: player.ahead || aheadFor(player.url), pct: player.pct } : null; },
     /* Loads the TV's player while the playlist is read, so the first channel starts sooner. */
     prepare: function () { loadWebapis(function () {}); },

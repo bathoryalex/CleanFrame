@@ -1757,6 +1757,8 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv.has-panel .ltv-status{left:1500px}
 .ltv-banner{position:absolute;left:96px;right:96px;bottom:118px;height:164px;display:flex;align-items:center;gap:32px;padding:0 44px;box-sizing:border-box;border-radius:34px;background:rgba(14,14,14,.8);opacity:0;transform:translate3d(0,24px,0);transition:opacity 240ms linear,transform 300ms cubic-bezier(.22,1,.28,1)}
 .ltv-banner.is-on{opacity:1;transform:translate3d(0,0,0)}
+/* A channel's banner is taller: the chips (picture, stalls, REC) get a row of their own under the programme lines, so the next programme's title has the whole width. */
+.ltv-banner.is-chan{height:204px;padding-bottom:40px}
 /* Timeshift: how far behind live, and where in the recording (main.js ltShiftBar). */
 .ltv-shift{position:absolute;left:44px;right:44px;top:-72px;height:56px;display:flex;align-items:center;gap:24px;padding:0 30px;box-sizing:border-box;border-radius:28px;background:rgba(14,14,14,.8);font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
 .ltv-shift-bar{position:relative;flex:1;height:8px;border-radius:4px;background:rgba(246,241,231,.2)}
@@ -1786,7 +1788,7 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-epg-now b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ltv-epg-bar{position:relative;height:6px;border-radius:3px;background:rgba(246,241,231,.18);overflow:hidden}
 .ltv-epg-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#f6f1e7}
-.ltv-epg-next{margin-right:330px;display:flex;align-items:baseline;gap:18px;min-width:0;font-size:26px;opacity:.72;white-space:nowrap;overflow:hidden}
+.ltv-epg-next{display:flex;align-items:baseline;gap:18px;min-width:0;font-size:26px;opacity:.72;white-space:nowrap;overflow:hidden}
 .ltv-epg-nt{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ltv-panel{position:absolute;left:0;top:0;bottom:0;width:1560px;padding:56px 0 0 96px;flex-direction:column;box-sizing:border-box;display:none;background:linear-gradient(90deg,rgba(8,8,8,.94) 0,rgba(8,8,8,.9) 62%,rgba(8,8,8,0) 100%)}
 .ltv.has-panel .ltv-panel{display:flex}
