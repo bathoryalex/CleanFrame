@@ -298,7 +298,7 @@
       held += x.got.length;
       if (x.queue.length - (x.allow || 0) > BEHIND && queued(x.queue.slice(x.allow || 0)) > BEHIND_S) { r.behind++; miss(r, x, 'skip', x.queue.length - 2); x.queue = x.queue.slice(-2); x.allow = 0; if (alone) x.queue[0].disc = true; }
     });
-    while (!r.done && r.inflight < PAR && held < PAR + 3) {
+    while (!r.done && r.inflight < (r.par || PAR) && held < (r.par || PAR) + 3) {
       t = null;
       r.tracks.forEach(function (x) { if (x.queue.length && (!t || x.queue[0].at < t.queue[0].at)) t = x; });
       if (!t) break;
@@ -320,7 +320,29 @@
   function pace(r, t, err, asked, s) {
     var x = err ? 9 : (now() - asked) / Math.max(500, s.dur * 1000);
     if (!err) r.pace = r.pace ? r.pace * 0.7 + x * 0.3 : x;
+    widen(r, t);
     return x;
+  }
+  /* A server that sends each picture part slower than its length (seen on the owner's TV: 2.5×) is
+     not kept up with by three downloads side by side: the recording fell behind, and the parts it then
+     asked for were gone from the server (HTTP 404). While picture parts wait their turn and each takes
+     more than 0.8× its length, one more download runs side by side (at most 8, one step every 3 s);
+     long fast again with nothing waiting, one fewer, down to three (0.80.10). */
+  var PAR_MAX = 8;
+  function widen(r, t) {
+    var at = now(), par = r.par || PAR;
+    if (at - (r.parAt || 0) < 3000) return;
+    if (r.pace > 0.8 && t.queue.length >= 1 && par < PAR_MAX) { r.par = par + 1; r.parAt = at; r.calm = 0; }
+    else if (r.pace < 0.5 && !t.queue.length && par > PAR) { r.calm = r.calm || at; if (at - r.calm > 30000) { r.par = par - 1; r.parAt = at; r.calm = 0; } }
+    else r.calm = 0;
+  }
+  /* How fast the picture is recorded against real time, over the last half minute: below 1 the
+     recording falls behind the channel. */
+  function speed(r) {
+    var w = r.wlog || [], a, b;
+    if (w.length < 2) return 0;
+    a = w[0]; b = w[w.length - 1];
+    return b[0] - a[0] >= 10000 ? (b[1] - a[1]) / ((b[0] - a[0]) / 1000) : 0;
   }
   function fetchPart(r, t, s) {
     var e = { s: s, st: 'wait', buf: null, tries: 0 };
@@ -374,6 +396,7 @@
       if (e.file) r.wrote += e.size; else { r.wrote += e.buf.byteLength; r.wroteMs += now() - at; }
       t.segs.push({ n: t.n++, dur: s.dur, disc: s.disc && t.segs.length > 0, name: name, from: t.from, pdt: s.pdt });
       t.from += s.dur;
+      if (t.kind === 'v') { r.wlog = (r.wlog || []).concat([[now(), t.from]]); while (r.wlog.length > 2 && r.wlog[r.wlog.length - 1][0] - r.wlog[1][0] > 30000) r.wlog.shift(); }
       r.why = '';
       trim(r, t);
       r.writing = true;
@@ -675,7 +698,7 @@
       var none = drive.state === 'none';
       if (!rec) return { on: on(), drive: drive.root, why: none ? drive.why : '', detail: none ? drive.detail : '', seconds: 0 };
       var r = range();
-      return { on: on(), drive: drive.root, why: rec.why || (none ? drive.why : ''), detail: rec.why ? rec.detail || '' : none ? drive.detail : '', seconds: r ? r.end - r.start : 0, mbps: rec.wroteMs ? rec.wrote / 1048.576 / rec.wroteMs : 0, skipped: rec.behind + (rec.lost || 0), tracks: rec.tracks.length, level: rec.vars.length > 1 ? rec.vars[rec.vi].bw : 0, best: rec.vars.length > 1 ? rec.vars[0].bw : 0, lower: rec.downs, changes: rec.downs + (rec.ups || 0), freezes: window.FrameShift.allFreezes(), miss: rec.miss || {}, lastErr: rec.lastErr || '', pace: rec.pace || 0 };
+      return { on: on(), drive: drive.root, why: rec.why || (none ? drive.why : ''), detail: rec.why ? rec.detail || '' : none ? drive.detail : '', seconds: r ? r.end - r.start : 0, mbps: rec.wroteMs ? rec.wrote / 1048.576 / rec.wroteMs : 0, skipped: rec.behind + (rec.lost || 0), tracks: rec.tracks.length, level: rec.vars.length > 1 ? rec.vars[rec.vi].bw : 0, best: rec.vars.length > 1 ? rec.vars[0].bw : 0, lower: rec.downs, changes: rec.downs + (rec.ups || 0), freezes: window.FrameShift.allFreezes(), miss: rec.miss || {}, lastErr: rec.lastErr || '', pace: rec.pace || 0, par: rec.par || PAR, speed: speed(rec) };
     },
     /* The latest part's end: about where live is, as recorded. lag: how far the TV's player plays
        behind the newest part (it starts about three parts back). */

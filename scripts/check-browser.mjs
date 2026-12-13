@@ -3151,6 +3151,66 @@ try {
     check('The recorder tells how long a picture part takes against its length, and the last download error; nothing missing', st.pace > 1.2 && st.pace < 2.5 && st.lastErr === 'HTTP 500' && !Object.keys(st.miss).length, st);
     await nav('back'); await nav('back');
   });
+  await run('Live TV: a server that sends each part in four times its length: more downloads side by side, and the recording keeps up', async () => {
+    await page();
+    await current.addInitScript(() => {
+      const files = window.__files = {};
+      const stor = p => /^removable_sda2/.test(p);
+      window.tizen.filesystem = {
+        listStorages(ok) { setTimeout(() => ok([{ label: 'removable_sda2', type: 'EXTERNAL', state: 'MOUNTED' }, { label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }]), 5); },
+        pathExists() { return false; },
+        createDirectory(p, mk, ok) { setTimeout(ok, 2); },
+        openFile(p, mode) {
+          if (mode === 'w') files[p] = { chunks: [] };
+          const f = files[p]; if (!f) throw { name: 'NotFoundError', message: p };
+          const all = () => { const n = f.chunks.reduce((a, c) => a + c.length, 0), out = new Uint8Array(n); let at = 0; f.chunks.forEach(c => { out.set(c, at); at += c.length; }); return out; };
+          const put = d => { if (stor(p)) throw { name: 'IOError', message: 'Error during file write.' }; f.chunks.push(new Uint8Array(d)); };
+          return { writeData: put, writeDataNonBlocking(d, ok, err) { setTimeout(() => { try { put(d); ok(); } catch (e) { err(e); } }, 1); },
+            readDataNonBlocking(ok) { const b = all(); setTimeout(() => ok(b), 3); }, readData() { return all(); }, seek() { return all().length; }, close() {} };
+        },
+        moveFile(a, b, over, ok, err) { setTimeout(() => { if (!files[a]) return err({ name: 'NotFoundError' }); files[b] = files[a]; delete files[a]; ok(); }, 1); },
+        deleteFile(p, ok) { delete files[p]; setTimeout(ok, 1); },
+        toURI(p) { return 'file:///opt/media/USBDriveA1/' + p.split('/').slice(1).join('/'); },
+        deleteDirectory(p, r, ok) { Object.keys(files).forEach(k => { if (k.indexOf(p + '/') === 0) delete files[k]; }); setTimeout(ok, 1); }
+      };
+    });
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', state: 'idle' };
+      window.webapis = { avplay: { open(u) { __av.url = u; __av.state = 'open'; }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
+        setStreamingProperty() {}, setBufferingParam() {}, play() { __av.state = 'playing'; }, pause() { __av.state = 'paused'; }, stop() { __av.state = 'stopped'; }, close() { __av.state = 'closed'; } } };` }));
+    /* One stream only; every part takes 8 s for 2 s of picture (seen on the TV: 2.5×), and the list keeps
+       only its last 8 parts: three downloads side by side fall behind and lose parts. */
+    const parts = [...Array(10).keys()].map(i => readFileSync(root + 'scripts/fixtures/shift/s' + i + '.ts'));
+    const H = { 'Access-Control-Allow-Origin': '*' }, asked = {};
+    let t0 = 0, most = 0, now = 0;
+    const top = () => { if (!t0) t0 = Date.now(); return 3 + Math.floor((Date.now() - t0) / 2000); };
+    const media = () => { const tp = top(), first = Math.max(0, tp - 7);
+      return '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:' + first + '\n' + [...Array(tp - first + 1).keys()].map(k => { const i = first + k; return (i % 10 === 0 && i > 0 ? '#EXT-X-DISCONTINUITY\n' : '') + '#EXTINF:2.000,\nw' + i + '.ts'; }).join('\n') + '\n'; };
+    await current.route('http://wide.example/**', async route => { const u = route.request().url();
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U\n#EXTINF:-1 group-title="News",Wide News\nhttp://wide.example/c/index.m3u8\n' });
+      if (u.endsWith('/index.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: media() });
+      const m = /\/w(\d+)\.ts$/.exec(u);
+      if (m) { asked[m[1]] = (asked[m[1]] || 0) + 1; now++; most = Math.max(most, now); await new Promise(ok => setTimeout(ok, 8000)); now--;
+        return route.fulfill({ headers: H, contentType: 'video/mp2t', body: parts[+m[1] % 10] }); }
+      return route.fulfill({ status: 404, headers: H }); });
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://wide.example/list.m3u8', last: 'http://wide.example/c/index.m3u8' }));
+      localStorage.setItem('cleanframe.shift.v1', JSON.stringify({ minutes: 30 }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    await key(405);
+    await current.waitForFunction(() => window.__av && /c\/index\.m3u8$/.test(__av.url) && __av.state === 'playing');
+    await current.waitForTimeout(60000);
+    const st = await current.evaluate(() => FrameShift.status());
+    const lost = Object.keys(st.miss).reduce((a, k) => a + st.miss[k], 0);
+    check('Parts that each take four times their length: more downloads run side by side (at most 8)', st.par > 3 && st.par <= 8 && most > 3 && most <= 8, { par: st.par, most });
+    check('The recording keeps up with the channel (at least 0.95× real time over the last half minute) and loses nothing', st.speed >= 0.95 && !lost && !st.skipped, { speed: st.speed, miss: st.miss, skipped: st.skipped, pace: st.pace });
+    await key(19); await current.waitForTimeout(1000); await key(415);
+    await current.waitForFunction(() => !!document.querySelector('video.ltv-shift-video'), null, { timeout: 10000 }).catch(() => {});
+    await current.waitForTimeout(1500); await nav('down'); await current.waitForTimeout(300);
+    const chips = await current.evaluate(() => [...document.querySelectorAll('.ltv-banner .ltv-q')].map(e => e.textContent));
+    check('Playing from the recording, the banner shows how fast it records and how many downloads run side by side', chips.some(c => /^Recorded at [01]\.\d\d× real time · \d downloads side by side$/.test(c)), chips);
+    await nav('back'); await nav('back');
+  });
   await run('Live TV: a channel whose server keeps sending late plays from the USB recording, about 30 s behind live', async () => {
     await page();
     await current.addInitScript(() => {

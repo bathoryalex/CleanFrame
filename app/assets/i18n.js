@@ -835,6 +835,8 @@ window.CleanFrameI18n = {
     'Sound parts missing: {0} (lost {1}, skipped {2})': 'Hiányzó hangrészek: {0} (elveszett {1}, kihagyva {2})',
     'Picture parts download in {0}× their length': 'Képrész letöltése: a hossza {0}×-a',
     'Last download error: {0}': 'Utolsó letöltési hiba: {0}',
+    'Recorded at {0}× real time': 'Felvétel sebessége: {0}× valós idő',
+    '{0} downloads side by side': '{0} párhuzamos letöltés',
     'Waiting for the recording': 'Várakozás a felvételre',
     'no part of it loaded': 'egyetlen része sem töltődött be',
     '{0} parts loaded, no picture decoded': '{0} rész betöltve, de nem lett belőle kép',

@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.9';
+  var APP_VERSION = '0.80.10';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3042,6 +3042,7 @@
        and how long a picture part takes to download against its length (0.80.9). */
     out += ltMissChip('v', T('Picture parts missing: {0} (lost {1}, skipped {2})')) + ltMissChip('a', T('Sound parts missing: {0} (lost {1}, skipped {2})'));
     if (st.pace) out += '<span class="ltv-q' + (st.pace > 0.8 ? ' is-warn' : '') + '">' + esc(T('Picture parts download in {0}× their length', st.pace.toFixed(1))) + '</span>';
+    if (st.speed) out += '<span class="ltv-q' + (st.speed < 0.95 ? ' is-warn' : '') + '">' + esc(T('Recorded at {0}× real time', st.speed.toFixed(2))) + (st.par > 3 ? ' · ' + esc(T('{0} downloads side by side', st.par)) : '') + '</span>';
     if (st.lastErr && (st.skipped || st.pace > 0.8)) out += '<span class="ltv-q is-warn">' + esc(T('Last download error: {0}', st.lastErr)) + '</span>';
     /* While it waits for the recording, how far it got, so a photo of the screen says why (0.80.7). */
     if (lt.st !== 'playing' && !lt.paused && Date.now() - lt.tunedAt > 5000 && SHIFT.startInfo) out += '<span class="ltv-q is-warn">' + esc(ltStartWhy().replace(/^: /, '') || T('Waiting for the recording')) + '</span>';
