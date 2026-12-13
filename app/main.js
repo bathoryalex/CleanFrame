@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.0';
+  var APP_VERSION = '0.80.1';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2569,7 +2569,7 @@
         { action: 'livetv.open', label: T('Open Live TV'), description: livetvLine() },
         FI.hasPlaylist() ? { action: 'livetv.refresh', label: T('Read the playlist again'), description: FI.loading() ? T('Reading…') : FI.readAt() ? T('Read at {0}', fmtHM(FI.readAt())) : FI.error() ? livetvErrText(FI.error()) : T('When Live TV opens') } : null,
         FI.buffer() ? { action: 'livetv.buffer', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later. OK changes it.') }
-          : { action: 'livetv.buffer', label: T('Load ahead: automatic'), description: !SHIFT ? T('Channels start after 6 seconds. OK changes it.') : T('Channels start after 6 seconds; one whose server keeps sending late plays from the timeshift recording, about 20 seconds behind live ({0} so far). OK changes it.', FI.slowCount()) },
+          : { action: 'livetv.buffer', label: T('Load ahead: automatic'), description: !SHIFT ? T('Channels start after 6 seconds. OK changes it.') : T('Channels start after 6 seconds; one whose server keeps sending late plays from the timeshift recording, about 30 seconds behind live ({0} so far). OK changes it.', FI.slowCount()) },
         { action: 'livetv.connect', label: T('Add from the phone'), description: T('A new playlist, or single channels. The TV checks them first.') },
         SHIFT && SHIFT.supported() ? { action: 'livetv.shift', label: T(TB('Timeshift to a USB drive: {0}', 'Timeshift: {0}'), shiftName()), description: shiftLine() } : null,
         recOn() ? { action: 'livetv.reclate', label: T('Recordings go on after the end: {0} min', REC.late()), description: T('Programmes often run later than the guide says. OK changes it (3, 15, 30 or 60 minutes); it applies to what records now too.') } : null,
@@ -2890,6 +2890,8 @@
     SHIFT.play(ltScreen, at, function (st, detail) {
       if (top().id !== 'livetv' || lt.now !== n || !lt.shifted) return;
       if (st === 'error') { ltNote(T('Timeshift stopped ({0}): back to live', detail)); lt.forceLive = true; ltTune(n, lt.pg); render(); return; }
+      /* Once it has played, waiting for more of the recording is not a recording that does not start. */
+      if (st === 'playing') clearTimeout(lt.shiftWait);
       if (st === lt.st && detail === lt.why) return;
       lt.st = st; lt.why = detail; render();
     }, sound);
@@ -2898,18 +2900,19 @@
   function ltGoLive() { lt.forceLive = true; ltTune(lt.now, lt.pg); render(); }
   /* ---------- a slow server: play from the timeshift recording ----------
      With Load ahead on automatic and Timeshift on, a channel whose server keeps sending the picture late
-     (assets/iptv.js 'slow') plays from the recording on the USB drive, about 20 s behind live, instead of
+     (assets/iptv.js 'slow') plays from the recording on the USB drive, about 30 s behind live, instead of
      on the TV's player: the recorder fetches several parts at once (and starts with what the channel's
      list still offers), and the TV's player no longer takes half of the line. The channel is remembered,
      so the next time it starts that way: the spinner counts the 20 s in. ▲ (or ▶ at the end) still goes
      live. Loading more ahead in the TV's own player did not help (0.79.0): it only waited longer. */
-  var LT_SMOOTH = 20;
+  /* LT_SMOOTH: seconds in hand before it plays; LT_BEHIND: how far behind the newest recorded part it plays. */
+  var LT_SMOOTH = 20, LT_BEHIND = 30;
   function ltSmoothOn() { return FI.buffer() === 0 && !!SHIFT && SHIFT.supported() && SHIFT.minutes() > 0; }
-  function ltSmoothAt(r) { return Math.max(r.start, r.end - LT_SMOOTH - 10); }
+  function ltSmoothAt(r) { return Math.max(r.start, r.end - LT_BEHIND); }
   function ltSmoothStart(n, g) {
     var c = FI.channel(n), t0 = Date.now();
     lt.smoothWait = n; lt.smoothHave = 0; lt.st = 'loading';
-    SHIFT.record(c.url, 60);
+    SHIFT.record(c.url, LT_BEHIND);
     clearInterval(lt.smoothTimer);
     lt.smoothTimer = setInterval(function () {
       var r, have;
@@ -2929,7 +2932,7 @@
       if (FI.buffer() === 0 && SHIFT) ltNote(T(TB('This channel’s server sends the picture late. With Timeshift to a USB drive on, HomeDeck plays such a channel from the drive, a little behind live, so it does not stop.', 'This channel’s server sends the picture late. With Timeshift on, HomeDeck plays such a channel from the recording, a little behind live, so it does not stop.')));
       return;
     }
-    ltNote(T(TB('This channel’s server sends the picture late: it now plays from the USB drive, about {0} seconds behind live, so it does not stop.', 'This channel’s server sends the picture late: it now plays from the recording, about {0} seconds behind live, so it does not stop.'), LT_SMOOTH));
+    ltNote(T(TB('This channel’s server sends the picture late: it now plays from the USB drive, about {0} seconds behind live, so it does not stop.', 'This channel’s server sends the picture late: it now plays from the recording, about {0} seconds behind live, so it does not stop.'), LT_BEHIND));
     r = ltCanShift() ? SHIFT.range() : null;
     if (r && r.end - r.start >= LT_SMOOTH) ltShiftTo(ltSmoothAt(r));
     else ltTune(n, lt.pg);

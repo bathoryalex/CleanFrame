@@ -226,6 +226,8 @@
       if (t.mark) { s.disc = true; t.mark = false; }
       t.queue.push(s);
     });
+    /* What the first reading takes from back in the list is not the recorder falling behind. */
+    if (t.last < 0) t.allow = fresh.length;
     if (fresh.length) { t.last = fresh[fresh.length - 1].seq; t.lastPdt = fresh[fresh.length - 1].pdt || 0; }
     if (p.seq > t.last + 1 && t.last >= 0) t.last = p.seq - 1;
     pump(r);
@@ -261,7 +263,7 @@
     n = Math.min(3, t.rs.length);
     t.rs.slice(-n).forEach(function (x) { sum += x; });
     t.rs.forEach(function (x) { max = Math.max(max, x); });
-    if (r.vi < r.vars.length - 1 && t.since >= 2 && (ratio >= 2 || (n >= 2 && sum / n > SLOW) || t.queue.length >= 3)) step(r, t, 1);
+    if (r.vi < r.vars.length - 1 && t.since >= 2 && (ratio >= 2 || (n >= 2 && sum / n > SLOW) || t.queue.length - (t.allow || 0) >= 3)) step(r, t, 1);
     else if (r.vi > 0 && t.since >= 40 && t.rs.length >= 6 && max < FAST) step(r, t, -1);
   }
   function step(r, t, d) {
@@ -280,10 +282,13 @@
   }
   /* Up to three parts download side by side, the one waiting longest first: a server that sends each
      part late still keeps up when several come at once. They are saved one at a time, each track in
-     its order. A part that fails is asked for twice more; only when 15 parts wait (the recorder is far
-     behind) are the older ones skipped. A part that is skipped or lost is marked (for the picture
+     its order. A part that fails is asked for twice more; only when more than 15 parts and a minute wait
+     (the recorder is far behind; the parts the first reading took from back in the list do not count)
+     are the older ones skipped: after the server stops for a while, what its list still offers is
+     fetched, so the recording goes on without a jump. A part that is skipped or lost is marked (for the picture
      alone), so the player does not mix the timelines, and counted (r.behind, r.lost). */
-  var PAR = 3, TRIES = 3, BEHIND = 15;
+  var PAR = 3, TRIES = 3, BEHIND = 15, BEHIND_S = 60;
+  function queued(list) { var n = 0; list.forEach(function (s) { n += s.dur; }); return n; }
   function pump(r) {
     var alone, t, held = 0;
     if (r.gone) return;
@@ -291,13 +296,14 @@
     r.tracks.forEach(function (x) {
       x.got = x.got || [];
       held += x.got.length;
-      if (x.queue.length > BEHIND) { r.behind++; x.queue = x.queue.slice(-2); if (alone) x.queue[0].disc = true; }
+      if (x.queue.length - (x.allow || 0) > BEHIND && queued(x.queue.slice(x.allow || 0)) > BEHIND_S) { r.behind++; x.queue = x.queue.slice(-2); x.allow = 0; if (alone) x.queue[0].disc = true; }
     });
     while (!r.done && r.inflight < PAR && held < PAR + 3) {
       t = null;
       r.tracks.forEach(function (x) { if (x.queue.length && (!t || x.queue[0].at < t.queue[0].at)) t = x; });
       if (!t) break;
       fetchPart(r, t, t.queue.shift());
+      if (t.allow) t.allow--;
       held++;
     }
     writeNext(r);
@@ -509,7 +515,7 @@
         Drive.prototype.destroy = function () { this.done = true; this.inner.destroy(); };
         var v = p.video = document.createElement('video');
         v.className = 'ltv-video ltv-shift-video'; v.setAttribute('playsinline', '');
-        v.addEventListener('playing', function () { if (!p.gone) emit('playing'); });
+        v.addEventListener('playing', function () { if (!p.gone) { p.started = true; emit('playing'); } });
         v.addEventListener('waiting', function () { if (!p.gone) emit('buffering'); });
         v.addEventListener('ended', function () { if (!p.gone) emit('ended'); });
         v.addEventListener('error', function () { if (!p.gone) emit('error', v.error ? 'MEDIA_ERR_' + v.error.code : 'video'); });
@@ -529,16 +535,34 @@
           if (k >= 0 && k !== p.hls.audioTrack) p.hls.audioTrack = k;
         });
         p.hls.on(Hls.Events.MANIFEST_PARSED, function () { var q = v.play(); if (q && q.catch) q.catch(function () { /* the error event reports it */ }); });
+        if (p.live) p.gate = setInterval(function () { gate(p); }, 250);
         p.hls.attachMedia(v);
         p.hls.loadSource(uri);
       });
     });
   }
+  /* A recording that is still growing: when what is loaded ahead runs down to 1.5 s, the video pauses
+     by itself (with the spinner) until 8 s are loaded again. Left to run dry on the TV, a part played
+     twice and then a few seconds went missing (0.80.1; hls.js in a browser does not do that, so most
+     likely the TV's player). */
+  var HOLD = 1.5, GO = 8;
+  function ahead(v) {
+    var b = v.buffered, t = v.currentTime, i;
+    for (i = 0; i < b.length; i++) if (b.start(i) <= t + 0.3 && b.end(i) > t) return b.end(i) - t;
+    return 0;
+  }
+  function gate(p) {
+    var v = p.video, a, q;
+    if (p.gone || !v || !p.started || p.mine || v.seeking) return;
+    a = ahead(v);
+    if (!p.held && !v.paused && a < HOLD) { p.held = true; p.holds = (p.holds || 0) + 1; v.pause(); emit('buffering'); }
+    else if (p.held && a >= GO) { p.held = false; q = v.play(); if (q && q.catch) q.catch(function () { /* the error event reports it */ }); }
+  }
   function stopPlaying() {
     var p = pl;
     pl = null;
     if (!p) return;
-    p.gone = true;
+    p.gone = true; clearInterval(p.gate);
     try { if (p.hls) p.hls.destroy(); } catch (e) { /* gone */ }
     if (p.video) { try { p.video.pause(); p.video.removeAttribute('src'); p.video.load(); } catch (e) { /* gone */ } if (p.video.parentNode) p.video.parentNode.removeChild(p.video); }
   }
@@ -557,8 +581,8 @@
   }
   /* A finished recording's length in seconds (0 until known). */
   function length() { var d = pl && pl.video ? pl.video.duration : 0; return d && isFinite(d) ? d : 0; }
-  function pause() { if (pl && pl.video) { pl.video.pause(); return true; } return false; }
-  function resume() { if (pl && pl.video) { var q = pl.video.play(); if (q && q.catch) q.catch(function () { /* stays paused */ }); return true; } return false; }
+  function pause() { if (pl && pl.video) { pl.mine = true; pl.held = false; pl.video.pause(); return true; } return false; }
+  function resume() { if (pl && pl.video) { pl.mine = false; var q = pl.video.play(); if (q && q.catch) q.catch(function () { /* stays paused */ }); return true; } return false; }
 
   window.FrameShift = {
     /* Settings: minutes kept, 0 = off. */
@@ -580,6 +604,8 @@
     live: function () { var r = range(); return r ? r.end : 0; },
     lag: function () { var r = range(); return r ? Math.min(r.end - r.start, 3 * vid(rec).target) : 0; },
     play: play, playing: function () { return !!pl; }, stopPlaying: stopPlaying,
+    /* How often playback paused itself to load (the checks read it). */
+    holds: function () { return pl ? pl.holds || 0 : 0; },
     /* With separate sound: the sound tracks of what plays from the recording, and which one plays. */
     sound: function () { var h = pl && pl.hls; return h && h.audioTracks && h.audioTracks.length > 1 ? { list: h.audioTracks.map(function (t) { return { lang: t.lang || '', name: t.name || '' }; }), cur: h.audioTrack } : null; },
     position: position, range: range, seek: seek, pause: pause, resume: resume,

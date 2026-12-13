@@ -2999,7 +2999,7 @@ try {
     check('A part that fails is asked for again and kept', asked[4] === 2 && names.length >= 8, asked);
     await nav('back'); await nav('back');
   });
-  await run('Live TV: a channel whose server keeps sending late plays from the USB recording, about 20 s behind live', async () => {
+  await run('Live TV: a channel whose server keeps sending late plays from the USB recording, about 30 s behind live', async () => {
     await page();
     await current.addInitScript(() => {
       const files = window.__files = {};
@@ -3047,7 +3047,82 @@ try {
     check('A channel known to be slow does not start on the TV’s player: the spinner counts 20 seconds in from the recording', await current.evaluate(() => /^Loading 20 seconds ahead…/.test(document.querySelector('.ltv-status').textContent.trim()) && !(window.__av && /lag\.example/.test(__av.url))), await current.evaluate(() => [document.querySelector('.ltv-status').textContent, window.__av && __av.url]));
     await current.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && v.currentTime > 0.5 && !v.paused; }, null, { timeout: 40000 }).catch(() => {});
     const on = await current.evaluate(() => ({ video: !!document.querySelector('video.ltv-shift-video'), av: window.__av ? __av.url : '', bar: (document.querySelector('.ltv-banner .ltv-shift-time') || {}).textContent || '', at: FrameShift.position(), live: FrameShift.live() }));
-    check('Then it plays from the recording, about 20 seconds behind live, with the parts the list offered at once', on.video && !/lag\.example/.test(on.av) && on.live - on.at > 10 && Object.keys(asked).length >= 8 && asked[0] === 1, [on, asked]);
+    check('Then it plays from the recording, about 30 seconds behind live, with the parts the list offered at once', on.video && !/lag\.example/.test(on.av) && on.live - on.at > 10 && Object.keys(asked).length >= 8 && asked[0] === 1, [on, asked]);
+    await nav('back'); await nav('back');
+  });
+  await run('Live TV: playing from a recording that stops growing pauses itself, and nothing the list still offers is skipped', async () => {
+    await page();
+    await current.addInitScript(() => {
+      const files = window.__files = {};
+      window.tizen.filesystem = {
+        listStorages(ok) { setTimeout(() => ok([{ label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }]), 5); },
+        pathExists() { return false; },
+        createDirectory(p, mk, ok) { setTimeout(ok, 2); },
+        openFile(p, mode) {
+          if (mode === 'w') files[p] = { chunks: [] };
+          const f = files[p]; if (!f) throw { name: 'NotFoundError', message: p };
+          const all = () => { const n = f.chunks.reduce((a, c) => a + c.length, 0), out = new Uint8Array(n); let at = 0; f.chunks.forEach(c => { out.set(c, at); at += c.length; }); return out; };
+          const put = d => { f.chunks.push(new Uint8Array(d)); };
+          return { writeData: put, writeDataNonBlocking(d, ok, err) { setTimeout(() => { try { put(d); ok(); } catch (e) { err(e); } }, 1); },
+            readDataNonBlocking(ok) { const b = all(); setTimeout(() => ok(b), 3); }, readData() { return all(); }, seek() { return all().length; }, close() {} };
+        },
+        moveFile(a, b, over, ok, err) { setTimeout(() => { if (!files[a]) return err({ name: 'NotFoundError' }); files[b] = files[a]; delete files[a]; ok(); }, 1); },
+        deleteFile(p, ok) { delete files[p]; setTimeout(ok, 1); },
+        toURI(p) { return 'file:///opt/media/USBDriveA1/' + p.split('/').slice(1).join('/'); },
+        deleteDirectory(p, r, ok) { Object.keys(files).forEach(k => { if (k.indexOf(p + '/') === 0) delete files[k]; }); setTimeout(ok, 1); }
+      };
+    });
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', state: 'idle' };
+      window.webapis = { avplay: { open(u) { __av.url = u; __av.state = 'open'; }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
+        setStreamingProperty() {}, setBufferingParam() {}, play() { __av.state = 'playing'; }, pause() { __av.state = 'paused'; }, stop() { __av.state = 'stopped'; }, close() { __av.state = 'closed'; } } };` }));
+    /* A live channel of 2 s parts (the ten fixture parts over and over, each round after a discontinuity).
+       Its list stops growing while __hold is set; when it goes on, 20 new parts come at once (40 s,
+       more than the 15 parts after which the recorder used to skip). */
+    const parts = [...Array(10).keys()].map(i => readFileSync(root + 'scripts/fixtures/shift/s' + i + '.ts'));
+    const H = { 'Access-Control-Allow-Origin': '*' }, asked = {};
+    const L = { t0: 0, held: false, extra: 0, frozenAt: 0 };
+    const topNow = () => { if (!L.t0) L.t0 = Date.now(); return L.held ? L.frozenAt : 3 + Math.floor((Date.now() - L.t0) / 2000) + L.extra; };
+    const media = () => { const top = topNow(), first = Math.max(0, top - 30);
+      return '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:' + first + '\n' + [...Array(top - first + 1).keys()].map(k => { const i = first + k; return (i % 10 === 0 && i > 0 ? '#EXT-X-DISCONTINUITY\n' : '') + '#EXTINF:2.000,\nq' + i + '.ts'; }).join('\n') + '\n'; };
+    await current.route('http://gate.example/**', route => { const u = route.request().url();
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U\n#EXTINF:-1 group-title="News",Gate News\nhttp://gate.example/g/index.m3u8\n' });
+      if (u.endsWith('/index.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: media() });
+      const m = /\/q(\d+)\.ts$/.exec(u);
+      if (m) { asked[m[1]] = (asked[m[1]] || 0) + 1; return route.fulfill({ headers: H, contentType: 'video/mp2t', body: parts[+m[1] % 10] }); }
+      return route.fulfill({ status: 404, headers: H }); });
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://gate.example/list.m3u8', last: 'http://gate.example/g/index.m3u8' }));
+      localStorage.setItem('cleanframe.shift.v1', JSON.stringify({ minutes: 30 }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    const look = () => current.evaluate(() => { const v = document.querySelector('video.ltv-shift-video');
+      return { video: !!v, t: v ? +v.currentTime.toFixed(2) : -1, paused: v ? v.paused : null, holds: FrameShift.holds(), pos: FrameShift.position(), end: FrameShift.live(), skipped: FrameShift.status().skipped, wait: document.querySelector('.ltv-status').classList.contains('is-wait') && !!document.querySelector('.ltv-status .ltv-spin'), note: (document.getElementById('ltvNote') || {}).textContent || '' }; });
+    await key(405);
+    await current.waitForFunction(() => window.__av && /g\/index\.m3u8$/.test(__av.url) && __av.state === 'playing', null, { timeout: 15000 });
+    await current.waitForFunction(() => FrameShift.status().seconds >= 6, null, { timeout: 20000 });
+    await key(19); await current.waitForTimeout(1000); await key(415);
+    await current.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && v.currentTime > 0.5 && !v.paused; }, null, { timeout: 20000 });
+    /* The list stops growing at once: playback reaches the end of what is recorded within the first
+       15 s (which used to send it back to live, as for a recording that does not start). */
+    L.frozenAt = topNow(); L.held = true;
+    const until = (await look()).end - (await look()).pos + 6;
+    await current.waitForFunction(() => FrameShift.holds() > 0, null, { timeout: until * 1000 + 8000 }).catch(() => {});
+    await current.waitForTimeout(1500);
+    let r = await look();
+    if (r.video) { await current.waitForTimeout(Math.max(0, 16000 - until * 1000)); r = await look(); }
+    check('Near the end of what is recorded, the video pauses itself, with the spinner, instead of running dry', r.holds === 1 && r.paused === true && r.end - r.pos < 3 && r.wait, r);
+    /* It goes on: 20 new parts at once. */
+    L.extra = L.frozenAt - (3 + Math.floor((Date.now() - L.t0) / 2000)) + 20; L.held = false;
+    await current.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && !v.paused; }, null, { timeout: 30000 }).catch(() => {});
+    const a = await look(); await current.waitForTimeout(2000); r = await look();
+    check('When 8 seconds are loaded again it plays on from where it paused', !r.paused && r.t > a.t + 1 && a.t >= 0 && Math.abs(a.pos - (await look()).pos) < 30, [a, r]);
+    await current.waitForTimeout(4000);
+    r = await look();
+    const missing = [...Array(L.frozenAt + 20).keys()].filter(i => i > 3 && i <= L.frozenAt + 20 && !asked[i]);
+    check('The 20 parts the list offered at once are all recorded, none skipped', r.skipped === 0 && missing.length === 0, { skipped: r.skipped, missing, frozenAt: L.frozenAt });
+    await key(19); await current.waitForTimeout(300);
+    r = await look();
+    check('Pause still pauses it, and it does not count as loading', r.paused && r.holds === 1, r);
     await nav('back'); await nav('back');
   });
   await run('Live TV: timeshift steps down to a lower stream when the best one downloads too slowly', async () => {

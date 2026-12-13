@@ -785,6 +785,15 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.1
+
+- **A slow channel from the recording no longer plays a part twice and then jumps.** On the TV, a channel playing from the recording sometimes stopped, played a part again, and then went on a few seconds later than it should have. In the browser, with a stand-in server that sends parts late and stops for up to 45 s, the recording came out right and hls.js only stopped at the end of what was recorded, without playing anything twice; so the likely cause is the TV's own player when it runs dry (not seen on the TV itself).
+  - While the recording grows, playback now pauses by itself (with the spinner) when less than 1.5 s is loaded ahead, and goes on where it was once 8 s are loaded again.
+  - A slow channel now plays about 30 s behind the newest recorded part, and starts with the 30 s the channel's list still offers (the note said 20 s; with short parts it often began closer than that, see below).
+  - The recorder skipped older parts as soon as 15 were waiting, so after the server stopped for half a minute what its list still offered was lost, and the minute a slow channel asked for at its start was cut to its last two parts (with 2-second parts, 15 parts are only 30 s). It now skips only when the parts waiting are also more than a minute long, and the parts the first reading takes from back in the list do not count.
+  - A recording that had started playing but stopped to load within its first 15 s was taken for one that did not start, and Live TV went back to live; that timer now ends when it plays.
+- Not tried on the TV yet; checked in the browser.
+
 ## 0.80.0
 
 - **Android: the same features as the Samsung version** (still experimental: not tried on a device yet, only in the browser with a stand-in for the Android side).
