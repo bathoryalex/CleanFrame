@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.17';
+  var APP_VERSION = '0.80.18';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2572,18 +2572,18 @@
     return [
       { id: 'livetv-list', title: T('Playlist'), items: [
         { action: 'livetv.open', label: T('Open Live TV'), description: livetvLine() },
-        FI.hasPlaylist() ? { action: 'livetv.refresh', label: T('Read the playlist again'), description: FI.loading() ? T('Reading…') : FI.readAt() ? T('Read at {0}', fmtHM(FI.readAt())) : FI.error() ? livetvErrText(FI.error()) : T('When Live TV opens') } : null,
-        FI.buffer() ? { action: 'livetv.buffer', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later. OK changes it.') }
-          : { action: 'livetv.buffer', label: T('Load ahead: automatic'), description: !SHIFT ? T('Channels start after 6 seconds. OK changes it.') : T('Channels start after 6 seconds; one whose server keeps sending late plays from the timeshift recording, about 30 seconds behind live ({0} so far). OK changes it.', FI.slowCount()) },
+        FI.hasPlaylist() ? { action: 'livetv.refresh', ok: 'Read it now', label: T('Read the playlist again'), description: FI.loading() ? T('Reading…') : FI.readAt() ? T('Read at {0}', fmtHM(FI.readAt())) : FI.error() ? livetvErrText(FI.error()) : T('When Live TV opens') } : null,
+        FI.buffer() ? { action: 'livetv.buffer', ok: 'Change', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later.') }
+          : { action: 'livetv.buffer', ok: 'Change', label: T('Load ahead: automatic'), description: !SHIFT ? T('Channels start after 6 seconds.') : T('Channels start after 6 seconds; one whose server keeps sending late plays from the timeshift recording, about 30 seconds behind live ({0} so far).', FI.slowCount()) },
         { action: 'livetv.connect', label: T('Add from the phone'), description: T('A new playlist, or single channels. The TV checks them first.') },
-        SHIFT && SHIFT.supported() ? { action: 'livetv.shift', label: T(TB('Timeshift to a USB drive: {0}', 'Timeshift: {0}'), shiftName()), description: shiftLine() } : null,
-        recOn() ? { action: 'livetv.reclate', label: T('Recordings go on after the end: {0} min', REC.late()), description: T('Programmes often run later than the guide says. OK changes it (3, 15, 30 or 60 minutes); it applies to what records now too.') } : null,
+        SHIFT && SHIFT.supported() ? { action: 'livetv.shift', ok: 'Change', label: T(TB('Timeshift to a USB drive: {0}', 'Timeshift: {0}'), shiftName()), description: shiftLine() } : null,
+        recOn() ? { action: 'livetv.reclate', ok: 'Change', label: T('Recordings go on after the end: {0} min', REC.late()), description: T('Programmes often run later than the guide says: 3, 15, 30 or 60 minutes. It applies to what records now too.') } : null,
         window.FrameUsbProbe ? { action: 'livetv.usbprobe', label: T(TB('USB timeshift test', 'Timeshift storage test')), description: T(TB('Whether this TV can record Live TV to a USB drive and play it back. Takes about a minute.', 'Whether this box can record Live TV to a USB drive or its own storage and play it back. Takes about a minute.')) } : null,
-        { action: 'livetv.sort', label: T('Channel order: {0}', ltSortName()), description: T('In every group. OK changes it.') },
+        { action: 'livetv.sort', ok: 'Change', label: T('Channel order: {0}', ltSortName()), description: T('In every group.') },
         FR ? { action: 'livetv.ratings', label: T(FR.connected() ? 'Film ratings in the guide: on' : 'Film ratings in the guide: off'), description: ratingsLine() } : null,
         livetvTabsItem()].filter(Boolean),
         reason: T('CH + and CH − change the channel, OK opens the channel list and Back returns to Home. A remote button can open Live TV: Connections → Remote buttons.') },
-      { id: 'livetv-account', title: T('Address'), items: [FR && FR.connected() ? { action: 'livetv.ratingsForget', label: T('Forget the OMDb key'), description: T('The guide then shows no ratings') } : null, { action: 'livetv.forget', label: T(FI.hasPlaylist() ? 'Forget the playlist' : 'Forget my channels'), description: FI.ownCount() ? T('HomeDeck forgets the address and your {0} own channels', FI.ownCount()) : T('HomeDeck forgets the address') }].filter(Boolean) }
+      { id: 'livetv-account', title: T('Address'), items: [FR && FR.connected() ? { action: 'livetv.ratingsForget', ok: 'Forget it', label: T('Forget the OMDb key'), description: T('The guide then shows no ratings') } : null, { action: 'livetv.forget', label: T(FI.hasPlaylist() ? 'Forget the playlist' : 'Forget my channels'), description: FI.ownCount() ? T('HomeDeck forgets the address and your {0} own channels', FI.ownCount()) : T('HomeDeck forgets the address') }].filter(Boolean) }
     ];
   }
   /* What the ratings row says: how to turn them on, or how they are doing. */
@@ -2597,7 +2597,7 @@
   function livetvTabsItem() {
     var tabs = FI.tabs(), names = Object.keys(tabs.names).length;
     if (!tabs.hidden.length && !names && !tabs.order.length) return null;
-    return { action: 'livetv.tabs', label: T('Groups as the playlist has them'), description: [tabs.hidden.length ? T(tabs.hidden.length === 1 ? '{0} hidden group' : '{0} hidden groups', tabs.hidden.length) : '', names ? T('{0} renamed', names) : '', tabs.order.length ? T('order of your own') : ''].filter(Boolean).join(' · ') };
+    return { action: 'livetv.tabs', ok: 'Restore', label: T('Groups as the playlist has them'), description: [tabs.hidden.length ? T(tabs.hidden.length === 1 ? '{0} hidden group' : '{0} hidden groups', tabs.hidden.length) : '', names ? T('{0} renamed', names) : '', tabs.order.length ? T('order of your own') : ''].filter(Boolean).join(' · ') };
   }
   function shiftName() { var m = SHIFT.minutes(); return !m ? T('Off') : m >= 60 ? T(m === 60 ? '{0} hour' : '{0} hours', m / 60) : T('{0} minutes', m); }
   /* What the recorder is doing: why it does not record, or how much it keeps. */
@@ -2606,9 +2606,9 @@
       audio: 'This channel’s sound comes separately: Pause works as before', key: 'This channel is encrypted: Pause works as before', format: 'This channel’s format is not recorded: Pause works as before',
       server: 'The channel’s server does not answer', write: 'Writing to the USB drive failed' }[st.why], mins;
     if (BOX) why = { noapi: 'This box gives no access to its storage', nodrive: 'No storage to record to', nopart: 'No storage of the box takes a file', write: 'Writing to the storage failed' }[st.why] || why;
-    if (!st.on) return T(TB('Records the channel you watch to a USB drive, so Play after Pause goes on where you paused, and ◀ goes back. OK changes it.', 'Records the channel you watch to a USB drive or the box’s own storage, so Play after Pause goes on where you paused, and ◀ goes back. OK changes it.'));
+    if (!st.on) return T(TB('Records the channel you watch to a USB drive, so Play after Pause goes on where you paused, and ◀ goes back.', 'Records the channel you watch to a USB drive or the box’s own storage, so Play after Pause goes on where you paused, and ◀ goes back.'));
     if (why) return T(why) + (st.detail ? ' (' + st.detail + ')' : '');
-    if (!st.seconds) return T('Records from when a channel plays in Live TV. OK changes it.');
+    if (!st.seconds) return T('Records from when a channel plays in Live TV.');
     mins = Math.floor(st.seconds / 60);
     return T('Recording to {0}: {1} kept', T(st.drive), mins ? T('{0} min', mins) : T('{0} s', Math.round(st.seconds))) + (st.mbps ? ' · ' + T('writes {0} MB/s', st.mbps.toFixed(1)) : '') + (st.skipped ? ' · ' + T('{0} gaps', st.skipped) : '') + (st.level && st.level < st.best ? ' · ' + T('lower quality ({0} Mbit/s), the line is slow', (st.level / 1e6).toFixed(1)) : '');
   }
@@ -3043,7 +3043,7 @@
      the banner, as tiles (a label over a value) instead of a row of sentences (0.80.13). Amber where
      something is wrong; the line at the top says what it waits for, when it waits. */
   function ltStats() {
-    var st, n, tiles = [], m, lost, skip, pic, snd, status = '', warn, bads = 0;
+    var st, n, tiles = [], m, lost, skip, pic, snd, status = '', warn, bads = 0, shut;
     if (!lt.shifted || !SHIFT) return '';
     st = SHIFT.status(); n = SHIFT.freezes(); m = st.miss || {};
     function tile(label, value, sub, bad) { if (bad) bads++; tiles.push('<span class="lts-tile' + (bad ? ' is-warn' : '') + '"><i>' + esc(label) + '</i><b>' + esc(value) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>'); }
@@ -3063,8 +3063,11 @@
     warn = !!status;
     /* Folded, a small mark above the banner says it plays from the recording (amber when something is
        wrong); ▼ with the banner up unfolds it into the tiles, growing out of the mark (0.80.15). */
-    if (!lt.statsOpen) return '<div class="ltv-stats is-mini' + (warn || bads ? ' is-warn' : '') + '">' + LT_ICON.shift + '<b>' + esc(T('Timeshift')) + '</b></div>';
-    return '<div class="ltv-stats' + (Date.now() - (lt.statsAt || 0) < 600 ? ' is-opening' : '') + '"><div class="lts-head">' + LT_ICON.shift + '<b>' + esc(T('Timeshift recorder')) + '</b>' + (warn ? '<span class="lts-status">' + esc(status) + '</span>' : '') + '</div><div class="lts-grid">' + tiles.join('') + '</div></div>';
+    /* Folding back plays the unfolding in reverse (0.80.18): the panel shrinks into the mark's place,
+       then the mark comes back. */
+    shut = Date.now() - (lt.statsShut || 0);
+    if (!lt.statsOpen && shut >= 300) return '<div class="ltv-stats is-mini' + (warn || bads ? ' is-warn' : '') + (shut < 700 ? ' is-back' : '') + '">' + LT_ICON.shift + '<b>' + esc(T('Timeshift')) + '</b></div>';
+    return '<div class="ltv-stats' + (!lt.statsOpen ? ' is-closing' : Date.now() - (lt.statsAt || 0) < 600 ? ' is-opening' : '') + '"><div class="lts-head">' + LT_ICON.shift + '<b>' + esc(T('Timeshift recorder')) + '</b>' + (warn ? '<span class="lts-status">' + esc(status) + '</span>' : '') + '</div><div class="lts-grid">' + tiles.join('') + '</div></div>';
   }
   /* A number in the language's own way (1,54 in Hungarian). */
   function ltNumText(x, d) { var t = x.toFixed(d); return S && S.c && S.c.lang === 'hu' ? t.replace('.', ',') : t; }
@@ -3249,7 +3252,7 @@
         if (lt.shifted && (k === 'left' || k === 'right')) { ltSeek(k === 'left' ? -10 : 10); return; }
         if (lt.shifted && k === 'up') { ltGoLive(); return; }
         /* ▼ only brings back the bar and the hints (to see where it plays), without moving. */
-        if (lt.shifted && k === 'down') { if (ltBannerUp()) { lt.statsOpen = !lt.statsOpen; lt.statsAt = Date.now(); } ltBanner(); render(); return; }
+        if (lt.shifted && k === 'down') { if (ltBannerUp()) { lt.statsOpen = !lt.statsOpen; lt.statsAt = Date.now(); if (!lt.statsOpen) { lt.statsShut = Date.now(); setTimeout(function () { if (top().id === 'livetv') render(); }, 310); } } ltBanner(); render(); return; }
         if (SHIFT && (k === 'left' || (k === 'right' && lt.paused))) { ltSeek(k === 'left' ? -10 : 10); return; }
         if (k === 'back') ltBackKey();
         else if (k === 'chup') ltZap(1);
@@ -3308,7 +3311,8 @@
     if (FI.guide().files) out.push({ id: 'epg', label: T('Programme guide…') });
     out.push({ id: 'logo', label: T('Logo…') });
     out.push({ id: 'sets', label: T('Add to a group…') });
-    if (n === lt.now && ltMoreAudio()) out.push({ id: 'audio', label: T('Sound track…') });
+    /* Not from the timeshift recording: the TV's player that changes the track plays live only (0.80.18). */
+    if (n === lt.now && !lt.shifted && ltMoreAudio()) out.push({ id: 'audio', label: T('Sound track…') });
     /* A channel whose server is late without the TV noticing: from the recording by hand. */
     if (ltSmoothOn() && FI.channel(n)) out.push({ id: 'slow', label: T(FI.isSlow(FI.channel(n).url) ? 'Play live, not from the recording' : 'Play from the recording (late server)') });
     if ((FI.channel(n) || {}).own) out.push({ id: 'remove', label: T('Remove this channel') });
@@ -4942,7 +4946,7 @@
       + '<span class="ltv-bmeta">' + (ltMoreAudio() ? '<span class="ltv-q is-audio">' + LT_ICON.audio + esc(ltAudioNow()) + '</span>' : '') + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + ltRecChip() + '</span></div>' + ltStats() : '');
     ltBannerEl.className = 'ltv-banner' + (c && !lt.recPlay ? ' is-chan' : '') + (showBanner ? ' is-on' : '');
     ltEl.classList.toggle('has-banner', !!showBanner);
-    if (!showBanner) lt.statsOpen = false;
+    if (!showBanner) { lt.statsOpen = false; lt.statsShut = 0; }
     ltEl.classList.toggle('has-stats', !!showBanner && !!ltBannerEl.querySelector('.ltv-stats'));
     ltClockShow(showBanner || !!lt.grid);
 
@@ -6094,8 +6098,9 @@
     body += '<span class="set-label">' + esc(label) + '</span>';
     if (item.phone) body += '<span class="setting-swatch setting-phone" aria-hidden="true">' + icon('phone') + '</span>';
     if (item.thumbnail) body += '<img class="setting-swatch" src="' + esc(wallAsset(S.c.wall, 'thumb')) + '" alt="">';
-    body += (value ? '<span class="set-value">' + esc(value) + '</span>' : '') + icon('right', 'set-chev');
-    return command(item, body, 'set-row set-link');
+    /* A row that changes a value in place (item.ok) has no chevron: nothing opens (0.80.19). */
+    body += (value ? '<span class="set-value">' + esc(value) + '</span>' : '') + (item.ok ? '' : icon('right', 'set-chev'));
+    return command(item, body, 'set-row set-link' + (item.ok ? ' is-inplace' : '') + (!titled && value.length > 34 ? ' is-long' : ''));
   }
   /* Long pages scroll so the focused row (or an open list) stays in view. */
   function placeDetailRows() {
@@ -6148,7 +6153,7 @@
         + command({ action: 'settings.retry', label: T('Try again') }, '<span>' + T('Try again') + '</span>', 'setting-retry');
     }
     setHTML(appearanceStatus, status);
-    hint = t.drop ? T('Apply · Back closes the list') : selected.select ? T('Show the choices') : '';
+    hint = t.drop ? T('Apply · Back closes the list') : selected.select ? T('Show the choices') : selected.ok && !selected.disabled ? T(selected.ok) : '';
     if (!hint) hint = selected.disabled ? '' : selected.action === 'settings.back' ? T('Return to {0}', backLabel(t)) : T(selected.action === 'settings.retry' ? 'Retry this change' : selected.axis ? 'Apply selected setting' : selected.action === 'background.wallpaper' ? 'Choose a wallpaper' : selected.action === 'background.rotation' ? 'Choose a rotation interval' : selected.action === 'background.custom' || selected.action === 'alexa.connect' || selected.action === 'spotify.connect' || selected.action === 'kifli.connect' || selected.action === 'bkk.connect' ? 'Show the QR code' : /^(alexa\.list|conn)\./.test(selected.action) || selected.action === 'region.dateinfo' || selected.action === 'dateinfo.calendars' ? 'Open' : selected.action === 'calendar.connect' ? 'Show the QR code' : selected.action === 'spotify.signout' ? 'Sign out of Spotify' : selected.action === 'kifli.signout' ? 'Sign out of Kifli' : selected.action === 'bkk.signout' ? 'Forget the BKK departures' : selected.action === 'alexa.signout' ? 'Sign out of Alexa' : 'Open');
     setHTML(appearanceDesc, (hint ? '<span class="remote-key">OK</span><span>' + esc(hint) + '</span>' : '')
       + (metroOn() && !t.drop && pivotOf(t.group).length > 1 ? '<span class="remote-key pivot-key">◀ ▶</span><span>' + esc(T('Other pages')) + '</span>' : ''));

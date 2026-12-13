@@ -1962,6 +1962,13 @@ try {
     check('OK sets it to 6 seconds for every channel and forgets the slow ones', await current.evaluate(() => /Load ahead: 6 seconds/.test(document.querySelector('[data-action="livetv.buffer"]').textContent) && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).buf === 6 && !Object.keys(JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).slow).length));
     await act('livetv.buffer');
     check('Load ahead goes from 6 to 15 seconds and is kept', await current.evaluate(() => /Load ahead: 15 seconds/.test(document.querySelector('[data-action="livetv.buffer"]').textContent) && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).buf === 15));
+    const rowOf = async target => { for (let i = 0; i < 14; i++) { const d = await current.evaluate(t => { const all = [...document.querySelectorAll('#appearanceRows [data-action]')].map(e => e.getAttribute('data-action')); return all.indexOf(t) - all.indexOf(ShoreQA.state().focusAction); }, target); if (!d) break; await nav(d > 0 ? 'down' : 'up'); } return current.evaluate(t => { const r = document.querySelector('[data-action="' + t + '"]'), v = r.querySelector('.set-value'), l = r.querySelector('.set-label'); return { focus: ShoreQA.state().focusAction, hint: document.getElementById('appearanceDesc').textContent, chev: !!r.querySelector('.set-chev'), value: v ? v.textContent : '', wraps: v ? v.scrollWidth <= v.clientWidth + 1 : false, under: v && l ? v.getBoundingClientRect().top >= l.getBoundingClientRect().bottom - 2 : false, cut: !!l && l.scrollWidth > l.clientWidth + 1 }; }, target); };
+    const buf = await rowOf('livetv.buffer');
+    check('A row that changes its value says Change on OK, with no ▸ at its end', buf.focus === 'livetv.buffer' && /^OK\s*Change/.test(buf.hint) && !buf.chev, buf);
+    check('…and its long description goes under the name in full, wrapping instead of “…”, without “OK changes it”', buf.under && buf.wraps && !buf.cut && !/OK changes it/.test(buf.value), buf);
+    const opens = await rowOf('livetv.open');
+    check('A row that opens something still says Open, with its ▸', opens.focus === 'livetv.open' && /^OK\s*Open/.test(opens.hint) && opens.chev, opens);
+    await current.screenshot({ path: out + 'settings-livetv-rows.png' });
     check('Settings say how many channels the guide covers', await current.evaluate(() => /5 channels · iptv\.example · Programme guide for 3 channels/.test(document.querySelector('[data-action="livetv.open"]').textContent)), await current.evaluate(() => document.querySelector('[data-action="livetv.open"]').textContent));
   });
   await run('Live TV: tabs arranged by hand, a logo of one’s choice, and reminders for programmes to come', async () => {
@@ -3038,6 +3045,8 @@ try {
     check('Leaving Live TV deletes the recording', !r.files.some(f => /\.ts$|\.m3u8$/.test(f)) && (await state()).view !== 'livetv', r.files);
     await group('connections'); await act('conn.livetv'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
     check('Settings → Live TV has the timeshift row, with how long it keeps', (await call('actions')).includes('livetv.shift') && /Timeshift to a USB drive: 30 minutes/.test(await current.evaluate(() => document.body.textContent)));
+    const lateRow = await current.evaluate(() => { const r = document.querySelector('[data-action="livetv.reclate"]'); if (!r) return null; const v = r.querySelector('.set-value'), l = r.querySelector('.set-label'); return { chev: !!r.querySelector('.set-chev'), value: v.textContent, fits: v.scrollWidth <= v.clientWidth + 1, under: v.getBoundingClientRect().top >= l.getBoundingClientRect().bottom - 2, lines: Math.round(v.getBoundingClientRect().height / parseFloat(getComputedStyle(v).lineHeight)) }; });
+    check('Recordings go on after the end: no ▸, and the whole description shows under the name, on more lines', !!lateRow && !lateRow.chev && lateRow.fits && lateRow.under && lateRow.lines >= 2 && /what records now too\.$/.test(lateRow.value), lateRow);
     await act('livetv.shift');
     const okChanges =  /Timeshift to a USB drive: 1 hour/.test(await current.evaluate(() => document.body.textContent)) && await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.shift.v1')).minutes === 60);
     check('OK changes how long it keeps: 30 minutes, 1 hour, 2 hours, Off', okChanges);
@@ -3263,6 +3272,12 @@ try {
     const box = await current.evaluate(() => { const r = e => e && e.getBoundingClientRect(), p = r(document.querySelector('.ltv-stats')), ban = r(document.querySelector('.ltv-banner')), bar = r(document.querySelector('.ltv-banner .ltv-shift')), name = r(document.querySelector('.ltv-bcopy'));
       return { panel: p && [p.left, p.top, p.right, p.bottom], ban: ban.top, banRight: ban.right, bar: bar && [bar.top, bar.bottom], name: name && name.bottom, w: innerWidth }; });
     check('The panel sits above the banner, within the screen; the timeline is in the banner, under the channel’s name', box.panel && box.panel[3] <= box.ban - 8 && box.panel[0] >= 0 && Math.abs(box.panel[2] - box.banRight) < 1 && box.bar && box.bar[0] >= box.name, box);
+    await nav('down'); await current.waitForTimeout(80);
+    const closing = await current.evaluate(() => { const m = document.querySelector('.ltv-banner.is-on .ltv-stats'); return m && { closing: m.classList.contains('is-closing'), anim: getComputedStyle(m).animationName, tiles: m.querySelectorAll('.lts-tile').length }; });
+    check('▼ a third time folds the panel back with an animation, shrinking into the mark', closing && closing.closing && closing.anim === 'lts-close' && closing.tiles > 0, closing);
+    await current.waitForTimeout(450);
+    const back = await current.evaluate(() => { const m = document.querySelector('.ltv-banner.is-on .ltv-stats'); return m && { mini: m.classList.contains('is-mini'), anim: getComputedStyle(m).animationName }; });
+    check('Then the small mark is back (fading in)', back && back.mini && back.anim === 'lts-back', back);
     await current.waitForFunction(() => !document.querySelector('.ltv-banner.is-on'), null, { timeout: 9000 }).catch(() => {});
     await nav('down'); await current.waitForTimeout(300);
     check('When the banner has gone, ▼ brings it back with the panel folded again', await current.evaluate(() => !!document.querySelector('.ltv-banner.is-on .ltv-stats.is-mini')));

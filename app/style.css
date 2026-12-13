@@ -1136,6 +1136,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .settings-v2 .set-value{flex:none;max-width:56%;font-size:24px;line-height:30px;font-weight:500;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
 .settings-v2 .set-row.is-focus .set-value{color:var(--solid-mute)}
 .settings-v2 .set-chev{flex:none;width:24px;height:24px;opacity:.6}
+/* 0.80.19: a long description goes under the name and wraps, instead of ending in "…". */
+.settings-v2 .set-row.is-long{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;row-gap:2px}
+.settings-v2 .set-row.is-long .set-label{grid-column:1;grid-row:1}
+.settings-v2 .set-row.is-long .set-value{grid-column:1;grid-row:2;max-width:none;white-space:normal;overflow:visible;text-overflow:clip;text-align:left}
+.settings-v2 .set-row.is-long>.set-chev{grid-column:2;grid-row:1 / span 2}
 .settings-v2 .set-row .setting-swatch{flex:none;width:72px;height:44px;border-radius:10px;object-fit:cover}
 .settings-v2 .set-row.is-disabled{opacity:.42}
 .settings-v2 .set-select-wrap{position:relative}
@@ -1293,6 +1298,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .appearance.is-metro.settings-v2 .set-label{grid-column:1;grid-row:1;font-family:'Frame Metro',Manrope,sans-serif;font-weight:300;font-size:32px;line-height:40px}
 .appearance.is-metro.settings-v2 .set-value{grid-column:1;grid-row:2;max-width:none;text-align:left;font-size:21px;line-height:26px;font-weight:600;color:#9db8e8}
 .appearance.is-metro.settings-v2 .set-row.is-focus .set-value{color:#3b5fa8}
+.appearance.is-metro.settings-v2 .set-row.is-long .set-value{white-space:normal;overflow:visible;text-overflow:clip}
 .appearance.is-metro.settings-v2 .set-row>.ico,.appearance.is-metro.settings-v2 .set-row>.setting-swatch,.appearance.is-metro.settings-v2 .set-row>.setting-tick{grid-row:1 / span 2}
 .appearance.is-metro .pivot-key{margin-left:18px;min-width:0;padding:0 8px}
 /* 0.42: tile values wrap onto a second line instead of ending in "…". */
@@ -1899,6 +1905,12 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-stats.is-opening .lts-head,.ltv-stats.is-opening .lts-grid{animation:lts-fade 420ms linear}
 @keyframes lts-open{from{opacity:.6;transform:scale(.22,.3)}to{opacity:1;transform:none}}
 @keyframes lts-fade{0%,40%{opacity:0}100%{opacity:1}}
+.ltv-stats.is-closing{animation:lts-close 280ms cubic-bezier(.5,0,.75,.2) forwards}
+.ltv-stats.is-closing .lts-head,.ltv-stats.is-closing .lts-grid{animation:lts-out 140ms linear forwards}
+.ltv-stats.is-mini.is-back{animation:lts-back 220ms cubic-bezier(.22,1,.28,1)}
+@keyframes lts-close{from{opacity:1;transform:none}to{opacity:.5;transform:scale(.22,.3)}}
+@keyframes lts-out{to{opacity:0}}
+@keyframes lts-back{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
 .ltv-q{padding:2px 12px;border-radius:9px;background:rgba(246,241,231,.14);font-size:22px;font-weight:600;letter-spacing:.02em;vertical-align:2px}
 .ltv-mark{flex:none;display:flex;width:28px;height:28px;opacity:.7}
 .ltv-mark .ltv-ico{width:28px;height:28px;margin:0}

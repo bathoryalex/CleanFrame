@@ -785,6 +785,13 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.18
+
+- **The timeshift panel folds back with an animation too.** ▼ on the unfolded panel used to swap it for the small *Timeshift* mark at once. Now the panel shrinks back toward the mark, its tiles fading first (about 0.3 s), and the mark then fades in where it was.
+- **Settings → Live TV says what OK does.** Rows that change a value in place (*Load ahead*, *Timeshift*, *Recordings go on after the end*, *Channel order*) show *OK Change* (*Módosítás*) instead of *OK Open*, and have no ▸ at their end; so do *Read the playlist again* (*OK Read it now*), *Forget the OMDb key* (*OK Forget it*) and *Groups as the playlist has them* (*OK Restore*). Rows that open something keep *Open* and the ▸. A long description now goes under the row's name and wraps onto more lines instead of ending in “…”, and the descriptions no longer end in “OK changes it”.
+- **No *Sound track…* from timeshift.** The channel's options offered *Sound track…* while it played from the timeshift recording, where choosing did nothing: the track is changed by the TV's own player, which plays live only. The option shows only live now.
+- Checked in the browser. Not checked on the TV.
+
 ## 0.80.17
 
 - **REC means a recording.** The banner's red *REC 1:02* chip showed how much timeshift had kept, though nothing was being recorded on purpose. Paused or playing from timeshift, that chip now reads *1:02 to rewind* (*1:02 visszatekerhető*) beside the timeshift clock, with no red dot (*Timeshift starting* before the first part). A red *REC* shows only while a recording asked for (the red key, the programme table, a series, a reminder) is being made of the channel watched, also watching live.
