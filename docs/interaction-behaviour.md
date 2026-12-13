@@ -785,6 +785,15 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.13
+
+- **Playing from the recording keeps 20 s in hand.** On the TV a slow channel played at *-0:00*, right at the end of what was recorded, so every pause of the server stopped the picture again. Held at the end of a growing recording, playback now goes on only once 20 s more are recorded after where it stopped (not as soon as 8 s are loaded). A recorder slower than the channel never gets that far ahead: after 45 s held, 8 s loaded are enough, as before.
+- **The banner shown with ▼ is one card.** Since the first Live TV version the timeline, the chips and then the recorder's notes were each added in a place of their own (a pill floating above the banner, chips in its corner, notes above that). Now:
+  - the card has the channel and its programme on top and, under a hairline, a row that is always there (so nothing moves when it fills): the timeline when there is one (paused, playing from the recording, a recording from Recordings), and the chips (sound track, picture size, stalls, REC) on the right;
+  - playing from the recording, what the recorder reports is a panel of its own above the card, as tiles with a label over a value: *Recording 1.54× real time*, *Downloads 5 side by side*, *Picture part 1.9× of its length*, and when they apply *Missing parts* (picture and sound, lost and skipped), *Gaps skipped*, *Picture restarted*, *Quality changes* and *Last error*; amber where something is wrong; a line at its top says what it waits for, when it waits;
+  - with the banner up, the bottom of the picture is shaded, so the hints under it read on a light picture too.
+- Checked in the browser (screenshots of the live, paused and from-the-recording banners). Not checked on the TV.
+
 ## 0.80.12
 
 - **The name of the channel before no longer squeezes its BACK key.** On the TV, with nine hints and the channel before named, the last hint shrank to *BA*: the name gave way before any hint was left out, and the key went with it. Now the row is first fitted with the name at full width (at most 360 px), leaving out *CH ± Channels*, then *Sound track*, then *10 seconds back*; only if it still does not fit is the name cut, with an ellipsis, and the BACK key stays whole. Checked in the browser at two narrower widths.

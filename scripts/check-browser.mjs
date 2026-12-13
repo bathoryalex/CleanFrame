@@ -1805,7 +1805,7 @@ try {
     const titleAt = () => current.evaluate(() => { const r = document.querySelector('.ltv-epg-now b').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; });
     const before = await titleAt();
     await current.waitForFunction(() => document.querySelector('.ltv-banner .ltv-q'));
-    check('The picture size arrives in its own corner: the programme title does not move', same(await titleAt(), before) && await current.evaluate(() => getComputedStyle(document.querySelector('.ltv-bmeta')).position === 'absolute'), [before, await titleAt()]);
+    check('The picture size arrives in its own corner: the programme title does not move', same(await titleAt(), before), [before, await titleAt()]);
     check('The banner names the picture’s size and bit rate, and adaptive streams start at their best quality with a few seconds in hand', await current.evaluate(() => document.querySelector('.ltv-banner .ltv-q').textContent === '720p · 3.0 Mbit/s'
       && __av.props.includes('ADAPTIVE_INFO=STARTBITRATE=HIGHEST') && __av.props.includes('PLAYER_BUFFER_FOR_PLAY:6')), await current.evaluate(() => __av.props));
     await current.evaluate(() => { __av.l.onbufferingstart(); __av.l.onbufferingcomplete(); __av.l.onbufferingstart(); __av.l.onbufferingcomplete(); });
@@ -2237,7 +2237,7 @@ try {
       const r = document.createRange(); r.selectNodeContents(t); const box = t.getBoundingClientRect(), text = r.getBoundingClientRect();
       const ban = document.querySelector('.ltv-banner').getBoundingClientRect();
       return { shown: Math.min(box.right, text.right), lineBottom: box.bottom, chips: m.left, chipsTop: m.top, edge: ban.right, tall: ban.height, cut: t.scrollWidth <= t.clientWidth || getComputedStyle(t).textOverflow === 'ellipsis' }; });
-    check('The channel banner is taller: the chips have a row of their own, and the next programme takes the whole width', clear.tall === 204 && clear.lineBottom <= clear.chipsTop && clear.shown > clear.chips && clear.shown <= clear.edge - 40 && clear.cut, clear);
+    check('The channel banner is taller: the chips have a row of their own, and the next programme takes the whole width', clear.tall === 222 && clear.lineBottom <= clear.chipsTop && clear.shown > clear.chips && clear.shown <= clear.edge - 40 && clear.cut, clear);
     await nav('right');
     const pick = () => current.evaluate(() => [...document.querySelectorAll('.ltv-pick.is-on .ltp-row')].map(r => r.querySelector('b').textContent + (r.querySelector('i') ? ' (' + r.querySelector('i').textContent + ')' : '') + (r.querySelector('.ltp-tick svg') ? ' ✓' : '') + (r.classList.contains('is-focus') ? '*' : '')));
     check('Right lists the tracks by language, with codec and channels, the playing one ticked and focused', same(await pick(), ['Hungarian (AC3 · 6-channel) ✓*', 'English (AAC · stereo)', 'Sound track 3 (AAC · mono)']), await pick());
@@ -2989,7 +2989,7 @@ try {
     await current.evaluate(() => { window.__realPlay = HTMLMediaElement.prototype.play; window.__plays = 0; window.__videos = new Set();
       HTMLMediaElement.prototype.play = function () { if (this.classList.contains('ltv-shift-video')) { __plays++; __videos.add(this); return Promise.resolve(); } return __realPlay.call(this); }; });
     await nav('left');
-    await current.waitForFunction(() => [...document.querySelectorAll('.ltv-banner .ltv-q.is-warn')].some(e => /loaded|Waiting for the recording/.test(e.textContent)), null, { timeout: 12000 });
+    await current.waitForFunction(() => [...document.querySelectorAll('.ltv-banner .ltv-stats .lts-status')].some(e => /loaded|Waiting for the recording/.test(e.textContent)), null, { timeout: 12000 });
     check('While it waits for the recording, the banner says how far it got', true);
     await current.waitForFunction(() => /did not start playing/.test(document.getElementById('ltvNote').textContent), null, { timeout: 45000 });
     const stuck = await current.evaluate(() => ({ note: document.getElementById('ltvNote').textContent, videos: __videos.size, video: !!document.querySelector('video.ltv-shift-video') }));
@@ -3224,11 +3224,12 @@ try {
     await key(19); await current.waitForTimeout(1000); await key(415);
     await current.waitForFunction(() => !!document.querySelector('video.ltv-shift-video'), null, { timeout: 10000 }).catch(() => {});
     await current.waitForTimeout(1500); await nav('down'); await current.waitForTimeout(300);
-    const chips = await current.evaluate(() => [...document.querySelectorAll('.ltv-banner .ltv-q')].map(e => e.textContent));
-    check('Playing from the recording, the banner shows how fast it records and how many downloads run side by side', chips.some(c => /^Recorded at [01]\.\d\d× real time · \d downloads side by side$/.test(c)), chips);
-    const box = await current.evaluate(() => { const r = e => e && e.getBoundingClientRect(), d = [...document.querySelectorAll('.ltv-diag .ltv-q')].map(r), bar = r(document.querySelector('.ltv-shift')), name = r(document.querySelector('.ltv-bcopy'));
-      return { n: d.length, low: Math.max(...d.map(x => x.bottom)), bar: bar && bar.top, name: name && name.top, left: Math.min(...d.map(x => x.left)), w: innerWidth }; });
-    check('The recorder’s notes sit in a row of their own above the bar, never over the channel’s name', box.n >= 2 && box.low <= box.bar - 4 && box.bar < box.name && box.left >= 0, box);
+    const tiles = await current.evaluate(() => [...document.querySelectorAll('.ltv-stats .lts-tile')].map(e => [e.querySelector('i').textContent, e.querySelector('b').textContent, (e.querySelector('small') || {}).textContent || '']));
+    const tv = name => (tiles.find(t => t[0] === name) || [])[1] || '';
+    check('Playing from the recording, a panel shows how fast it records and how many downloads run side by side', /^[01]\.\d\d×$/.test(tv('Recording')) && +tv('Downloads') > 3 && /^\d\.\d×$/.test(tv('Picture part')), tiles);
+    const box = await current.evaluate(() => { const r = e => e && e.getBoundingClientRect(), p = r(document.querySelector('.ltv-stats')), ban = r(document.querySelector('.ltv-banner')), bar = r(document.querySelector('.ltv-banner .ltv-shift')), name = r(document.querySelector('.ltv-bcopy'));
+      return { panel: p && [p.left, p.top, p.right, p.bottom], ban: ban.top, banRight: ban.right, bar: bar && [bar.top, bar.bottom], name: name && name.bottom, w: innerWidth }; });
+    check('The panel sits above the banner, within the screen; the timeline is in the banner, under the channel’s name', box.panel && box.panel[3] <= box.ban - 8 && box.panel[0] >= 0 && Math.abs(box.panel[2] - box.banRight) < 1 && box.bar && box.bar[0] >= box.name, box);
     await nav('back'); await nav('back');
   });
   await run('Live TV: a channel whose server keeps sending late plays from the USB recording, about 30 s behind live', async () => {
@@ -3418,6 +3419,10 @@ try {
     let r = await look();
     if (r.video) { await current.waitForTimeout(Math.max(0, 16000 - until * 1000)); r = await look(); }
     check('Near the end of what is recorded, the video pauses itself, with the spinner, instead of running dry', r.holds === 1 && r.paused === true && r.end - r.pos < 3 && r.wait, r);
+    /* 5 new parts (10 s) come: 8 s are loaded, but it waits for 20 s recorded after where it stopped. */
+    L.frozenAt += 5; await current.waitForTimeout(9000);
+    r = await look();
+    check('With only 10 s more recorded it stays held: it goes on once 20 s are recorded after where it stopped', r.paused === true && r.wait && r.end - r.pos > 8 && r.end - r.pos < 20, r);
     /* It goes on: 20 new parts at once. */
     L.extra = L.frozenAt - (3 + Math.floor((Date.now() - L.t0) / 2000)) + 20; L.held = false;
     await current.waitForFunction(() => { const v = document.querySelector('video.ltv-shift-video'); return v && !v.paused; }, null, { timeout: 30000 }).catch(() => {});
@@ -3440,7 +3445,7 @@ try {
     check('Stuck again soon after: hls.js sets the video up afresh', f2.n === 2 && f2.recovers === 1, f2);
     await current.waitForTimeout(3000);
     await nav('down'); await current.waitForTimeout(300);
-    const f3 = await current.evaluate(() => ({ n: FrameShift.freezes(), playing: !document.querySelector('video.ltv-shift-video').paused, chip: [...document.querySelectorAll('.ltv-banner .ltv-q')].map(e => e.textContent) }));
+    const f3 = await current.evaluate(() => ({ n: FrameShift.freezes(), playing: !document.querySelector('video.ltv-shift-video').paused, chip: [...document.querySelectorAll('.ltv-stats .lts-tile')].map(e => e.querySelector('i').textContent + ': ' + e.querySelector('b').textContent) }));
     check('Once frames come again it plays on, and the banner counts the restarts', f3.n === 2 && f3.playing && f3.chip.includes('Picture restarted: 2'), f3);
     /* A TV that never counts frames (always 0) is not taken for a stuck picture: live, then ◀ starts a new playback. */
     await current.evaluate(() => { HTMLVideoElement.prototype.getVideoPlaybackQuality = () => ({ totalVideoFrames: 0 }); });

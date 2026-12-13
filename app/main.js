@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.12';
+  var APP_VERSION = '0.80.13';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3037,34 +3037,32 @@
   }
   /* Playing from the recording: how often the picture stopped on a frame and was restarted, and how
      often the recorder changed the stream's quality (to tell what goes with a stop). */
-  function ltShiftChips() {
-    var st, n, out = '';
+  /* Playing from the recording: what the recorder and the player report, in a panel of its own above
+     the banner, as tiles (a label over a value) instead of a row of sentences (0.80.13). Amber where
+     something is wrong; the line at the top says what it waits for, when it waits. */
+  function ltStats() {
+    var st, n, tiles = [], m, lost, skip, pic, snd, status = '', warn;
     if (!lt.shifted || !SHIFT) return '';
-    n = SHIFT.freezes(); st = SHIFT.status();
-    if (n) out += '<span class="ltv-q is-warn">' + esc(T('Picture restarted: {0}', n)) + '</span>';
-    if (st.changes) out += '<span class="ltv-q">' + esc(T('Quality changes: {0}', st.changes)) + '</span>';
-    if (SHIFT.jumps && SHIFT.jumps()) out += '<span class="ltv-q">' + esc(T('Gaps skipped: {0}', SHIFT.jumps())) + '</span>';
-    /* What the recording misses, picture and sound apart, lost or skipped, with the last download error
-       and how long a picture part takes to download against its length (0.80.9). */
-    out += ltMissChip('v', T('Picture parts missing: {0} (lost {1}, skipped {2})')) + ltMissChip('a', T('Sound parts missing: {0} (lost {1}, skipped {2})'));
-    if (st.pace) out += '<span class="ltv-q' + (st.pace > 0.8 ? ' is-warn' : '') + '">' + esc(T('Picture parts download in {0}× their length', st.pace.toFixed(1))) + '</span>';
-    if (st.speed) out += '<span class="ltv-q' + (st.speed < 0.95 ? ' is-warn' : '') + '">' + esc(T('Recorded at {0}× real time', st.speed.toFixed(2))) + (st.par > 3 ? ' · ' + esc(T('{0} downloads side by side', st.par)) : '') + '</span>';
-    if (st.waiting) out += '<span class="ltv-q is-warn">' + esc(T('Waiting {0} s for a picture part (try {1})', st.waiting.s, st.waiting.tries)) + '</span>';
-    if (st.lastErr && (st.skipped || st.pace > 0.8)) out += '<span class="ltv-q is-warn">' + esc(T('Last download error: {0}', st.lastErr)) + '</span>';
+    st = SHIFT.status(); n = SHIFT.freezes(); m = st.miss || {};
+    function tile(label, value, sub, bad) { tiles.push('<span class="lts-tile' + (bad ? ' is-warn' : '') + '"><i>' + esc(label) + '</i><b>' + esc(value) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>'); }
+    tile(T('Recording'), st.speed ? T('{0}×', ltNumText(st.speed, 2)) : '–', T('real time'), st.speed && st.speed < 0.95);
+    tile(T('Downloads'), String(st.par || 3), T('side by side'));
+    if (st.pace) tile(T('Picture part'), T('{0}×', ltNumText(st.pace, 1)), T('of its length'));
+    lost = (m.vlost || 0) + (m.alost || 0); skip = (m.vskip || 0) + (m.askip || 0);
+    pic = (m.vlost || 0) + (m.vskip || 0); snd = (m.alost || 0) + (m.askip || 0);
+    if (lost + skip) tile(T('Missing parts'), T('picture {0} · sound {1}', pic, snd), T('{0} lost, {1} skipped', lost, skip), true);
+    if (SHIFT.jumps && SHIFT.jumps()) tile(T('Gaps skipped'), String(SHIFT.jumps()));
+    if (n) tile(T('Picture restarted'), String(n), '', true);
+    if (st.changes) tile(T('Quality changes'), String(st.changes));
+    if (st.lastErr && (lost + skip || st.speed && st.speed < 0.95)) tile(T('Last error'), st.lastErr, '', true);
+    if (st.waiting) status = T('Waiting {0} s for a picture part (try {1})', st.waiting.s, st.waiting.tries);
     /* While it waits for the recording, how far it got, so a photo of the screen says why (0.80.7). */
-    if (lt.st !== 'playing' && !lt.paused && Date.now() - lt.tunedAt > 5000 && SHIFT.startInfo) out += '<span class="ltv-q is-warn">' + esc(ltStartWhy().replace(/^: /, '') || T('Waiting for the recording')) + '</span>';
-    return out;
+    if (lt.st !== 'playing' && !lt.paused && Date.now() - lt.tunedAt > 5000 && SHIFT.startInfo) status = ltStartWhy().replace(/^: /, '') || T('Waiting for the recording');
+    warn = !!status;
+    return '<div class="ltv-stats"><div class="lts-head"><b>' + esc(T('From the recording')) + '</b>' + (warn ? '<span class="lts-status">' + esc(status) + '</span>' : '') + '</div><div class="lts-grid">' + tiles.join('') + '</div></div>';
   }
-  /* Playing from the recording, what the recorder and the player report: in a row of their own above
-     the bar, wrapping, so they never run over the channel's name (0.80.11). */
-  function ltDiag() {
-    var html = ltShiftChips();
-    return html ? '<span class="ltv-diag">' + html + '</span>' : '';
-  }
-  function ltMissChip(k, text) {
-    var m = SHIFT.status().miss || {}, lost = m[k + 'lost'] || 0, skip = m[k + 'skip'] || 0;
-    return lost + skip ? '<span class="ltv-q is-warn">' + esc(text.replace('{0}', lost + skip).replace('{1}', lost).replace('{2}', skip)) + '</span>' : '';
-  }
+  /* A number in the language's own way (1,54 in Hungarian). */
+  function ltNumText(x, d) { var t = x.toFixed(d); return S && S.c && S.c.lang === 'hu' ? t.replace('.', ',') : t; }
   /* In the banner's corner: why nothing is recorded (always), or how much is (paused or playing from it). */
   function ltRecChip() {
     var st, why, sec;
@@ -3875,7 +3873,7 @@
   }
   function ltRecBanner() {
     var rp = lt.recPlay;
-    return '<span class="ltv-bnum ltr-bico">' + LT_ICON.rec + '</span><span class="ltv-bcopy"><b>' + esc(rp.t || T('Untitled')) + '</b><i>' + esc(rp.c + ' · ' + ltDayName(rp.s) + ' ' + ltClock(rp.s)) + '</i></span>' + ltRecBar();
+    return '<div class="ltv-bmain"><span class="ltv-bnum ltr-bico">' + LT_ICON.rec + '</span><span class="ltv-bcopy"><b>' + esc(rp.t || T('Untitled')) + '</b><i>' + esc(rp.c + ' · ' + ltDayName(rp.s) + ' ' + ltClock(rp.s)) + '</i></span></div><div class="ltv-bfoot">' + ltRecBar() + '</div>';
   }
   if (REC) {
     REC.setGuide(function (u, from, to) { var n = FI.ready() ? FI.byUrl(u) : -1; return n < 0 ? [] : FI.schedule(n, from, to); });
@@ -4891,12 +4889,15 @@
     ltRenderRadio(c, !!c && !lt.recPlay && lt.radio && lt.st !== 'error' && lt.st !== 'ended');
     ltStatus.className = 'ltv-status' + (status ? ' is-on' : '') + (wait && !lt.paused ? ' is-wait' : '');
     showBanner = lt.recPlay ? !lt.pick && (Date.now() < lt.banner || lt.recPlay.st !== 'playing' || lt.recPlay.paused) : !!c && !lt.panel && !lt.grid && (Date.now() < lt.banner || lt.st !== 'playing' || !!lt.paused);
-    setHTML(ltBannerEl, lt.recPlay ? ltRecBanner() : c ? '<span class="ltv-bnum">' + esc(String(ltNum(c))) + '</span>' + ltLogo(c) + '<span class="ltv-bcopy"><b>' + esc(c.name) + (FI.isFav(c.n) ? LT_ICON.star : '') + '</b><i>' + esc((ltGroups()[lt.pg] || {}).name || '')
-      + '</i></span>' + ltProgBlock(c.n)
-      /* The picture's size and the stalls come a moment after the picture: in their own corner, so nothing moves. */
-      + ltShiftBar()
-      + '<span class="ltv-bmeta">' + (ltMoreAudio() ? '<span class="ltv-q is-audio">' + LT_ICON.audio + esc(ltAudioNow()) + '</span>' : '') + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + ltRecChip() + '</span>' + ltDiag() : '');
+    /* The banner is one card: the channel and its programme on top; under them, in a row that is
+       always there (so nothing moves when it fills), the timeline when there is one and the chips on
+       the right; what the recorder reports in a panel of its own above (0.80.13). */
+    setHTML(ltBannerEl, lt.recPlay ? ltRecBanner() : c ? '<div class="ltv-bmain"><span class="ltv-bnum">' + esc(String(ltNum(c))) + '</span>' + ltLogo(c) + '<span class="ltv-bcopy"><b>' + esc(c.name) + (FI.isFav(c.n) ? LT_ICON.star : '') + '</b><i>' + esc((ltGroups()[lt.pg] || {}).name || '')
+      + '</i></span>' + ltProgBlock(c.n) + '</div>'
+      + '<div class="ltv-bfoot">' + (ltShiftBar() || '<span class="ltv-bgap"></span>')
+      + '<span class="ltv-bmeta">' + (ltMoreAudio() ? '<span class="ltv-q is-audio">' + LT_ICON.audio + esc(ltAudioNow()) + '</span>' : '') + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + ltRecChip() + '</span></div>' + ltStats() : '');
     ltBannerEl.className = 'ltv-banner' + (c && !lt.recPlay ? ' is-chan' : '') + (showBanner ? ' is-on' : '');
+    ltEl.classList.toggle('has-banner', !!showBanner);
 
     if (lt.panel && FI.ready() && !lt.grid) {
       gs = ltGroups(); lt.g = clamp(lt.g, 0, gs.length - 1); g = gs[lt.g]; lt.i = clamp(lt.i, 0, Math.max(0, g.list.length - 1));

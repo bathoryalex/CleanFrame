@@ -631,7 +631,16 @@
       v.currentTime = nx.start + 0.1; p.heldAt = Date.now();
       return;
     }
-    if (p.held && a >= GO) { p.held = false; q = v.play(); if (q && q.catch) q.catch(function () { /* the error event reports it */ }); }
+    if (p.held && a >= GO && (room(p) >= RESERVE || Date.now() - (p.heldAt || 0) > RESERVE_WAIT)) { p.held = false; q = v.play(); if (q && q.catch) q.catch(function () { /* the error event reports it */ }); }
+  }
+  /* Held at the end of a growing recording, it goes on only once 20 s more are recorded after where it
+     stopped, not as soon as 8 s are loaded: right at the end, every pause of the server stopped it
+     again (on the TV it played at -0:00 behind the newest part, 0.80.13). A recorder slower than the
+     channel never gets 20 s ahead: after 45 s held, 8 s loaded are enough, as before. */
+  var RESERVE = 20, RESERVE_WAIT = 45000;
+  function room(p) {
+    var r = p.live && p.video ? range() : null;
+    return r ? r.end - (p.origin + p.video.currentTime) : Infinity;
   }
   /* The picture can stop on one frame while the sound goes on (seen on the owner's TV, playing a slow
      channel from the recording). When no new frame is decoded while the play time moves on 1.5 s, the
