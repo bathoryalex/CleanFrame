@@ -785,6 +785,12 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.15
+
+- **The recorder's panel folds into a small mark.** Playing from the recording, ▼ brings the banner with only a small *From the recording* mark above its right end (with an amber edge when something is wrong: parts missing, the picture restarted, a part it waits for). ▼ again, with the banner up, unfolds the mark into the panel of tiles, growing out of it (about a third of a second); ▼ once more folds it. The hints say *▼ Details* or *▼ Fewer details*. When the banner goes, the panel folds again.
+- **What the picture waits for no longer sits under the panel.** On the TV the spinner's *The server sends the picture late…* was covered by the recorder's panel. With the panel (or its mark) above the banner, the spinner and its line move up, clear of it.
+- Checked in the browser. Not checked on the TV.
+
 ## 0.80.14
 
 - **The red key's hint while playing from the recording and while paused.** The red key records the channel's programme there too, but the hints under the banner did not say so (they only did watching live). Now the hints playing from the recording read *◀ ▶ 10 seconds · ▶ ❚❚ Pause · ▲ Live · OK Channel list · ● Record · BACK Home*, and paused live they show *● Record* before *BACK Home*. When the row does not fit, *OK Channel list* goes first.

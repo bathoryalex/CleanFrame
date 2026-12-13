@@ -1863,6 +1863,9 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-spin p{padding:12px 28px;font-size:28px}
 @keyframes ltv-turn{to{transform:rotate(360deg)}}
 .ltv-status.is-wait{top:420px}
+/* With the recorder's panel above the banner, what the picture waits for moves up, clear of it (0.80.15). */
+.ltv.has-stats .ltv-status{top:220px}
+.ltv.has-stats .ltv-status.is-wait{top:170px}
 .ltv-ico{width:.8em;height:.8em;margin-right:.35em;vertical-align:-.04em;flex:none}
 .ltv-bcopy b .ltv-ico{margin:0 0 0 .3em;width:.6em;height:.6em;color:#f3c64d}
 .ltv-q.is-warn{background:rgba(229,160,72,.28)}
@@ -1882,6 +1885,16 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .lts-tile b{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .lts-tile small{font-size:17px;opacity:.55;white-space:nowrap}
 .lts-tile.is-warn b{color:#f0b766}
+.ltv-stats{transform-origin:100% 100%}
+.ltv-stats.is-mini{display:flex;align-items:center;gap:12px;padding:10px 22px 10px 16px;border-radius:999px;font-size:20px}
+.ltv-stats.is-mini b{font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
+.ltv-stats.is-mini .ltv-ico{width:26px;height:26px}
+.ltv-stats.is-mini.is-warn{box-shadow:inset 0 0 0 2px #f0b766}
+.ltv-stats.is-mini.is-warn b{color:#f0b766;opacity:1}
+.ltv-stats.is-opening{animation:lts-open 320ms cubic-bezier(.22,1,.28,1)}
+.ltv-stats.is-opening .lts-head,.ltv-stats.is-opening .lts-grid{animation:lts-fade 420ms linear}
+@keyframes lts-open{from{opacity:.6;transform:scale(.22,.3)}to{opacity:1;transform:none}}
+@keyframes lts-fade{0%,40%{opacity:0}100%{opacity:1}}
 .ltv-q{padding:2px 12px;border-radius:9px;background:rgba(246,241,231,.14);font-size:22px;font-weight:600;letter-spacing:.02em;vertical-align:2px}
 .ltv-mark{flex:none;display:flex;width:28px;height:28px;opacity:.7}
 .ltv-mark .ltv-ico{width:28px;height:28px;margin:0}

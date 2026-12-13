@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.14';
+  var APP_VERSION = '0.80.15';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2877,7 +2877,9 @@
      REW play the recording instead (hls.js in a video element); ▶ and FF move on in it, and reaching
      its end, or ▲, goes back to the TV's player, live. */
   function ltCanShift() { var c = lt.now >= 0 ? FI.channel(lt.now) : null; return !!(SHIFT && c && SHIFT.ready(c.url)); }
-  function ltShiftOff() { if (lt.shifted && SHIFT) SHIFT.stopPlaying(); lt.shifted = false; clearInterval(lt.shiftTimer); lt.shiftTimer = null; }
+  /* Whether the banner is on the screen now (as render() decides it for a channel). */
+  function ltBannerUp() { return !lt.recPlay && lt.now >= 0 && !lt.panel && !lt.grid && (Date.now() < lt.banner || lt.st !== 'playing' || !!lt.paused); }
+  function ltShiftOff() { if (lt.shifted && SHIFT) SHIFT.stopPlaying(); lt.shifted = false; lt.statsOpen = false; clearInterval(lt.shiftTimer); lt.shiftTimer = null; }
   /* Once a second the bar and the time behind live move on, without drawing the rest again. */
   function ltShiftTick() {
     var el = ltBannerEl && ltBannerEl.querySelector('.ltv-shift'), html, rp = lt.recPlay;
@@ -3041,10 +3043,10 @@
      the banner, as tiles (a label over a value) instead of a row of sentences (0.80.13). Amber where
      something is wrong; the line at the top says what it waits for, when it waits. */
   function ltStats() {
-    var st, n, tiles = [], m, lost, skip, pic, snd, status = '', warn;
+    var st, n, tiles = [], m, lost, skip, pic, snd, status = '', warn, bads = 0;
     if (!lt.shifted || !SHIFT) return '';
     st = SHIFT.status(); n = SHIFT.freezes(); m = st.miss || {};
-    function tile(label, value, sub, bad) { tiles.push('<span class="lts-tile' + (bad ? ' is-warn' : '') + '"><i>' + esc(label) + '</i><b>' + esc(value) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>'); }
+    function tile(label, value, sub, bad) { if (bad) bads++; tiles.push('<span class="lts-tile' + (bad ? ' is-warn' : '') + '"><i>' + esc(label) + '</i><b>' + esc(value) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>'); }
     tile(T('Recording'), st.speed ? T('{0}×', ltNumText(st.speed, 2)) : '–', T('real time'), st.speed && st.speed < 0.95);
     tile(T('Downloads'), String(st.par || 3), T('side by side'));
     if (st.pace) tile(T('Picture part'), T('{0}×', ltNumText(st.pace, 1)), T('of its length'));
@@ -3059,7 +3061,10 @@
     /* While it waits for the recording, how far it got, so a photo of the screen says why (0.80.7). */
     if (lt.st !== 'playing' && !lt.paused && Date.now() - lt.tunedAt > 5000 && SHIFT.startInfo) status = ltStartWhy().replace(/^: /, '') || T('Waiting for the recording');
     warn = !!status;
-    return '<div class="ltv-stats"><div class="lts-head"><b>' + esc(T('From the recording')) + '</b>' + (warn ? '<span class="lts-status">' + esc(status) + '</span>' : '') + '</div><div class="lts-grid">' + tiles.join('') + '</div></div>';
+    /* Folded, a small mark above the banner says it plays from the recording (amber when something is
+       wrong); ▼ with the banner up unfolds it into the tiles, growing out of the mark (0.80.15). */
+    if (!lt.statsOpen) return '<div class="ltv-stats is-mini' + (warn || bads ? ' is-warn' : '') + '">' + LT_ICON.rec + '<b>' + esc(T('From the recording')) + '</b></div>';
+    return '<div class="ltv-stats' + (Date.now() - (lt.statsAt || 0) < 600 ? ' is-opening' : '') + '"><div class="lts-head"><b>' + esc(T('From the recording')) + '</b>' + (warn ? '<span class="lts-status">' + esc(status) + '</span>' : '') + '</div><div class="lts-grid">' + tiles.join('') + '</div></div>';
   }
   /* A number in the language's own way (1,54 in Hungarian). */
   function ltNumText(x, d) { var t = x.toFixed(d); return S && S.c && S.c.lang === 'hu' ? t.replace('.', ',') : t; }
@@ -3235,7 +3240,7 @@
         if (lt.shifted && (k === 'left' || k === 'right')) { ltSeek(k === 'left' ? -10 : 10); return; }
         if (lt.shifted && k === 'up') { ltGoLive(); return; }
         /* ▼ only brings back the bar and the hints (to see where it plays), without moving. */
-        if (lt.shifted && k === 'down') { ltBanner(); render(); return; }
+        if (lt.shifted && k === 'down') { if (ltBannerUp()) { lt.statsOpen = !lt.statsOpen; lt.statsAt = Date.now(); } ltBanner(); render(); return; }
         if (SHIFT && (k === 'left' || (k === 'right' && lt.paused))) { ltSeek(k === 'left' ? -10 : 10); return; }
         if (k === 'back') ltBackKey();
         else if (k === 'chup') ltZap(1);
@@ -4926,6 +4931,8 @@
       + '<span class="ltv-bmeta">' + (ltMoreAudio() ? '<span class="ltv-q is-audio">' + LT_ICON.audio + esc(ltAudioNow()) + '</span>' : '') + (lt.info ? '<span class="ltv-q">' + esc(ltQuality(lt.info)) + '</span>' : '') + (FI.stalls() ? '<span class="ltv-q is-warn">' + esc(T(FI.stalls() === 1 ? '{0} stall' : '{0} stalls', FI.stalls())) + '</span>' : '') + ltRecChip() + '</span></div>' + ltStats() : '');
     ltBannerEl.className = 'ltv-banner' + (c && !lt.recPlay ? ' is-chan' : '') + (showBanner ? ' is-on' : '');
     ltEl.classList.toggle('has-banner', !!showBanner);
+    if (!showBanner) lt.statsOpen = false;
+    ltEl.classList.toggle('has-stats', !!showBanner && !!ltBannerEl.querySelector('.ltv-stats'));
     ltClockShow(showBanner || !!lt.grid);
 
     if (lt.panel && FI.ready() && !lt.grid) {
@@ -4962,7 +4969,7 @@
       : lt.panel ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span>' + (ltGroups().length > 1 ? '<span><span class="remote-key">◀</span>' + esc(T('Groups')) + '</span>' : '') + '<span><span class="remote-key">▶</span>' + esc(T('Options')) + '</span>'
         + '<span><span class="remote-key">OK</span>' + esc(T('Watch')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + ltRedHint() + '<span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
       /* Playing from the recording, the hints go with the banner (▼ brings both back). */
-      : lt.shifted ? (!showBanner ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.paused ? 'Go on' : 'Pause')) + '</span><span><span class="remote-key">▲</span>' + esc(T('Live')) + '</span><span data-drop="1"><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span>' + ltRedHint() + '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
+      : lt.shifted ? (!showBanner ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span><span data-drop="2"><span class="remote-key">▼</span>' + esc(T(lt.statsOpen ? 'Fewer details' : 'Details')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.paused ? 'Go on' : 'Pause')) + '</span><span><span class="remote-key">▲</span>' + esc(T('Live')) + '</span><span data-drop="1"><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span>' + ltRedHint() + '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
       : lt.paused ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Go on')) + '</span>' + (ltCanShift() ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('10 seconds')) + '</span>' : '') + ltRedHint() + '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>'
       : showBanner ? '<span data-drop="1"><span class="remote-key">CH ±</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Channel list')) + '</span><span><span class="remote-key">GUIDE</span>' + esc(T('Programme table')) + '</span>' + (ltMoreAudio() ? '<span data-drop="2"><span class="remote-key">▶</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">❚❚</span>' + esc(T('Pause')) + '</span>' + (ltCanShift() ? '<span data-drop="3"><span class="remote-key">◀</span>' + esc(T('10 seconds back')) + '</span>' : '') + ltRedHint() + (ltPrev() >= 0 ? '<span class="is-name"><span class="remote-key">BACK</span><span class="ltv-hname">' + esc(FI.channel(ltPrev()).name) + '</span></span><span><span class="remote-key">2× BACK</span>' + esc(T('Home')) + '</span>' : '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>')
       : lt.st === 'failed' || lt.st === 'reading' ? '<span><span class="remote-key">BACK</span>' + esc(T('Home')) + '</span>' : '';

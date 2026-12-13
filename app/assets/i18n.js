@@ -829,6 +829,8 @@ window.CleanFrameI18n = {
     'gap of {0} s ahead': '{0} mp-es lyuk előtte',
     'gaps skipped: {0}': 'átugrott lyukak: {0}',
     'From the recording': 'Felvételről',
+    'Details': 'Részletek',
+    'Fewer details': 'Kevesebb',
     'Recording': 'Felvétel',
     'real time': 'valós idő',
     'Downloads': 'Letöltés',

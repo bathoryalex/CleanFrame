@@ -3007,8 +3007,13 @@ try {
     await current.evaluate(() => { window.__realPlay = HTMLMediaElement.prototype.play; window.__plays = 0; window.__videos = new Set();
       HTMLMediaElement.prototype.play = function () { if (this.classList.contains('ltv-shift-video')) { __plays++; __videos.add(this); return Promise.resolve(); } return __realPlay.call(this); }; });
     await nav('left');
+    await current.waitForFunction(() => !!document.querySelector('.ltv-banner.is-on .ltv-stats.is-mini'), null, { timeout: 8000 });
+    await nav('down');
     await current.waitForFunction(() => [...document.querySelectorAll('.ltv-banner .ltv-stats .lts-status')].some(e => /loaded|Waiting for the recording/.test(e.textContent)), null, { timeout: 12000 });
     check('While it waits for the recording, the banner says how far it got', true);
+    const clear = await current.evaluate(() => { const st = document.querySelector('.ltv-status.is-on .ltv-spin, .ltv-status.is-on p'), pn = document.querySelector('.ltv-banner.is-on .ltv-stats');
+      if (!st || !pn) return { st: !!st, pn: !!pn }; const a = st.getBoundingClientRect(), b = pn.getBoundingClientRect(); return { stBottom: Math.round(a.bottom), panelTop: Math.round(b.top), ok: a.bottom <= b.top - 16 }; });
+    check('What the picture waits for sits clear above the recorder’s panel, not under it', clear.ok === true, clear);
     await current.waitForFunction(() => /did not start playing/.test(document.getElementById('ltvNote').textContent), null, { timeout: 45000 });
     const stuck = await current.evaluate(() => ({ note: document.getElementById('ltvNote').textContent, videos: __videos.size, video: !!document.querySelector('video.ltv-shift-video') }));
     await current.waitForFunction(() => __av.state === 'playing');
@@ -3241,13 +3246,26 @@ try {
     check('A part whose download sends nothing for 12 s is asked for again, and kept', asked[6] === 2 && !lost, { asked: asked[6], miss: st.miss, lastErr: st.lastErr });
     await key(19); await current.waitForTimeout(1000); await key(415);
     await current.waitForFunction(() => !!document.querySelector('video.ltv-shift-video'), null, { timeout: 10000 }).catch(() => {});
-    await current.waitForTimeout(1500); await nav('down'); await current.waitForTimeout(300);
+    await current.waitForTimeout(1500);
+    await current.waitForFunction(() => !document.querySelector('.ltv-banner.is-on'), null, { timeout: 12000 }).catch(() => {});
+    await nav('down'); await current.waitForTimeout(300);
+    const mini = await current.evaluate(() => { const m = document.querySelector('.ltv-banner.is-on .ltv-stats'); return m && { mini: m.classList.contains('is-mini'), tiles: m.querySelectorAll('.lts-tile').length, text: m.textContent, hint: document.querySelector('.ltv-hint').textContent }; });
+    check('▼ once: the banner with only a small “From the recording” mark above it, and a hint that ▼ shows details', mini && mini.mini && !mini.tiles && /From the recording/.test(mini.text) && /▼Details/.test(mini.hint), mini);
+    await current.screenshot({ path: root + '.local/qa/stats-mini.png' });
+    await nav('down'); await current.waitForTimeout(80);
+    const opening = await current.evaluate(() => { const m = document.querySelector('.ltv-banner.is-on .ltv-stats'); return m && { open: !m.classList.contains('is-mini'), anim: getComputedStyle(m).animationName, hint: document.querySelector('.ltv-hint').textContent }; });
+    check('▼ again, with the banner up: the mark unfolds into the panel with an animation', opening && opening.open && opening.anim === 'lts-open' && /▼Fewer details/.test(opening.hint), opening);
+    await current.waitForTimeout(700);
+    await current.screenshot({ path: root + '.local/qa/stats-open.png' });
     const tiles = await current.evaluate(() => [...document.querySelectorAll('.ltv-stats .lts-tile')].map(e => [e.querySelector('i').textContent, e.querySelector('b').textContent, (e.querySelector('small') || {}).textContent || '']));
     const tv = name => (tiles.find(t => t[0] === name) || [])[1] || '';
     check('Playing from the recording, a panel shows how fast it records and how many downloads run side by side', /^[01]\.\d\d×$/.test(tv('Recording')) && +tv('Downloads') > 3 && /^\d\.\d×$/.test(tv('Picture part')), tiles);
     const box = await current.evaluate(() => { const r = e => e && e.getBoundingClientRect(), p = r(document.querySelector('.ltv-stats')), ban = r(document.querySelector('.ltv-banner')), bar = r(document.querySelector('.ltv-banner .ltv-shift')), name = r(document.querySelector('.ltv-bcopy'));
       return { panel: p && [p.left, p.top, p.right, p.bottom], ban: ban.top, banRight: ban.right, bar: bar && [bar.top, bar.bottom], name: name && name.bottom, w: innerWidth }; });
     check('The panel sits above the banner, within the screen; the timeline is in the banner, under the channel’s name', box.panel && box.panel[3] <= box.ban - 8 && box.panel[0] >= 0 && Math.abs(box.panel[2] - box.banRight) < 1 && box.bar && box.bar[0] >= box.name, box);
+    await current.waitForFunction(() => !document.querySelector('.ltv-banner.is-on'), null, { timeout: 9000 }).catch(() => {});
+    await nav('down'); await current.waitForTimeout(300);
+    check('When the banner has gone, ▼ brings it back with the panel folded again', await current.evaluate(() => !!document.querySelector('.ltv-banner.is-on .ltv-stats.is-mini')));
     await nav('back'); await nav('back');
   });
   await run('Live TV: a channel whose server keeps sending late plays from the USB recording, about 30 s behind live', async () => {
@@ -3462,7 +3480,7 @@ try {
     const f2 = await current.evaluate(() => ({ n: FrameShift.freezes(), recovers: __recovers }));
     check('Stuck again soon after: hls.js sets the video up afresh', f2.n === 2 && f2.recovers === 1, f2);
     await current.waitForTimeout(3000);
-    await nav('down'); await current.waitForTimeout(300);
+    for (let i = 0; i < 3 && !(await current.evaluate(() => !!document.querySelector('.ltv-banner.is-on .ltv-stats:not(.is-mini)'))); i++) { await nav('down'); await current.waitForTimeout(300); }
     const f3 = await current.evaluate(() => ({ n: FrameShift.freezes(), playing: !document.querySelector('video.ltv-shift-video').paused, chip: [...document.querySelectorAll('.ltv-stats .lts-tile')].map(e => e.querySelector('i').textContent + ': ' + e.querySelector('b').textContent) }));
     check('Once frames come again it plays on, and the banner counts the restarts', f3.n === 2 && f3.playing && f3.chip.includes('Picture restarted: 2'), f3);
     /* A TV that never counts frames (always 0) is not taken for a stuck picture: live, then ◀ starts a new playback. */
