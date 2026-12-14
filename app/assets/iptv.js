@@ -659,17 +659,19 @@
   function trimSlow() { var k = Object.keys(state.slow); if (k.length > 300) k.slice(0, k.length - 300).forEach(function (u) { delete state.slow[u]; }); }
   /* ---------- the picture's shape (0.80.21) ----------
      As it comes (the TV keeps its shape, with black bars where it does not fit), filling the screen
-     (stretched), or zoomed in by a third (a 4:3 picture sent inside a 16:9 one, a film with bars above
-     and below: its edges are cut off). AVPlay draws in a box; zoom is a box larger than the screen. The
-     browser's video (timeshift, recordings) takes it from a class on the page. */
+     (stretched), or, on Android, zoomed in by a third (a 4:3 picture sent inside a 16:9 one, a film
+     with bars above and below: its edges are cut off). A 16:9 picture looks the same as it comes and
+     filled. Samsung's AVPlay knows letterbox, full screen and its own automatic mode, and its picture box
+     takes no negative place, so it cannot zoom (0.80.22); the box's player is a box larger than the
+     screen. The browser's video (timeshift, recordings) takes it from a class on the page. */
   var SHAPES = ['fit', 'fill', 'zoom'];
-  function shapeOf(url) { return SHAPES.indexOf(state.shape[url]) > 0 ? state.shape[url] : 'fit'; }
+  function zoomable() { return !!window.HomeDeckAndroid || !window.tizen; }
+  function shapes() { return zoomable() ? SHAPES : SHAPES.slice(0, 2); }
+  function shapeOf(url) { return shapes().indexOf(state.shape[url]) > 0 ? state.shape[url] : 'fit'; }
   function shapeAv(a, m) {
-    var ok = m === 'zoom';
-    if (ok) { try { a.setDisplayRect(-320, -180, 2560, 1440); } catch (e) { ok = false; } }
-    if (!ok) a.setDisplayRect(0, 0, 1920, 1080);
+    if (m === 'zoom' && zoomable()) a.setDisplayRect(-320, -180, 2560, 1440); else a.setDisplayRect(0, 0, 1920, 1080);
     try { a.setDisplayMethod(m === 'fill' ? 'PLAYER_DISPLAY_MODE_FULL_SCREEN' : 'PLAYER_DISPLAY_MODE_LETTER_BOX'); } catch (e) { /* older TVs */ }
-    return ok || m !== 'zoom';
+    return true;
   }
   function shapeClass(m) {
     var el = document.documentElement;
@@ -685,7 +687,7 @@
   /* -> false when this TV's player would not zoom. */
   function setShape(n, m) {
     var c = channel(n);
-    if (!c || SHAPES.indexOf(m) < 0) return true;
+    if (!c || shapes().indexOf(m) < 0) return true;
     if (m === 'fit') delete state.shape[c.url]; else state.shape[c.url] = m;
     persist();
     /* Only the channel playing changes on the screen. */
@@ -1001,7 +1003,7 @@
        much of it is in (0-100, -1 when it is not loading). */
     slowCount: function () { return state.buf ? 0 : Object.keys(state.slow).length; },
     isSlow: function (url) { return !state.buf && !!state.slow[url]; },
-    shape: function (n) { var c = channel(n); return c ? shapeOf(c.url) : 'fit'; }, setShape: setShape, useShape: useShape,
+    shape: function (n) { var c = channel(n); return c ? shapeOf(c.url) : 'fit'; }, shapes: shapes, setShape: setShape, useShape: useShape,
     checking: function () { return !upOff; }, setChecking: function (on) { upOff = !on; try { if (upOff) localStorage.setItem(OFF_KEY, '1'); else localStorage.removeItem(OFF_KEY); } catch (e) { /* this session only */ } },
     down: down, upMark: upMark, checkUp: checkUp, checkNow: checkNow, onUp: function (fn) { upHear = fn; }, _up: function () { return up; },
     /* By hand, from the channel's options: play it from the recording (or no longer). */

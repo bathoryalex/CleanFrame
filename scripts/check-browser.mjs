@@ -2297,52 +2297,62 @@ try {
     await key(405);
     await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
     await current.waitForFunction(() => FrameIPTV.guide().state === 'ready', null, { timeout: 15000 });
-    /* Search */
+    /* Search: over Live TV, with its own keyboard; the channel plays on behind it. */
     await nav('up');
     for (let i = 0; i < 4 && !(await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus'))); i++) await nav('right');
     check('A round Search button sits right of the group tabs, with its hint', await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus .ltv-ico') && /Search channels and programmes/.test(document.querySelector('.ltv-hint').textContent)));
-    const CH = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÖŐÚÜŰabcdefghijklmnopqrstuvwxyzáéíóöőúüű0123456789 -\'&+';
-    const search = async text => {
+    const KEYS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    const type = async text => { for (const c of text) await act('livetv.findkey.' + (c === ' ' ? 36 : KEYS.indexOf(c))); };
+    const rows = () => current.evaluate(() => [...document.querySelectorAll('.ltv-find .ltf-row')].map(r => ({ name: r.querySelector('b').textContent, note: (r.querySelector('i') || {}).textContent || '', chan: r.classList.contains('is-chan'), focus: r.classList.contains('is-focus') })));
+    const openFind = async () => {
+      if (!(await current.evaluate(() => !!document.querySelector('.ltv.has-panel')))) await nav('ok');
+      for (let i = 0; i < 6 && !(await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus'))); i++) await nav('up');
       await nav('ok');
-      await current.waitForFunction(() => ShoreQA.where().view === 'wifitype');
-      for (let i = 0; i < 30; i++) await act('wifi.act.0');
-      for (const c of text) await act('wifi.char.' + CH.indexOf(c));
-      await act('wifi.act.1');
-      await current.waitForFunction(() => ShoreQA.where().view === 'livetv' && document.querySelector('.ltv-pick.is-on .ltp-find'));
+      await current.waitForFunction(() => document.querySelector('.ltv-find.is-on'));
+      await act('livetv.findkey.38');
     };
-    const rows = () => current.evaluate(() => [...document.querySelectorAll('.ltp-find .ltp-row')].map(r => ({ name: r.querySelector('b').textContent, note: (r.querySelector('i') || {}).textContent || '', chan: r.classList.contains('is-chan'), focus: r.classList.contains('is-focus') })));
+    await current.evaluate(() => { __av.calls = []; });
     await nav('ok');
-    const kb = await current.evaluate(() => ({ view: ShoreQA.where().view, text: document.body.innerText }));
-    check('OK opens the keyboard to search, with a Search key', kb.view === 'wifitype' && /Search channels and programmes/.test(kb.text) && /A channel or a programme/.test(kb.text) && /\bSearch\b/.test(kb.text), kb.text.slice(0, 300));
-    for (const c of 'harb') await act('wifi.char.' + CH.indexOf(c));
-    await act('wifi.act.1');
-    await current.waitForFunction(() => ShoreQA.where().view === 'livetv' && document.querySelector('.ltv-pick.is-on .ltp-find'));
+    await current.waitForFunction(() => document.querySelector('.ltv-find.is-on'));
+    const opened = await current.evaluate(() => ({ view: ShoreQA.where().view, text: document.querySelector('.ltv-find').textContent, keys: document.querySelectorAll('.ltv-find .ltf-key').length, panel: getComputedStyle(document.querySelector('.ltv-panel')).display, calls: __av.calls.slice() }));
+    check('OK opens Search over Live TV: a field and a keyboard of its own, the channel playing on', opened.view === 'livetv' && opened.keys === 39 && opened.panel === 'none' && !opened.calls.includes('stop') && /A channel or a programme/.test(opened.text) && /Type a channel’s name or a programme’s title/.test(opened.text), opened);
+    await type('harb');
     let r = await rows();
-    check('The programme guide is searched from now on: on now first, then later, each with its channel', r.length === 2 && r.every(x => x.name === 'Harbour Story' && !x.chan) && /^On now · Film Plus$/.test(r[0].note) && /^Today \d?\d:\d\d · Film Plus$/.test(r[1].note), r);
-    await current.waitForTimeout(150);
+    check('Every key finds again: the programme guide from now on, on now first, then later, each with its channel', r.length === 2 && r.every(x => x.name === 'Harbour Story' && !x.chan) && /^On now · Film Plus$/.test(r[0].note) && /^Today \d?\d:\d\d · Film Plus$/.test(r[1].note)
+      && await current.evaluate(() => document.querySelector('.ltf-text').textContent === 'harb'), r);
+    await nav('right', 'right', 'right', 'right', 'right', 'right');
+    check('▶ from the keyboard’s right edge goes to the results', (await rows())[0].focus && await current.evaluate(() => /Keyboard/.test(document.querySelector('.ltv-hint').textContent)));
+    await current.waitForTimeout(250);
     await current.screenshot({ path: out + 'livetv-search.png' });
-    await nav('back');
-    await search('evening news');
+    await nav('left');
+    check('◀ goes back to the keyboard', await current.evaluate(() => !!document.querySelector('.ltf-key.is-focus') && !document.querySelector('.ltf-row.is-focus')));
+    await act('livetv.findkey.38');
+    await type('evening news');
     r = await rows();
     check('Accents and capitals do not matter', r.length === 1 && r[0].name === 'Évening Néws', r);
+    await act('livetv.findkey.37');
+    check('Delete takes the last letter back', await current.evaluate(() => document.querySelector('.ltf-text').textContent === 'evening new'));
     await nav('back');
-    await search('plus');
+    check('Back closes Search, back on its button; the text stays for the next time', await current.evaluate(() => !document.querySelector('.ltv-find.is-on') && !!document.querySelector('.ltv-findbtn.is-focus')));
+    await nav('ok');
+    await current.waitForFunction(() => document.querySelector('.ltv-find.is-on'));
+    check('…and is there again', await current.evaluate(() => document.querySelector('.ltf-text').textContent === 'evening new'));
+    await act('livetv.findkey.38');
+    await type('plus');
     r = await rows();
     check('A channel’s name comes first, with what is on', r.length >= 1 && r[0].chan && r[0].name === 'Film Plus' && /On now: Harbour Story/.test(r[0].note), r);
-    await nav('ok');
+    await act('livetv.findrow.0');
     await current.waitForFunction(() => /film\.m3u8$/.test(__av.url) && __av.calls.includes('play'));
-    check('OK on a channel watches it', await current.evaluate(() => !document.querySelector('.ltv-pick.is-on')));
-    await nav('ok');
-    for (let i = 0; i < 6 && !(await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus'))); i++) await nav('up');
-    await search('ocean');
+    check('OK on a channel watches it, and Search closes', await current.evaluate(() => !document.querySelector('.ltv-find.is-on')));
+    await openFind();
+    await type('ocean');
     r = await rows();
     check('Nothing matches in a channel’s name: only the programme', r.length === 1 && r[0].name === 'Ocean Friends' && /Kids Zone/.test(r[0].note), r);
-    await nav('ok');
-    const later = await current.evaluate(() => ({ pick: !!document.querySelector('.ltv-pick.is-on .ltp-find'), opts: document.querySelector('.ltv-pick.is-on') ? document.querySelector('.ltv-pick.is-on').textContent : '', reminded: FrameIPTV.reminders().some(x => x.t === 'Ocean Friends') }));
-    if (/Remind me/.test(later.opts) && !later.pick) {
+    await nav(...Array(6).fill('right'), 'ok');
+    if (await current.evaluate(() => !!document.querySelector('.ltv-pick.is-on'))) {
       await nav('ok');
-      check('OK on a programme to come offers its options; a reminder goes back to the results with a bell', await current.evaluate(() => FrameIPTV.reminders().some(x => x.t === 'Ocean Friends') && !!document.querySelector('.ltp-find .ltp-row.is-focus .ltp-tick .ltv-ico')));
-    } else check('OK on a programme to come sets a reminder, marked with a bell', later.reminded && later.pick && await current.evaluate(() => !!document.querySelector('.ltp-find .ltp-row.is-focus .ltp-tick .ltv-ico')), later);
+      check('OK on a programme to come offers its options; a reminder goes back to Search with a bell', await current.evaluate(() => FrameIPTV.reminders().some(x => x.t === 'Ocean Friends') && !!document.querySelector('.ltv-find.is-on .ltf-row.is-focus .ltf-mark .ltv-ico')));
+    } else check('OK on a programme to come sets a reminder, marked with a bell', await current.evaluate(() => FrameIPTV.reminders().some(x => x.t === 'Ocean Friends') && !!document.querySelector('.ltv-find.is-on .ltf-row.is-focus .ltf-mark .ltv-ico')));
     await nav('back');
     if (await current.evaluate(() => !!document.querySelector('.ltv-pick.is-on'))) await nav('back');
     /* The picture's shape, from the channel's options */
@@ -2366,10 +2376,12 @@ try {
     await current.evaluate(() => { __av.calls = []; });
     await nav('ok');
     check('OK fills the screen, at once, and the options stay open', (await menu()).includes('Picture: fill the screen') && await current.evaluate(() => __av.calls.includes('method PLAYER_DISPLAY_MODE_FULL_SCREEN') && document.documentElement.classList.contains('ltv-shape-fill')), await current.evaluate(() => __av.calls));
+    check('…saying that only a picture that is not 16:9 changes', await current.evaluate(() => /Only a picture that is not 16:9 changes/.test(document.querySelector('.ltv-note').textContent)));
     await current.evaluate(() => { __av.calls = []; });
     await nav('ok');
-    check('Again zooms in: the picture’s box is a third larger than the screen', (await menu()).includes('Picture: zoomed in') && await current.evaluate(() => __av.calls.includes('rect -320,-180,2560,1440') && __av.calls.includes('method PLAYER_DISPLAY_MODE_LETTER_BOX') && document.documentElement.classList.contains('ltv-shape-zoom')), await current.evaluate(() => __av.calls));
-    check('The channel keeps it', await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).shape['http://find.example/film.m3u8'] === 'zoom'));
+    check('The TV’s player cannot zoom: again goes back to as it comes', (await menu()).includes('Picture: as it comes') && await current.evaluate(() => __av.calls.join('|') === 'rect 0,0,1920,1080|method PLAYER_DISPLAY_MODE_LETTER_BOX' && !/ltv-shape/.test(document.documentElement.className)), await current.evaluate(() => __av.calls));
+    await nav('ok');
+    check('The channel keeps it', await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).shape['http://find.example/film.m3u8'] === 'fill'));
     await nav('back', 'back');
     await current.evaluate(() => { __av.calls = []; });
     await nav('ok');
@@ -2383,9 +2395,10 @@ try {
     await openMenu('Sample News');
     await pickItem(/^Sleep timer/);
     await nav('ok');
-    check('OK sets the sleep timer to 30 minutes, with the time it ends', (await menu()).some(t => /^Sleep timer: 30 min, until \d?\d:\d\d$/.test(t)), await menu());
+    check('OK sets the sleep timer to 30 minutes, with the time it ends, and says so', (await menu()).some(t => /^Sleep timer: 30 min \(\d?\d:\d\d\)$/.test(t)) && await current.evaluate(() => /The TV turns off at \d?\d:\d\d/.test(document.querySelector('.ltv-note').textContent)), await menu());
     await nav('ok', 'ok', 'ok', 'ok');
-    check('…then 60, 90, 120, the end of the programme on now (with its name), and off', /^Sleep timer: at the end of Évening Néws \(\d?\d:\d\d\)$/.test((await menu()).find(t => /^Sleep/.test(t))), await menu());
+    check('…then 60, 90, 120 and the end of the programme on now, short enough for one line; the note names it', /^Sleep timer: end of the programme \(\d?\d:\d\d\)$/.test((await menu()).find(t => /^Sleep/.test(t)))
+      && await current.evaluate(() => /when Évening Néws ends/.test(document.querySelector('.ltv-note').textContent) && [...document.querySelectorAll('.ltv-mi')].every(e => e.offsetHeight >= 62)), await menu());
     await nav('ok');
     check('…and off again', (await menu()).includes('Sleep timer: off'));
     await nav('ok');

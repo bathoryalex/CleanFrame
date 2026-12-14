@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.21';
+  var APP_VERSION = '0.80.22';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2728,7 +2728,7 @@
     if (was && was.url !== c.url) { lt.prev = was.url; lt.prevG = lt.pg; }
     ltBackCancel();
     ltSmoothStop();
-    lt.now = n; lt.pg = g; lt.st = 'loading'; lt.why = ''; lt.panel = false; lt.menu = null; lt.grid = null; lt.pick = null; lt.info = null; lt.audio = null; lt.tunedAt = Date.now(); lt.radio = FI.radioGuess(n); ltSongStop();
+    lt.now = n; lt.pg = g; lt.st = 'loading'; lt.why = ''; lt.panel = false; lt.menu = null; lt.grid = null; lt.pick = null; lt.find = null; lt.info = null; lt.audio = null; lt.tunedAt = Date.now(); lt.radio = FI.radioGuess(n); ltSongStop();
     ltUnpause();
     ltShiftOff();
     FI.remember(n);
@@ -3252,7 +3252,7 @@
     clearTimeout(lt.bannerTimer); lt.bannerTimer = null; lt.banner = 0;
     clearTimeout(lt.slowTimer); lt.slowTimer = null; ltUnpause(); lt.resumed = 0;
   }
-  function ltLeave() { ltBackCancel(); ltHalt(); pop(); }
+  function ltLeave() { ltBackCancel(); ltHalt(); lt.find = null; pop(); }
   /* ---------- Back: the channel before, or Home ----------
      While watching, Back goes to the channel watched before (and Back again, a moment later, comes
      back: two channels in turn); two quick presses go Home. So one press waits LT_TWICE ms for a
@@ -3296,6 +3296,7 @@
       if (k === 'red') { ltRedKey(); return; }
       /* A programme's options open over the table. */
       if (lt.pick && lt.pick.kind === 'prog') { ltPickKey(k); return; }
+      if (lt.find) { ltFindNav(k); return; }
       if (lt.grid) { ltGridKey(k); return; }
       if (lt.pick) { ltPickKey(k); return; }
       if (k === 'guide') { ltOpenGrid(); return; }
@@ -3365,6 +3366,8 @@
       else if (z === 'ltmenu') { lt.menu.i = i; this.key(t, 'ok'); }
       else if (z === 'ltrecbtn') { lt.col = 'recbtn'; this.key(t, 'ok'); }
       else if (z === 'ltfindbtn') { lt.col = 'findbtn'; this.key(t, 'ok'); }
+      else if (z === 'ltfkey' && lt.find) { lt.find.zone = 'kb'; lt.find.k = i; ltFindNav('ok'); }
+      else if (z === 'ltfrow' && lt.find) { lt.find.zone = 'res'; lt.find.i = i; ltFindKey(); }
       else if (z === 'ltalert') this.key(t, i === 2 ? 'right' : i ? 'back' : 'ok');
       else if (z === 'ltsleep') this.key(t, i ? 'back' : 'ok');
       else if (z === 'ltgrid') { lt.grid.row = Math.floor(i / 1000); lt.grid.t = lt.grid.cells[i] || lt.grid.t; this.key(t, 'ok'); }
@@ -3401,11 +3404,11 @@
     }
   }
   /* The picture's shape for a channel (assets/iptv.js): as it comes, filling the screen, or zoomed in. */
-  var LT_SHAPES = ['fit', 'fill', 'zoom'];
   function ltShapeName(m) { return T(m === 'fill' ? 'fill the screen' : m === 'zoom' ? 'zoomed in' : 'as it comes'); }
   function ltNextShape(n) {
-    var m = LT_SHAPES[(LT_SHAPES.indexOf(FI.shape(n)) + 1) % LT_SHAPES.length];
-    if (!FI.setShape(n, m)) ltNote(T('This TV does not zoom the picture'));
+    var all = FI.shapes(), m = all[(all.indexOf(FI.shape(n)) + 1) % all.length];
+    FI.setShape(n, m);
+    if (m === 'fill' && n === lt.now) ltNote(T('Only a picture that is not 16:9 changes'));
   }
   /* A channel of one's own leaves the list; the one playing stops when it is the one removed. Channels
      after it move up by one. */
@@ -3434,7 +3437,6 @@
     lt.back = null;
     if (b.n >= 0) ltTune(b.n, b.pg); else lt.st = 'list';
     lt.panel = true; lt.col = b.col || 'channels'; lt.g = clamp(b.g, 0, ltGroups().length - 1); lt.i = b.i; lt.banner = 0;
-    if (lt.findShow) { lt.findShow = false; ltOpenFind(lt.findText); }
   }
 
   /* ---------- the group tabs, arranged by hand ----------
@@ -3588,10 +3590,11 @@
   function ltPickKey(k) {
     var p = lt.pick, max = p.opts.length - 1, i, l;
     /* A programme's options opened from the search results go back to them. */
-    if (p.kind === 'prog' && p.back && (k === 'back' || k === 'ok')) {
+    /* A programme's options opened from Search go back to it (refreshed); Watch closes it. */
+    if (p.kind === 'prog' && p.find && (k === 'back' || k === 'ok')) {
       i = p.opts[p.i].id;
-      if (k === 'ok') ltProgKey(k);
-      if (k === 'back' || i !== 'watch') { p.back.opts = ltFindOpts(p.back.q); lt.pick = p.back; }
+      if (k === 'ok') ltProgKey(k); else lt.pick = null;
+      if (lt.find) { if (i === 'watch' && k === 'ok') lt.find = null; else ltFindRun(); }
       return;
     }
     if (max < 0 && k !== 'back' && k !== 'guide') return;
@@ -3605,7 +3608,6 @@
     else if (p.kind === 'sets') ltSetPickKey(k);
     else if (p.kind === 'prog') ltProgKey(k);
     else if (p.kind === 'audio') { if (k === 'ok') ltChooseSound(p); }
-    else if (p.kind === 'find') ltFindKey(k);
     else if (k === 'right') {
       l = ltLetter(p.opts[p.i]);
       for (i = p.i + 1; i <= max && (!ltLetter(p.opts[i]) || ltLetter(p.opts[i]) === l); i++);
@@ -3729,10 +3731,49 @@
   var LT_FOLD = { 'á': 'a', 'à': 'a', 'â': 'a', 'ä': 'a', 'ã': 'a', 'å': 'a', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e', 'í': 'i', 'ì': 'i', 'î': 'i', 'ï': 'i', 'ó': 'o', 'ò': 'o', 'ô': 'o', 'ö': 'o', 'ő': 'o', 'õ': 'o', 'ø': 'o',
     'ú': 'u', 'ù': 'u', 'û': 'u', 'ü': 'u', 'ű': 'u', 'ç': 'c', 'č': 'c', 'ć': 'c', 'š': 's', 'ś': 's', 'ž': 'z', 'ź': 'z', 'ż': 'z', 'ñ': 'n', 'ń': 'n', 'ł': 'l', 'ý': 'y', 'ř': 'r', 'ě': 'e', 'ţ': 't', 'ș': 's', 'ț': 't', 'ă': 'a' };
   function ltFold(x) { return String(x || '').toLowerCase().replace(/[^\u0000-\u007f]/g, function (ch) { return LT_FOLD[ch] || ch; }).replace(/\s+/g, ' ').trim(); }
+  /* Search opens over Live TV, the channel playing on behind it: a field, a keyboard of its own (letters
+     and digits: accents need no keys, they do not count) and the results beside it, found again with every
+     key. ▶ from the keyboard's right edge goes to the results, ◀ back. Back closes it; the text stays for
+     the next time. */
+  var LT_KEYS = 'abcdefghijklmnopqrstuvwxyz0123456789'.split('').concat(['space', 'del', 'clear']), LT_KCOLS = 6, LT_FIND_ROWS = 10;
   function ltFind() {
-    lt.back = { n: lt.now, pg: lt.pg, g: lt.g, i: lt.i, col: 'findbtn' };
-    ltHalt();
-    push({ id: 'wifitype', field: 'ltfind', draft: lt.findText || '', chars: NAME_CHARS, max: 30, f: { zone: 'char', ci: 0, ai: 1 } });
+    var q = lt.findText || '';
+    lt.menu = null;
+    lt.find = { q: q, zone: 'kb', k: 0, i: 0, opts: [] };
+    ltFindRun();
+  }
+  function ltFindRun() { var f = lt.find; f.opts = ltFindOpts(f.q); f.i = clamp(f.i, 0, Math.max(0, f.opts.length - 1)); if (!f.opts.length) f.zone = 'kb'; }
+  function ltFindClose() { lt.findText = lt.find.q; lt.find = null; lt.col = 'findbtn'; }
+  /* The keyboard: six columns of letters and digits, then Space, Delete and Clear, two columns wide each. */
+  function ltKeyMove(k, d) {
+    var r = k < 36 ? Math.floor(k / LT_KCOLS) : 6, c = k < 36 ? k % LT_KCOLS : (k - 36) * 2;
+    if (d === 'up') return r === 0 ? k : r === 6 ? 30 + c : k - LT_KCOLS;
+    if (d === 'down') return r === 6 ? k : r === 5 ? 36 + Math.floor(c / 2) : k + LT_KCOLS;
+    if (d === 'left') return r === 6 ? (k > 36 ? k - 1 : k) : c > 0 ? k - 1 : k;
+    return r === 6 ? (k < 38 ? k + 1 : -1) : c < LT_KCOLS - 1 ? k + 1 : -1;
+  }
+  function ltFindNav(k) {
+    var f = lt.find, key, nx;
+    if (k === 'back') { ltFindClose(); return; }
+    if (f.zone === 'res') {
+      if (k === 'up' || k === 'down') f.i = clamp(f.i + (k === 'up' ? -1 : 1), 0, f.opts.length - 1);
+      else if (k === 'chup' || k === 'chdown') f.i = clamp(f.i + (k === 'chup' ? -LT_FIND_ROWS : LT_FIND_ROWS), 0, f.opts.length - 1);
+      else if (k === 'left') f.zone = 'kb';
+      else if (k === 'ok') ltFindKey();
+      return;
+    }
+    if (k === 'up' || k === 'down' || k === 'left' || k === 'right') {
+      nx = ltKeyMove(f.k, k);
+      if (nx < 0) { if (f.opts.length) f.zone = 'res'; } else f.k = nx;
+      return;
+    }
+    if (k !== 'ok') return;
+    key = LT_KEYS[f.k];
+    if (key === 'del') f.q = f.q.slice(0, -1);
+    else if (key === 'clear') f.q = '';
+    else if (f.q.length < 30) f.q = (f.q + (key === 'space' ? ' ' : key)).replace(/^\s+/, '').replace(/\s{2,}/g, ' ');
+    f.i = 0;
+    ltFindRun();
   }
   function ltFindOpts(q) {
     var want = ltFold(q), all = (ltGroups()[ltAll()] || { list: [] }).list, now = Date.now(), chans = [], progs = [];
@@ -3741,44 +3782,55 @@
       var c = FI.channel(n), on;
       if (!c) return;
       if (ltFold(c.name).indexOf(want) >= 0) { on = FI.onAir(n); chans.push({ n: n, name: c.name, note: on && on.now ? T('On now: {0}', on.now.t) : T('Channel') }); }
-      FI.schedule(n, now, now + 8 * 86400000).forEach(function (p) {
+      /* Programmes from the second letter on: one letter is in nearly every title. */
+      if (want.length > 1) FI.schedule(n, now, now + 8 * 86400000).forEach(function (p) {
         if (p.e > now && ltFold(p.t).indexOf(want) >= 0) progs.push({ n: n, p: { s: p.s, e: p.e, t: p.t, d: p.d || '' }, name: p.t, note: (p.s <= now ? T('On now') : ltDayName(p.s) + ' ' + ltClock(p.s)) + ' · ' + c.name });
       });
     });
     progs.sort(function (a, b) { return a.p.s - b.p.s || ltCollate(a.note, b.note); });
     return chans.slice(0, 20).concat(progs).slice(0, LT_FIND_MAX);
   }
-  function ltOpenFind(q) { lt.pick = { kind: 'find', q: q, opts: ltFindOpts(q), i: 0 }; }
-  function ltFindKey(k) {
-    var pk = lt.pick, o = pk.opts[pk.i], gs, g;
-    if (k !== 'ok' || !o) return;
+  function ltFindKey() {
+    var f = lt.find, o = f.opts[f.i], gs, g;
+    if (!o) return;
     if (o.p && o.p.s > Date.now()) {
-      if (recOn()) { ltOpenProgOpts(o.n, o.p); lt.pick.back = pk; }
+      if (recOn()) { ltOpenProgOpts(o.n, o.p); lt.pick.find = true; }
       else { FI.toggleRemind(o.n, o.p); ltNote(T(FI.reminded(o.n, o.p.s) ? 'Reminder set: {0}' : 'Reminder taken back: {0}', o.p.t)); }
       return;
     }
-    lt.pick = null;
+    lt.findText = f.q; lt.find = null;
     gs = ltGroups();
     g = gs[lt.pg] && ltPos(gs[lt.pg].list, o.n) >= 0 ? lt.pg : ltAll();
     ltTune(o.n, g);
   }
-  function ltFindOk() { var o = lt.pick.opts[lt.pick.i]; return o && o.p && o.p.s > Date.now() ? T(recOn() ? 'Remind or record' : FI.reminded(o.n, o.p.s) ? 'No reminder' : 'Remind me') : T('Watch'); }
-  function ltRenderFind(p) {
-    var first, html = '', i, o, now = Date.now(), c, mark;
-    p.i = clamp(p.i, 0, Math.max(0, p.opts.length - 1));
-    first = clamp(p.i - Math.floor(PICK_ROWS / 2), 0, Math.max(0, p.opts.length - PICK_ROWS));
-    for (i = first; i < Math.min(p.opts.length, first + PICK_ROWS); i++) {
-      o = p.opts[i]; c = FI.channel(o.n);
-      mark = !o.p ? LT_ICON.tv : c && recOn() && REC.planned(c.url, o.p.s) ? LT_ICON.rec : FI.reminded(o.n, o.p.s) ? LT_ICON.bell : o.p.s <= now ? LT_ICON.play : '';
-      html += '<div class="ltp-row' + (i === p.i ? ' is-focus' : '') + (o.p ? ' is-prog' : ' is-chan') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.pick.' + i + '"><span class="ltp-tick">' + mark + '</span>'
-        + '<b>' + esc(o.name) + '</b>' + (o.note ? '<i>' + esc(o.note) + '</i>' : '') + '</div>';
+  function ltFindOk() { var f = lt.find, o = f && f.opts[f.i]; return o && o.p && o.p.s > Date.now() ? T(recOn() ? 'Remind or record' : FI.reminded(o.n, o.p.s) ? 'No reminder' : 'Remind me') : T('Watch'); }
+  function ltFindHint() {
+    var f = lt.find, k = '<span class="remote-key">', out;
+    if (f.zone === 'res') out = '<span>' + k + '▲ ▼</span>' + esc(T('Choose')) + '</span><span>' + k + 'OK</span>' + esc(ltFindOk()) + '</span><span>' + k + '◀</span>' + esc(T('Keyboard')) + '</span>';
+    else out = '<span>' + k + 'OK</span>' + esc(T('Type it')) + '</span>' + (f.opts.length ? '<span>' + k + '▶</span>' + esc(T('Results')) + '</span>' : '');
+    return out + '<span>' + k + 'BACK</span>' + esc(T('Close')) + '</span>';
+  }
+  var ltFindEl = null;
+  function ltRenderFind() {
+    var f = top().id === 'livetv' ? lt.find : null, el = ltFindEl, keys = '', rows = '', first, i, o, c, mark, now = Date.now(), lab;
+    if (!el) { el = ltFindEl = document.createElement('div'); el.className = 'ltv-find'; ltEl.appendChild(el); }
+    if (!f) { if (el._on) { el._on = false; el.className = 'ltv-find'; setHTML(el, ''); } return; }
+    for (i = 0; i < LT_KEYS.length; i++) {
+      lab = LT_KEYS[i] === 'space' ? T('Space') : LT_KEYS[i] === 'del' ? '⌫' : LT_KEYS[i] === 'clear' ? T('Clear all') : LT_KEYS[i];
+      keys += '<span class="ltf-key' + (i >= 36 ? ' is-wide' : '') + (f.zone === 'kb' && i === f.k ? ' is-focus' : '') + '" data-z="ltfkey" data-i="' + i + '" data-action="livetv.findkey.' + i + '"' + (LT_KEYS[i] === 'del' ? ' aria-label="' + esc(T('Delete last')) + '"' : '') + '>' + esc(lab) + '</span>';
     }
-    setHTML(ltPickEl, '<div class="ltp-card ltp-find"><div class="ltp-head"><span class="ltv-logo ltp-findico">' + LT_ICON.find + '</span><div><p>' + esc(T('Search')) + '</p><h2>„' + esc(p.q) + '”</h2></div>'
-      + (p.opts.length ? '<span class="ltp-count">' + esc(T('{0} of {1}', p.i + 1, p.opts.length)) + '</span>' : '') + '</div>'
-      + (p.opts.length ? '<div class="ltp-list">' + html + '</div>' : '<p class="ltp-empty">' + esc(T(FI.guide().state === 'loading' ? 'Nothing found yet: the programme guide is still being read.' : 'No channel or programme with this in its name.')) + '</p>')
-      + '<p class="ltp-note">' + esc(T('Channel names, and programme titles from now on.')) + '</p></div>');
-    ltPickEl._on = true;
-    ltPickEl.className = 'ltv-pick is-on';
+    first = clamp(f.i - Math.floor(LT_FIND_ROWS / 2), 0, Math.max(0, f.opts.length - LT_FIND_ROWS));
+    for (i = first; i < Math.min(f.opts.length, first + LT_FIND_ROWS); i++) {
+      o = f.opts[i]; c = FI.channel(o.n);
+      mark = !o.p ? LT_ICON.tv : c && recOn() && REC.planned(c.url, o.p.s) ? LT_ICON.rec : FI.reminded(o.n, o.p.s) ? LT_ICON.bell : o.p.s <= now ? LT_ICON.play : '';
+      rows += '<div class="ltf-row' + (o.p ? ' is-prog' : ' is-chan') + (f.zone === 'res' && i === f.i ? ' is-focus' : '') + '" data-z="ltfrow" data-i="' + i + '" data-action="livetv.findrow.' + i + '"><span class="ltf-mark">' + mark + '</span>'
+        + '<b>' + esc(o.name) + '</b><i>' + esc(o.note) + '</i></div>';
+    }
+    setHTML(el, '<div class="ltf-side"><div class="ltf-field">' + LT_ICON.find + '<span class="ltf-text">' + (f.q ? esc(f.q) : '<em>' + esc(T('A channel or a programme')) + '</em>') + '<span class="ltf-caret' + (f.zone === 'kb' ? ' is-on' : '') + '"></span></span></div>'
+      + '<div class="ltf-keys">' + keys + '</div><p class="ltf-note">' + esc(T('Accents and capitals do not matter.')) + '</p></div>'
+      + '<div class="ltf-res"><div class="ltf-head">' + esc(T('Channels and programmes')) + (f.opts.length ? '<span>' + esc(f.zone === 'res' ? T('{0} of {1}', f.i + 1, f.opts.length) : String(f.opts.length)) + '</span>' : '') + '</div>'
+      + (f.opts.length ? '<div class="ltf-list">' + rows + '</div>' : '<p class="ltf-empty">' + esc(T(!f.q ? 'Type a channel’s name or a programme’s title.' : FI.guide().state === 'loading' ? 'Nothing found yet: the programme guide is still being read.' : 'No channel or programme with this in its name.')) + '</p>') + '</div>');
+    if (!el._on) { el._on = true; el.className = 'ltv-find is-on'; }
   }
   /* The Search button: a round one right of the group tabs, before Recordings. */
   var ltFindBtnEl = null;
@@ -3798,7 +3850,7 @@
   function ltSleepName() {
     var s = lt.sleep;
     if (!s) return T('off');
-    return s.prog ? T('at the end of {0} ({1})', s.prog, ltClock(s.at)) : T('{0} min, until {1}', s.min, ltClock(s.at));
+    return s.prog ? T('end of the programme ({0})', ltClock(s.at)) : T('{0} min ({1})', s.min, ltClock(s.at));
   }
   /* The next choice: off → 30 → 60 → 90 → 120 → the programme's end → off. */
   function ltNextSleep() {
@@ -3807,6 +3859,7 @@
     else if (i < LT_SLEEP.length - 1) lt.sleep = { min: LT_SLEEP[i + 1], at: now + LT_SLEEP[i + 1] * 60000 };
     else { p = ltSleepEnd(); lt.sleep = p ? { prog: p.t, at: p.e } : null; }
     ltSleepArm();
+    ltNote(!lt.sleep ? T('Sleep timer off') : lt.sleep.prog ? T('The TV turns off at {0}, when {1} ends', ltClock(lt.sleep.at), lt.sleep.prog) : T('The TV turns off at {0}', ltClock(lt.sleep.at)));
   }
   function ltSleepArm() {
     clearInterval(ltSleepTimer); ltSleepTimer = null;
@@ -3907,7 +3960,7 @@
   /* Which channel and programme the red key means where the focus is now. */
   function ltRedTarget() {
     var gr = lt.grid, n, list;
-    if (lt.pick || lt.menu || lt.moving) return null;
+    if (lt.pick || lt.menu || lt.moving || lt.find) return null;
     if (gr) { n = ltGridList()[gr.row]; return n === undefined ? null : { n: n, p: ltGridAt(n, gr.t) }; }
     if (lt.panel) { if (lt.col !== 'channels') return null; list = (ltGroups()[lt.g] || { list: [] }).list; return list[lt.i] === undefined ? null : { n: list[lt.i] }; }
     return lt.now >= 0 ? { n: lt.now } : null;
@@ -4914,7 +4967,6 @@
         else if (f.ai === 1 && t.field === 'swname') { if (saveSwitchName(t)) pop(); }
         else if (f.ai === 1 && t.field === 'calname') { FC.rename(t.target, t.draft); pop(); }
         else if (f.ai === 1 && t.field === 'ltname') { FI.rename(t.target, t.draft); pop(); }
-        else if (f.ai === 1 && t.field === 'ltfind') { lt.findText = t.draft.trim(); lt.findShow = !!lt.findText; pop(); }
         else if (f.ai === 1 && t.field === 'lttab') { ltSaveTabName(t); pop(); }
         else if (f.ai === 1 && t.field === 'ltset') { if (ltSaveSet(t)) pop(); }
         else if (f.ai === 1 && t.field === 'bkpass') { commitBkPass(t); }
@@ -5176,9 +5228,9 @@
     var on = t.id === 'livetv', av = on && FI && FI.mode() === 'avplay', gs, g, chans, groupsCol, c, msg, hint, showBanner, wait, status, shown;
     if (!ltEl) return;
     document.documentElement.classList.toggle('ltv-av', av);
-    ltEl.className = 'ltv' + (on ? ' is-on' : '') + (av ? ' is-av' : '') + (on && lt.panel ? ' has-panel' : '') + (on && lt.grid ? ' has-grid' : '') + (on && lt.pick ? ' has-pick' : '');
+    ltEl.className = 'ltv' + (on ? ' is-on' : '') + (av ? ' is-av' : '') + (on && lt.panel ? ' has-panel' : '') + (on && lt.grid ? ' has-grid' : '') + (on && lt.pick ? ' has-pick' : '') + (on && lt.find ? ' has-find' : '');
     ltEl.setAttribute('aria-hidden', on ? 'false' : 'true');
-    if (!on) { if (ltAlertEl && ltAlertEl._on) ltRenderAlert(); if (ltSleepEl && ltSleepEl._on) ltRenderSleep(); return; }
+    if (!on) { if (ltAlertEl && ltAlertEl._on) ltRenderAlert(); if (ltSleepEl && ltSleepEl._on) ltRenderSleep(); if (ltFindEl && ltFindEl._on) ltRenderFind(); return; }
     if (lt.back) ltReturn();
     c = lt.now >= 0 ? FI.channel(lt.now) : null;
     /* A recording that plays from the drive (Recordings) has its own banner and bar. */
@@ -5231,11 +5283,12 @@
     ltRenderMenu(gs, groupsCol);
     ltRenderGrid();
     ltRenderPick();
+    ltRenderFind();
     ltRenderAlert();
     ltRenderSleep();
     hint = lt.recPlay ? (!showBanner ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('Seek (again: faster)')) + '</span><span><span class="remote-key">▲ ▼</span>' + esc(T('5 minutes')) + '</span><span><span class="remote-key">▶ ❚❚</span>' + esc(T(lt.recPlay.paused ? 'Go on' : 'Pause')) + '</span>' + (ltMoreAudio() ? '<span><span class="remote-key">OK</span>' + esc(T('Sound track')) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Recordings')) + '</span>')
+      : lt.find && !lt.pick ? ltFindHint()
       : lt.pick && (lt.pick.kind === 'prog' || lt.pick.kind === 'recact') ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Back')) + '</span>'
-      : lt.pick && lt.pick.kind === 'find' ? (lt.pick.opts.length ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(ltFindOk()) + '</span>' : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.pick && lt.pick.kind === 'recs' ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Categories')) + '</span>' + (lt.pick.opts.length ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Options')) + '</span>' + ((lt.pick.opts[lt.pick.i] || {}).kind === 'done' ? '<span><span class="remote-key">▶ ❚❚</span>' + esc(T('Play')) + '</span>' : '') : '') + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.grid && lt.grid.desc ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Scroll')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Programmes')) + '</span><span><span class="remote-key">OK</span>' + esc(ltGridOk(true)) + '</span>' + ltRedHint() + '<span><span class="remote-key">BACK</span>' + esc(T('Back')) + '</span>'
       : lt.grid ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Programmes')) + '</span><span><span class="remote-key">OK</span>' + esc(ltGridOk()) + '</span><span><span class="remote-key">OK</span>' + esc(T('Held: about the programme')) + '</span>' + ltRedHint() + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
@@ -5298,10 +5351,13 @@
     ltMenuEl.style.left = (96 + 860 + 20) + 'px';
     }
     lt.menu.i = clamp(lt.menu.i, 0, items.length - 1);
+    ltMenuEl._top = parseInt(ltMenuEl.style.top, 10) || 0;
     setHTML(ltMenuEl, items.map(function (it, i) {
       return '<div class="ltv-mi' + (i === lt.menu.i ? ' is-focus' : '') + '" data-z="ltmenu" data-i="' + i + '" data-action="livetv.menu.' + it.id + '">' + (it.id === 'fav' ? LT_ICON.star : it.id === 'sleep' ? LT_ICON.moon : LT_ICON[it.id] || LT_ICON.hidden) + '<span>' + esc(it.label) + '</span></div>';
     }).join(''));
     ltMenuEl.className = 'ltv-menu is-on';
+    /* A long item takes two lines: kept above the hints by its real height. */
+    if (!lt.menu.tab && ltMenuEl.offsetHeight) ltMenuEl.style.top = Math.max(56, Math.min(ltMenuEl._top, 1080 - 120 - ltMenuEl.offsetHeight)) + 'px';
   }
   function ltRenderPick() {
     var p = lt.pick, c, first, html = '', i, o, cur;
@@ -5310,7 +5366,6 @@
     if (p.kind === 'logo') { ltRenderLogoPick(p); return; }
     if (p.kind === 'sets') { ltRenderSetPick(p); return; }
     if (p.kind === 'audio') { ltRenderAudioPick(p); return; }
-    if (p.kind === 'find') { ltRenderFind(p); return; }
     if (p.kind === 'prog' || p.kind === 'recs' || p.kind === 'recact') {
       if (p.kind === 'prog') ltRenderProgOpts(p); else if (p.kind === 'recs') ltRenderRecs(p); else ltRenderRecAct(p);
       ltPickEl._on = true; ltPickEl.className = 'ltv-pick is-on' + (p.kind === 'prog' ? ' is-top' : p.kind === 'recs' || p.kind === 'recact' ? ' is-full' : ''); return;
@@ -5455,7 +5510,6 @@
     if (t.field === 'group') return t.draft || T('Group name');
     if (t.field === 'swname') return t.draft || T('Name on Home');
     if (t.field === 'ltname') return t.draft || T('The playlist’s name: {0}', (FI.channel(t.target) || {}).orig || '');
-    if (t.field === 'ltfind') return t.draft || T('A channel or a programme');
     if (t.field === 'lttab') return t.draft || T('The playlist’s name: {0}', t.base || '');
     if (t.field === 'ltset') return t.draft || T('For example: Kids');
     if (t.field === 'calname') return t.draft || T('For example: Ági');
@@ -7005,8 +7059,8 @@
       el.after.className = 'row-cue alexa-after' + (t.top + ALEXA_VISIBLE < rows.length ? ' is-on' : '');
     },
     wifitype: function (t, el) {
-      var f = t.f, chars = '', acts = [T('Delete last'), T(t.field === 'ltfind' ? 'Search' : 'Save'), T('Cancel')], i;
-      setHTML(el.title, T(t.field === 'ssid' ? 'Network name' : t.field === 'group' ? 'Group name' : t.field === 'swname' ? 'Name on Home' : t.field === 'calname' ? 'Calendar name' : t.field === 'ltname' ? 'Channel name' : t.field === 'ltfind' ? 'Search channels and programmes' : t.field === 'lttab' || t.field === 'ltset' ? 'Group name' : t.field === 'bkpass' ? (t.bkmode === 'import' ? 'Pass-phrase of this backup' : 'Pass-phrase for this backup') : 'Password'));
+      var f = t.f, chars = '', acts = [T('Delete last'), T('Save'), T('Cancel')], i;
+      setHTML(el.title, T(t.field === 'ssid' ? 'Network name' : t.field === 'group' ? 'Group name' : t.field === 'swname' ? 'Name on Home' : t.field === 'calname' ? 'Calendar name' : t.field === 'ltname' ? 'Channel name' : t.field === 'lttab' || t.field === 'ltset' ? 'Group name' : t.field === 'bkpass' ? (t.bkmode === 'import' ? 'Pass-phrase of this backup' : 'Pass-phrase for this backup') : 'Password'));
       setHTML(el.value, esc(wifiDraftDisplay(t)));
       var set = t.chars || WIFI_CHARS;
       for (i = 0; i < set.length; i++) chars += '<button type="button" tabindex="-1" class="btn' + (f.zone === 'char' && f.ci === i ? ' is-focus' : '') + '" data-z="char" data-i="' + i + '" data-action="wifi.char.' + i + '"' + (set.charAt(i) === ' ' ? ' aria-label="' + T('Space') + '"' : '') + '>' + (set.charAt(i) === ' ' ? '␣' : esc(set.charAt(i))) + '</button>';
