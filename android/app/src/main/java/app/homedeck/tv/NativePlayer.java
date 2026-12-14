@@ -3,8 +3,10 @@ package app.homedeck.tv;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
 import android.view.SurfaceView;
 import android.view.View;
+import android.widget.FrameLayout;
 
 import androidx.annotation.OptIn;
 import androidx.media3.common.C;
@@ -15,6 +17,7 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
+import androidx.media3.common.VideoSize;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
@@ -51,6 +54,33 @@ final class NativePlayer {
 
     NativePlayer(MainActivity act, SurfaceView surface) { this.act = act; this.surface = surface; }
 
+    /** Where the picture goes, in the page's 1920 × 1080 stage (webapis.avplay.setDisplayRect), and
+     *  whether it keeps its shape inside that box (LETTER_BOX) or fills it (FULL_SCREEN). A box larger
+     *  than the stage zooms in; the screen cuts off what falls outside. */
+    private String method = "PLAYER_DISPLAY_MODE_LETTER_BOX";
+    private float rx = 0, ry = 0, rw = 1920, rh = 1080, videoRatio = 0;
+
+    void shape(final String m, final float x, final float y, final float w, final float h) {
+        main.post(new Runnable() { @Override public void run() {
+            if (m != null && m.length() > 0) method = m;
+            if (w > 0 && h > 0) { rx = x; ry = y; rw = w; rh = h; }
+            layout();
+        }});
+    }
+    private void layout() {
+        View parent = (View) surface.getParent();
+        int pw = parent != null ? parent.getWidth() : 0, ph = parent != null ? parent.getHeight() : 0;
+        if (pw <= 0 || ph <= 0) { main.postDelayed(new Runnable() { @Override public void run() { layout(); } }, 200); return; }
+        float k = pw / 1920f, bx = rx * k, by = ry * (ph / 1080f), bw = rw * k, bh = rh * (ph / 1080f), w = bw, h = bh;
+        if (!"PLAYER_DISPLAY_MODE_FULL_SCREEN".equals(method) && videoRatio > 0) {
+            if (bw / bh > videoRatio) w = bh * videoRatio; else h = bw / videoRatio;
+        }
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(w), Math.round(h));
+        lp.gravity = Gravity.TOP | Gravity.LEFT;
+        lp.leftMargin = Math.round(bx + (bw - w) / 2); lp.topMargin = Math.round(by + (bh - h) / 2);
+        surface.setLayoutParams(lp);
+    }
+
     private void emit(String what, String detail) {
         act.js("window.HomeDeckAV&&HomeDeckAV.emit(" + gen + "," + JSONObject.quote(what) + "," + JSONObject.quote(detail == null ? "" : detail) + ")");
     }
@@ -77,6 +107,9 @@ final class NativePlayer {
                 emit(prepared ? "error" : "preparefailed", e.getErrorCodeName());
             }
             @Override public void onTracksChanged(Tracks t) { readTracks(t); }
+            @Override public void onVideoSizeChanged(VideoSize v) {
+                if (v.width > 0 && v.height > 0) { videoRatio = v.width * v.pixelWidthHeightRatio / v.height; layout(); }
+            }
         });
         return exo;
     }

@@ -90,6 +90,9 @@
   state.found = mapOf(state.found, 1000);
   /* The sound track chosen for a channel: 'lang:hun' (its language), or 'at:2' (its place) without one. */
   state.audio = mapOf(state.audio, 40);
+  /* The picture's shape chosen for a channel: 'fill' (stretched to the screen) or 'zoom' (cut at the edges);
+     none keeps the picture's own shape. */
+  state.shape = mapOf(state.shape, 4);
   if (typeof state.foundAt !== 'number') state.foundAt = 0;
   /* Seconds the TV loads ahead before it plays: more rides out a slow server, but tunes slower.
      0 = automatic: 6 seconds, and a channel that keeps stopping (state.slow, by stream address) plays
@@ -101,7 +104,7 @@
   state.slow = mapOf(state.slow, 3);
   var marksAt = 1;
   function persist() {
-    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 0, bufv: 2, slow: state.slow || {}, names: state.names || {}, epg: state.epg || {}, logo: state.logo || {}, remind: state.remind || [], tabs: state.tabs, sets: state.sets || [], sort: state.sort || 'list', found: state.found || {}, foundAt: state.foundAt || 0, audio: state.audio || {} })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
+    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 0, bufv: 2, slow: state.slow || {}, names: state.names || {}, epg: state.epg || {}, logo: state.logo || {}, remind: state.remind || [], tabs: state.tabs, sets: state.sets || [], sort: state.sort || 'list', found: state.found || {}, foundAt: state.foundAt || 0, audio: state.audio || {}, shape: state.shape || {} })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
   }
   function marked(kind, n) { var c = channel(n); return !!c && (state[kind] || []).indexOf(c.url) >= 0; }
   function toggleMark(kind, n) {
@@ -654,7 +657,42 @@
     }, 1000);
   }
   function trimSlow() { var k = Object.keys(state.slow); if (k.length > 300) k.slice(0, k.length - 300).forEach(function (u) { delete state.slow[u]; }); }
+  /* ---------- the picture's shape (0.80.21) ----------
+     As it comes (the TV keeps its shape, with black bars where it does not fit), filling the screen
+     (stretched), or zoomed in by a third (a 4:3 picture sent inside a 16:9 one, a film with bars above
+     and below: its edges are cut off). AVPlay draws in a box; zoom is a box larger than the screen. The
+     browser's video (timeshift, recordings) takes it from a class on the page. */
+  var SHAPES = ['fit', 'fill', 'zoom'];
+  function shapeOf(url) { return SHAPES.indexOf(state.shape[url]) > 0 ? state.shape[url] : 'fit'; }
+  function shapeAv(a, m) {
+    var ok = m === 'zoom';
+    if (ok) { try { a.setDisplayRect(-320, -180, 2560, 1440); } catch (e) { ok = false; } }
+    if (!ok) a.setDisplayRect(0, 0, 1920, 1080);
+    try { a.setDisplayMethod(m === 'fill' ? 'PLAYER_DISPLAY_MODE_FULL_SCREEN' : 'PLAYER_DISPLAY_MODE_LETTER_BOX'); } catch (e) { /* older TVs */ }
+    return ok || m !== 'zoom';
+  }
+  function shapeClass(m) {
+    var el = document.documentElement;
+    el.className = el.className.replace(/(^|\s)ltv-shape-\w+/g, '') + (m !== 'fit' ? ' ltv-shape-' + m : '');
+  }
+  /* The shape for this stream, now: the TV's player if it plays, and the page's video. */
+  function useShape(url) {
+    var m = shapeOf(url), a = av(), ok = true;
+    shapeClass(m);
+    if (a && player.mode === 'avplay' && player.url === url) { try { ok = shapeAv(a, m); } catch (e) { ok = m !== 'zoom'; } }
+    return ok;
+  }
+  /* -> false when this TV's player would not zoom. */
+  function setShape(n, m) {
+    var c = channel(n);
+    if (!c || SHAPES.indexOf(m) < 0) return true;
+    if (m === 'fit') delete state.shape[c.url]; else state.shape[c.url] = m;
+    persist();
+    /* Only the channel playing changes on the screen. */
+    return c.url === player.url ? useShape(c.url) : true;
+  }
   function play(url, host, on) {
+    shapeClass(shapeOf(url));
     player.on = on; player.url = url; player.stalls = 0; player.played = false; player.stallAt = []; player.slowTold = false; player.pct = -1;
     loadWebapis(function () {
       if (player.url !== url) return;
@@ -675,8 +713,7 @@
     player.played = false; player.stallAt = []; player.slowTold = false; player.pct = -1; player.ahead = aheadFor(url);
     try {
       a.open(url);
-      a.setDisplayRect(0, 0, 1920, 1080);
-      try { a.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX'); } catch (e) { /* older TVs */ }
+      shapeAv(a, shapeOf(url));
       /* Start an adaptive stream at its best quality instead of its lowest, and keep a few seconds in
          hand, so a slow moment on the server does not freeze or blur the picture at once. */
       try { a.setStreamingProperty('ADAPTIVE_INFO', 'STARTBITRATE=HIGHEST'); } catch (e) { /* not adaptive, or an older TV */ }
@@ -964,6 +1001,7 @@
        much of it is in (0-100, -1 when it is not loading). */
     slowCount: function () { return state.buf ? 0 : Object.keys(state.slow).length; },
     isSlow: function (url) { return !state.buf && !!state.slow[url]; },
+    shape: function (n) { var c = channel(n); return c ? shapeOf(c.url) : 'fit'; }, setShape: setShape, useShape: useShape,
     checking: function () { return !upOff; }, setChecking: function (on) { upOff = !on; try { if (upOff) localStorage.setItem(OFF_KEY, '1'); else localStorage.removeItem(OFF_KEY); } catch (e) { /* this session only */ } },
     down: down, upMark: upMark, checkUp: checkUp, checkNow: checkNow, onUp: function (fn) { upHear = fn; }, _up: function () { return up; },
     /* By hand, from the channel's options: play it from the recording (or no longer). */

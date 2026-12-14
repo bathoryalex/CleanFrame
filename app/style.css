@@ -1811,7 +1811,7 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-panel{position:absolute;left:0;top:0;bottom:0;width:1560px;padding:56px 0 0 96px;flex-direction:column;box-sizing:border-box;display:none;background:linear-gradient(90deg,rgba(8,8,8,.94) 0,rgba(8,8,8,.9) 62%,rgba(8,8,8,0) 100%)}
 .ltv.has-panel .ltv-panel{display:flex}
 .ltv-col{position:relative;width:860px;flex:none}
-.ltv-tabs{flex:none;width:1400px;height:60px;margin-bottom:12px;overflow:hidden;position:relative}
+.ltv-tabs{flex:none;width:1120px;height:60px;margin-bottom:12px;overflow:hidden;position:relative}
 .ltv-tabrow{display:flex;gap:12px;height:60px;white-space:nowrap;transition:transform 220ms cubic-bezier(.22,1,.28,1)}
 .ltv-tab{flex:none;display:flex;align-items:center;gap:12px;height:60px;padding:0 26px;box-sizing:border-box;border-radius:30px;background:rgba(246,241,231,.08);font-size:26px;opacity:.78}
 .ltv-tab .ltv-name{font-weight:600;white-space:nowrap}
@@ -1820,7 +1820,7 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-tab.is-fav .ltv-ico{color:#f3c64d}
 .ltv-tab.is-sel{opacity:1;background:rgba(246,241,231,.2)}
 .ltv-tab.is-focus{opacity:1;background:var(--lt-focus);box-shadow:var(--lt-focus-edge)}
-.ltv-panel.has-recbtn .ltv-tabs{width:1120px}
+.ltv-panel.has-recbtn .ltv-tabs{width:1060px}
 .ltv-recbtn{display:none;position:absolute;left:1240px;top:56px;align-items:center;gap:12px;height:60px;padding:0 24px;box-sizing:border-box;border-radius:30px;background:rgba(229,72,77,.14);box-shadow:inset 0 0 0 1.5px rgba(229,72,77,.45);font-size:26px;white-space:nowrap}
 .ltv-recbtn.is-on{display:flex}
 .ltv-recbtn .ltv-ico{width:24px;height:24px;margin:0;color:#f0575c}
@@ -2118,3 +2118,18 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .lrv-desc{margin:8px 0 0;font-size:22px;line-height:32px;opacity:.7;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
 .lrv-foot{position:absolute;left:96px;right:96px;top:930px;margin:0;font-size:20px;opacity:.42}
 .lrv-over{position:absolute;inset:0;background:rgba(6,6,6,.66);display:flex;align-items:center;justify-content:center}
+/* The picture's shape chosen for a channel (0.80.21): the browser's video (timeshift, recordings). */
+.ltv-shape-fill .ltv-video{object-fit:fill}
+.ltv-shape-zoom .ltv-video{transform:scale(1.3333)}
+.ltv-q.is-sleep{display:inline-flex;align-items:center;gap:8px}
+.ltv-q.is-sleep .ltv-ico{width:20px;height:20px;color:#c9c2ff}
+.ltv-sleep .lta-copy p .ltv-ico{color:#c9c2ff}
+/* Search (0.80.21): a round button right of the group tabs, before Recordings, and its results. */
+.ltv-findbtn{display:flex;position:absolute;left:1240px;top:56px;width:60px;height:60px;align-items:center;justify-content:center;border-radius:30px;background:rgba(246,241,231,.08);box-sizing:border-box}
+.ltv-panel.has-recbtn .ltv-findbtn{left:1168px}
+.ltv-findbtn .ltv-ico{width:28px;height:28px;margin:0}
+.ltv-findbtn.is-focus{background:var(--lt-focus);box-shadow:var(--lt-focus-edge)}
+.ltp-findico{display:flex;align-items:center;justify-content:center}
+.ltp-findico .ltv-ico{width:44px;height:44px;margin:0}
+.ltp-find .ltp-row.is-chan b{font-weight:700}
+.ltv-alert.ltv-sleep{top:176px}

@@ -1672,7 +1672,7 @@ try {
     check('The My channels tab shows them', await current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent).join('|') === 'Sample One|Nature Ádám|Ts One'));
     await nav('down', 'right');
     check('A channel of one’s own can be removed from its options', await current.evaluate(() => [...document.querySelectorAll('.ltv-mi')].some(e => /Remove this channel/.test(e.textContent))));
-    for (let i = 0; i < 5; i++) await nav('down');
+    for (let i = 0; i < 9 && !(await current.evaluate(() => /Remove this channel/.test((document.querySelector('.ltv-mi.is-focus') || {}).textContent || ''))); i++) await nav('down');
     await nav('ok');
     check('Removing it forgets it and leaves the others', await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).own.map(o => o.name).join('|') === 'Sample One|Ts One'
       && [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent).join('|') === 'Sample One|Ts One'));
@@ -1855,7 +1855,7 @@ try {
     await current.waitForFunction(() => !document.querySelector('.ltv-status').classList.contains('is-on'), null, { timeout: 5000 });
     await current.evaluate(() => { __av.delay = 10; });
     await nav('ok'); await nav('right');
-    check('Right in the channel list offers favourite, hide, a name of one’s own and the programme guide for that channel', await current.evaluate(() => document.querySelector('.ltv-menu').classList.contains('is-on') && [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent).join('|') === 'Add to favourites|Hide from the list|Rename|Programme guide…|Logo…|Add to a group…'));
+    check('Right in the channel list offers favourite, hide, a name of one’s own and the programme guide for that channel', await current.evaluate(() => document.querySelector('.ltv-menu').classList.contains('is-on') && [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent).join('|') === 'Add to favourites|Hide from the list|Rename|Programme guide…|Logo…|Add to a group…|Picture: as it comes|Sleep timer: off'));
     await current.screenshot({ path: out + 'livetv-options.jpg', quality: 90 });
     await nav('ok');
     const names = () => current.evaluate(() => ({ groups: [...document.querySelectorAll('.ltv-tabs:not([hidden]) .ltv-tab .ltv-name')].map(e => e.textContent), chans: [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent), fav: [...document.querySelectorAll('.ltv-chans .ltv-row')].filter(r => r.querySelector('.ltv-mark.is-fav')).map(r => r.querySelector('.ltv-name').textContent) }));
@@ -2273,6 +2273,144 @@ try {
     await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
     await current.waitForTimeout(1500);
     check('Turned off, opening the channel list asks no server', !asked.some(u => !/list\.m3u8$/.test(u) && !/glitch/.test(u)), asked);
+  });
+  await run('Live TV: search, the picture’s shape and the sleep timer', async () => {
+    await page();
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', calls: [] };
+      window.webapis = { avplay: { open(u) { __av.url = u; __av.calls.push('open'); }, setDisplayRect(x, y, w, h) { __av.calls.push('rect ' + [x, y, w, h].join()); }, setDisplayMethod(m) { __av.calls.push('method ' + m); },
+        setListener() {}, setStreamingProperty() {}, setBufferingParam() {}, prepareAsync(ok) { setTimeout(ok, 10); }, play() { __av.calls.push('play'); }, pause() {}, stop() { __av.calls.push('stop'); }, close() {} } };` }));
+    const H = { 'Access-Control-Allow-Origin': '*' }, now = Date.now(), min = 60000;
+    const stamp = t => new Date(t + 3600000).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0100';
+    const prog = (ch, a, b, title) => '  <programme start="' + stamp(now + a * min) + '" stop="' + stamp(now + b * min) + '" channel="' + ch + '"><title lang="hu">' + title + '</title></programme>\n';
+    const playlist = ['#EXTM3U x-tvg-url="http://find.example/epg.xml.gz"', '#EXTINF:-1 tvg-id="News.hu",Sample News', 'http://find.example/news.m3u8',
+      '#EXTINF:-1 tvg-id="Film.hu",Film Plus', 'http://find.example/film.m3u8', '#EXTINF:-1 tvg-id="Kids.hu",Kids Zone', 'http://find.example/kids.m3u8'].join('\n') + '\n';
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n  <channel id="News.hu"><display-name>Sample News</display-name></channel>\n  <channel id="Film.hu"><display-name>Film Plus</display-name></channel>\n  <channel id="Kids.hu"><display-name>Kids Zone</display-name></channel>\n'
+      + prog('News.hu', -10, 50, 'Évening Néws') + prog('Film.hu', -20, 40, 'Harbour Story') + prog('Film.hu', 40, 120, 'Late Film') + prog('Film.hu', 120, 210, 'Harbour Story') + prog('Kids.hu', 60, 90, 'Ocean Friends') + '</tv>\n';
+    await current.route('http://find.example/**', route => { const u = route.request().url();
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: playlist });
+      if (u.endsWith('/epg.xml.gz')) return route.fulfill({ headers: H, contentType: 'application/octet-stream', body: gzipSync(Buffer.from(xml)) });
+      return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXTINF:6,\na.ts\n' }); });
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://find.example/list.m3u8', last: '' }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    await key(405);
+    await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
+    await current.waitForFunction(() => FrameIPTV.guide().state === 'ready', null, { timeout: 15000 });
+    /* Search */
+    await nav('up');
+    for (let i = 0; i < 4 && !(await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus'))); i++) await nav('right');
+    check('A round Search button sits right of the group tabs, with its hint', await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus .ltv-ico') && /Search channels and programmes/.test(document.querySelector('.ltv-hint').textContent)));
+    const CH = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÖŐÚÜŰabcdefghijklmnopqrstuvwxyzáéíóöőúüű0123456789 -\'&+';
+    const search = async text => {
+      await nav('ok');
+      await current.waitForFunction(() => ShoreQA.where().view === 'wifitype');
+      for (let i = 0; i < 30; i++) await act('wifi.act.0');
+      for (const c of text) await act('wifi.char.' + CH.indexOf(c));
+      await act('wifi.act.1');
+      await current.waitForFunction(() => ShoreQA.where().view === 'livetv' && document.querySelector('.ltv-pick.is-on .ltp-find'));
+    };
+    const rows = () => current.evaluate(() => [...document.querySelectorAll('.ltp-find .ltp-row')].map(r => ({ name: r.querySelector('b').textContent, note: (r.querySelector('i') || {}).textContent || '', chan: r.classList.contains('is-chan'), focus: r.classList.contains('is-focus') })));
+    await nav('ok');
+    const kb = await current.evaluate(() => ({ view: ShoreQA.where().view, text: document.body.innerText }));
+    check('OK opens the keyboard to search, with a Search key', kb.view === 'wifitype' && /Search channels and programmes/.test(kb.text) && /A channel or a programme/.test(kb.text) && /\bSearch\b/.test(kb.text), kb.text.slice(0, 300));
+    for (const c of 'harb') await act('wifi.char.' + CH.indexOf(c));
+    await act('wifi.act.1');
+    await current.waitForFunction(() => ShoreQA.where().view === 'livetv' && document.querySelector('.ltv-pick.is-on .ltp-find'));
+    let r = await rows();
+    check('The programme guide is searched from now on: on now first, then later, each with its channel', r.length === 2 && r.every(x => x.name === 'Harbour Story' && !x.chan) && /^On now · Film Plus$/.test(r[0].note) && /^Today \d?\d:\d\d · Film Plus$/.test(r[1].note), r);
+    await current.waitForTimeout(150);
+    await current.screenshot({ path: out + 'livetv-search.png' });
+    await nav('back');
+    await search('evening news');
+    r = await rows();
+    check('Accents and capitals do not matter', r.length === 1 && r[0].name === 'Évening Néws', r);
+    await nav('back');
+    await search('plus');
+    r = await rows();
+    check('A channel’s name comes first, with what is on', r.length >= 1 && r[0].chan && r[0].name === 'Film Plus' && /On now: Harbour Story/.test(r[0].note), r);
+    await nav('ok');
+    await current.waitForFunction(() => /film\.m3u8$/.test(__av.url) && __av.calls.includes('play'));
+    check('OK on a channel watches it', await current.evaluate(() => !document.querySelector('.ltv-pick.is-on')));
+    await nav('ok');
+    for (let i = 0; i < 6 && !(await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus'))); i++) await nav('up');
+    await search('ocean');
+    r = await rows();
+    check('Nothing matches in a channel’s name: only the programme', r.length === 1 && r[0].name === 'Ocean Friends' && /Kids Zone/.test(r[0].note), r);
+    await nav('ok');
+    const later = await current.evaluate(() => ({ pick: !!document.querySelector('.ltv-pick.is-on .ltp-find'), opts: document.querySelector('.ltv-pick.is-on') ? document.querySelector('.ltv-pick.is-on').textContent : '', reminded: FrameIPTV.reminders().some(x => x.t === 'Ocean Friends') }));
+    if (/Remind me/.test(later.opts) && !later.pick) {
+      await nav('ok');
+      check('OK on a programme to come offers its options; a reminder goes back to the results with a bell', await current.evaluate(() => FrameIPTV.reminders().some(x => x.t === 'Ocean Friends') && !!document.querySelector('.ltp-find .ltp-row.is-focus .ltp-tick .ltv-ico')));
+    } else check('OK on a programme to come sets a reminder, marked with a bell', later.reminded && later.pick && await current.evaluate(() => !!document.querySelector('.ltp-find .ltp-row.is-focus .ltp-tick .ltv-ico')), later);
+    await nav('back');
+    if (await current.evaluate(() => !!document.querySelector('.ltv-pick.is-on'))) await nav('back');
+    /* The picture's shape, from the channel's options */
+    const menu = () => current.evaluate(() => [...document.querySelectorAll('.ltv-menu.is-on .ltv-mi, .ltv-menu.is-on [data-z="ltmenu"]')].map(e => e.textContent));
+    const openMenu = async name => {
+      if (!(await current.evaluate(() => !!document.querySelector('.ltv.has-panel')))) await nav('ok');
+      for (let i = 0; i < 4 && (await current.evaluate(() => !document.querySelector('.ltv-panel.at-channels'))); i++) await nav('down');
+      for (let i = 0; i < 4 && !(await current.evaluate(n => (document.querySelector('.ltv-chans .ltv-row.is-focus .ltv-name') || {}).textContent === n, name)); i++) await nav('down');
+      await nav('right');
+      await current.waitForFunction(() => document.querySelector('.ltv-menu.is-on'));
+    };
+    const pickItem = async re => {
+      const items = await menu(), at = items.findIndex(t => re.test(t));
+      const cur = await current.evaluate(() => [...document.querySelectorAll('.ltv-menu.is-on [data-z="ltmenu"]')].findIndex(e => e.classList.contains('is-focus')));
+      await nav(...Array(Math.abs(at - cur)).fill(at > cur ? 'down' : 'up'));
+      return at;
+    };
+    await openMenu('Film Plus');
+    check('The channel’s options offer the picture’s shape and the sleep timer', (await menu()).some(t => t === 'Picture: as it comes') && (await menu()).some(t => t === 'Sleep timer: off'), await menu());
+    await pickItem(/^Picture/);
+    await current.evaluate(() => { __av.calls = []; });
+    await nav('ok');
+    check('OK fills the screen, at once, and the options stay open', (await menu()).includes('Picture: fill the screen') && await current.evaluate(() => __av.calls.includes('method PLAYER_DISPLAY_MODE_FULL_SCREEN') && document.documentElement.classList.contains('ltv-shape-fill')), await current.evaluate(() => __av.calls));
+    await current.evaluate(() => { __av.calls = []; });
+    await nav('ok');
+    check('Again zooms in: the picture’s box is a third larger than the screen', (await menu()).includes('Picture: zoomed in') && await current.evaluate(() => __av.calls.includes('rect -320,-180,2560,1440') && __av.calls.includes('method PLAYER_DISPLAY_MODE_LETTER_BOX') && document.documentElement.classList.contains('ltv-shape-zoom')), await current.evaluate(() => __av.calls));
+    check('The channel keeps it', await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).shape['http://find.example/film.m3u8'] === 'zoom'));
+    await nav('back', 'back');
+    await current.evaluate(() => { __av.calls = []; });
+    await nav('ok');
+    for (let i = 0; i < 4 && !(await current.evaluate(() => /Sample News/.test((document.querySelector('.ltv-chans .ltv-row.is-focus') || {}).textContent || ''))); i++) await nav('up');
+    await nav('ok');
+    await current.waitForFunction(() => /news\.m3u8$/.test(__av.url) && __av.calls.includes('play'));
+    check('Another channel plays as it comes', await current.evaluate(() => __av.calls.includes('rect 0,0,1920,1080') && __av.calls.includes('method PLAYER_DISPLAY_MODE_LETTER_BOX') && !/ltv-shape/.test(document.documentElement.className)), await current.evaluate(() => __av.calls));
+    /* The sleep timer */
+    await current.evaluate(() => { window.__skip = 0; const real = Date.now; Date.now = () => real() + window.__skip; window.__off = 0;
+      window.__realOff = FramePower.off; FramePower.off = done => { window.__off++; done(true, ''); }; });
+    await openMenu('Sample News');
+    await pickItem(/^Sleep timer/);
+    await nav('ok');
+    check('OK sets the sleep timer to 30 minutes, with the time it ends', (await menu()).some(t => /^Sleep timer: 30 min, until \d?\d:\d\d$/.test(t)), await menu());
+    await nav('ok', 'ok', 'ok', 'ok');
+    check('…then 60, 90, 120, the end of the programme on now (with its name), and off', /^Sleep timer: at the end of Évening Néws \(\d?\d:\d\d\)$/.test((await menu()).find(t => /^Sleep/.test(t))), await menu());
+    await nav('ok');
+    check('…and off again', (await menu()).includes('Sleep timer: off'));
+    await nav('ok');
+    await nav('back', 'back');
+    await nav('down');
+    await current.waitForFunction(() => document.querySelector('.ltv-banner.is-on'));
+    check('The banner shows how long is left, with a moon', await current.evaluate(() => /30 min|29 min/.test((document.querySelector('.ltv-q.is-sleep') || {}).textContent || '') && !!document.querySelector('.ltv-q.is-sleep .ltv-ico')));
+    await current.evaluate(() => { window.__skip = 29 * 60000 + 15000; });
+    await current.waitForFunction(() => document.querySelector('#ltvSleep.is-on'), null, { timeout: 4000 });
+    check('A minute before, a card says so and offers 30 minutes more', await current.evaluate(() => /The TV turns off in \d+ s/.test(document.querySelector('#ltvSleep').textContent) && /30 minutes more/.test(document.querySelector('#ltvSleep').textContent) && /Keep watching/.test(document.querySelector('#ltvSleep').textContent)));
+    await current.screenshot({ path: out + 'livetv-sleep.png' });
+    await nav('ok');
+    check('OK gives 30 minutes more', await current.evaluate(() => !document.querySelector('#ltvSleep.is-on') && /The TV turns off at/.test(document.querySelector('.ltv-note').textContent)));
+    await current.evaluate(() => { window.__skip += 31 * 60000; });
+    await current.waitForFunction(() => ShoreQA.where().view !== 'livetv', null, { timeout: 4000 });
+    check('At the end the channel stops, Home comes back and the TV is turned off', await current.evaluate(() => window.__off === 1 && ShoreQA.where().view === 'home' && __av.calls.at(-1) === 'stop'), await current.evaluate(() => [window.__off, ShoreQA.where().view, __av.calls.slice(-3)]));
+    /* How the Samsung TV is turned off: its own remote control service, the power key held. */
+    const ws = await current.evaluate(() => new Promise(resolve => {
+      const sent = [], urls = [];
+      window.WebSocket = function (u) { const me = this; urls.push(u); me.send = m => sent.push(JSON.parse(m)); me.close = () => {};
+        setTimeout(() => { if (/^wss:/.test(u)) { me.onerror && me.onerror(); return; } me.onmessage({ data: JSON.stringify({ event: 'ms.channel.connect', data: { token: '12345678' } }) }); }, 20); };
+      window.__realOff((ok, why) => resolve({ ok, why, urls, sent, token: JSON.parse(localStorage.getItem('cleanframe.power.v1') || '{}').token }));
+    }));
+    check('On the Samsung TV: the TV’s remote control service holds the power key, and its token is kept', ws.ok && ws.urls.length === 2 && /^wss:\/\/127\.0\.0\.1:8002\/api\/v2\/channels\/samsung\.remote\.control\?name=/.test(ws.urls[0]) && /^ws:\/\/127\.0\.0\.1:8001\//.test(ws.urls[1])
+      && same(ws.sent.map(m => m.params.Cmd + ' ' + m.params.DataOfCmd), ['Press KEY_POWER', 'Release KEY_POWER']) && ws.token === '12345678', ws);
   });
   await run('Live TV: a stream’s sound tracks, chosen from the banner and kept for the channel', async () => {
     await page();

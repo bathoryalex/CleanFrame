@@ -24,6 +24,20 @@ public class HomeService extends AccessibilityService {
      *  to the front or Home is pressed. */
     private static volatile boolean stockAllowed;
     private long lastHome;
+    /** The service while it runs, for the sleep timer (Bridge.sleep). */
+    private static volatile HomeService running;
+
+    @Override protected void onServiceConnected() { running = this; }
+    @Override public void onDestroy() { if (running == this) running = null; super.onDestroy(); }
+
+    /** Puts the box to sleep the way its power key would (Android 9 and later). -> "ok", "service" when the
+     *  service is off, or "old" on an earlier Android. */
+    static String sleep() {
+        HomeService s = running;
+        if (android.os.Build.VERSION.SDK_INT < 28) return "old";
+        if (s == null) return "service";
+        return s.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) ? "ok" : "refused";
+    }
 
     static void allowStock() { stockAllowed = true; }
 

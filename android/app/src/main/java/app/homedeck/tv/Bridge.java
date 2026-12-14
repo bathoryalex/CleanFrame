@@ -124,6 +124,8 @@ final class Bridge {
 
     /** Whether the Home button brings HomeDeck back (the accessibility service is on). */
     @JavascriptInterface public boolean homeButton() { return HomeService.enabled(act); }
+    /** The sleep timer: the box goes to sleep (HomeService.sleep). */
+    @JavascriptInterface public String sleep() { return HomeService.sleep(); }
     @JavascriptInterface public String openAccessibility() { return start(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
 
     // ---------- Live TV (android.js turns these into webapis.avplay) ----------
@@ -137,6 +139,7 @@ final class Bridge {
     @JavascriptInterface public String avTracks() { return act.player.totalTracks(); }
     @JavascriptInterface public String avCurrent() { return act.player.current(); }
     @JavascriptInterface public boolean avSelectAudio(int index) { return act.player.selectAudio(index); }
+    @JavascriptInterface public void avShape(String method, float x, float y, float w, float h) { act.player.shape(method, x, y, w, h); }
 
     // ---------- timeshift and recordings (android.js FrameUsbIo, Store.java) ----------
     @JavascriptInterface public String fsStorages() { return act.store.storages(); }

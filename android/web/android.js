@@ -41,7 +41,11 @@
   window.webapis = window.webapis || {};
   window.webapis.avplay = {
     open: function (url) { gen++; prepared = null; listener = null; state = 'IDLE'; B.avOpen(String(url), gen); },
-    setDisplayRect: noop, setDisplayMethod: noop, setStreamingProperty: noop,
+    /* Where the picture goes and whether it keeps its shape (NativePlayer.shape): a box larger than the
+       screen zooms in. */
+    setDisplayRect: function (x, y, w, h) { if (B.avShape) B.avShape('', +x || 0, +y || 0, +w || 0, +h || 0); },
+    setDisplayMethod: function (m) { if (B.avShape) B.avShape(String(m || ''), 0, 0, 0, 0); },
+    setStreamingProperty: noop,
     /* Seconds to load ahead: a live stream then plays that far behind its live edge (NativePlayer.ahead). */
     setBufferingParam: function (kind, unit, secs) { if (kind === 'PLAYER_BUFFER_FOR_PLAY' && B.avAhead) B.avAhead(+secs || 0); },
     setListener: function (l) { listener = l || null; },
