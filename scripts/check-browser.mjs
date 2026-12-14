@@ -319,6 +319,18 @@ const nav = (...keys) => call('nav', keys);
 /* Up from the apps lands on the weather first (0.54); this goes on to the top row. */
 const upTop = async () => { await nav('up'); for (let i = 0; i < 3 && ['transit', 'calendar', 'weather'].includes((await call('where')).zone); i++) await nav('up'); };
 async function act(action) { const result = await call('activate', action); if (result === null || result === false) throw Error('Action unavailable: ' + action); return result; }
+/* The on-screen keyboard (0.80.24): types each character with its own key, turning Shift or the
+   ?123 layer on first where it needs them. */
+async function kbType(text) {
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    for (let tries = 0; tries < 4; tries++) {
+      if (await current.evaluate(c => !!document.querySelector('[data-action="kb.char.' + c + '"]'), code)) { await act('kb.char.' + code); break; }
+      const st = await current.evaluate(() => ({ sym: /ABC/.test((document.querySelector('.kb-layer') || {}).textContent || ''), shift: !!document.querySelector('.kb-shift') }));
+      if (/[A-Za-zÁÉÍÓÖŐÚÜŰáéíóöőúüű]/.test(ch) && !st.sym && st.shift) await act('kb.shift'); else await act('kb.layer');
+    }
+  }
+}
 async function scene(name) { await call('scene', name); await current.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); }
 async function look(patch) { await call('look', patch); await ready(); }
 async function group(name) {
@@ -674,10 +686,14 @@ try {
     await nav('back');
     await act('alexa.list.groups'); await act('alexa.row.0');
     check('New group opens the name keyboard', (await state()).view === 'wifitype');
-    const chars = await current.evaluate(() => [...document.querySelectorAll('[data-action^="wifi.char."]')].map(e => e.textContent));
-    for (const ch of 'Nappali') await act('wifi.char.' + chars.indexOf(ch));
-    check('The keyboard has Hungarian letters', ['á', 'ő', 'Ű'].every(c => chars.includes(c)));
-    await act('wifi.act.1');
+    const chars = await current.evaluate(() => [...document.querySelectorAll('[data-action^="kb.char."]')].map(e => e.textContent));
+    check('A name starts with a capital: Shift is on by itself', await current.evaluate(() => !!document.querySelector('.kb-shift.is-on')) && chars.includes('Q') && chars.includes('Ő'), chars);
+    await kbType('Nap');
+    await current.waitForTimeout(150);
+    await current.screenshot({ path: root + '.local/qa/keyboard.png' });
+    await kbType('pali');
+    check('After the first letter it types small ones, and the keyboard has Hungarian letters', await current.evaluate(() => !document.querySelector('.kb-shift.is-on') && ['á', 'ő', 'ű'].every(c => !!document.querySelector('[data-action="kb.char.' + c.charCodeAt(0) + '"]'))));
+    await act('kb.ok');
     await current.waitForFunction(() => ShoreQA.state().view === 'alexalist' && document.querySelectorAll('.alexa-row').length >= 3);
     await pick(/Left lamp/); await pick(/Right lamp/);
     const groups = (await stored()).alexaGroups;
@@ -1929,14 +1945,11 @@ try {
     await nav('ok', 'down', 'right', 'down', 'down', 'ok');
     const typing = await current.evaluate(() => ({ view: ShoreQA.where().view, text: document.body.innerText }));
     check('Rename opens the keyboard with the channel’s name, and the channel stops meanwhile', typing.view === 'wifitype' && /Channel name/.test(typing.text) && /No Guide/.test(typing.text) && await current.evaluate(() => __av.calls.at(-1) === 'stop'), typing.view);
-    await nav(...Array(10).fill('down'), ...Array(8).fill('ok'));
+    await act('kb.clear');
     const emptied = await current.evaluate(() => document.body.innerText);
     check('With the name deleted, the playlist’s own name shows as the way back', /The playlist’s name: No Guide/.test(emptied), emptied.slice(0, 400));
-    const NAME_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÖŐÚÜŰ';
-    let ci = 0; const keys = ['up', ...Array(90).fill('left')];
-    for (const ch of 'OTHER') { const t = NAME_CHARS.indexOf(ch); keys.push(...Array(Math.abs(t - ci)).fill(t > ci ? 'right' : 'left'), 'ok'); ci = t; }
-    await nav(...keys);
-    await nav(...Array(10).fill('down'), 'right', 'ok');
+    await kbType('OTHER');
+    await act('kb.ok');
     await current.waitForFunction(() => /st\.m3u8$/.test(__av.url) && __av.calls.at(-1) === 'play' && document.querySelector('.ltv.has-panel'));
     check('Saving goes back to the list where it was, and the channel plays again', await current.evaluate(() => ShoreQA.where().view === 'livetv' && document.querySelector('.ltv-chans .ltv-row.is-focus .ltv-name').textContent === 'OTHER'
       && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).names['http://iptv.example/live/ng.m3u8'] === 'OTHER'), await current.evaluate(() => [ShoreQA.where().view, (document.querySelector('.ltv-chans .ltv-row.is-focus .ltv-name') || {}).textContent, localStorage.getItem('cleanframe.iptv.v1')]));
@@ -2029,13 +2042,10 @@ try {
     await nav('ok', 'ok');
     const typing = await current.evaluate(() => ({ view: ShoreQA.where().view, text: document.body.innerText }));
     check('Rename opens the keyboard with the group’s name', typing.view === 'wifitype' && /Group name/.test(typing.text) && /News/.test(typing.text), typing.view);
-    await nav(...Array(10).fill('down'), ...Array(4).fill('ok'));
+    await act('kb.clear');
     check('With the name deleted, the playlist’s own name shows as the way back', /The playlist’s name: News/.test(await current.evaluate(() => document.body.innerText)));
-    const NAME_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÖŐÚÜŰ';
-    let ci = 0; const keys = ['up', ...Array(90).fill('left')];
-    for (const ch of 'HÍREK') { const t = NAME_CHARS.indexOf(ch); keys.push(...Array(Math.abs(t - ci)).fill(t > ci ? 'right' : 'left'), 'ok'); ci = t; }
-    await nav(...keys);
-    await nav(...Array(10).fill('down'), 'right', 'ok');
+    await kbType('HÍREK');
+    await act('kb.ok');
     await current.waitForFunction(() => ShoreQA.where().view === 'livetv' && document.querySelector('.ltv.has-panel .ltv-tab'));
     check('Saved: the tab has its new name and keeps the focus', same(await tabs(), ['All channels', 'Films', 'Kids', 'HÍREK*']) && (await saved()).tabs.names['g:News'] === 'HÍREK', [await tabs(), (await saved()).tabs]);
     await nav('left', 'ok', 'down', 'down', 'ok');
@@ -2164,11 +2174,8 @@ try {
     await nav('ok');
     const typing = await current.evaluate(() => ({ view: ShoreQA.where().view, text: document.body.innerText }));
     check('New group… asks for its name', typing.view === 'wifitype' && /Group name/.test(typing.text) && /For example: Kids/.test(typing.text), typing.view);
-    const NAME_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÖŐÚÜŰ';
-    let ci = 0; const keys = ['up', ...Array(90).fill('left')];
-    for (const ch of 'GYEREK') { const t = NAME_CHARS.indexOf(ch); keys.push(...Array(Math.abs(t - ci)).fill(t > ci ? 'right' : 'left'), 'ok'); ci = t; }
-    await nav(...keys);
-    await nav(...Array(10).fill('down'), 'right', 'ok');
+    await kbType('GYEREK');
+    await act('kb.ok');
     await current.waitForFunction(() => ShoreQA.where().view === 'livetv' && document.querySelector('.ltv.has-panel .ltv-tab'));
     check('Saved: the new group comes first among the groups, open, with the channel in it', same(await tabs(), ['All channels', 'GYEREK*', 'News', 'Films', 'Kids']) && same(await names(), ['Kids Corner*'])
       && same((await saved()).sets.map(x => x.name + ':' + x.list.join()), ['GYEREK:http://iptv.example/live/kc.m3u8']), [await tabs(), await names()]);
@@ -2302,43 +2309,42 @@ try {
     await nav('up');
     for (let i = 0; i < 4 && !(await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus'))); i++) await nav('right');
     check('A round Search button sits right of the group tabs, with its hint', await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus .ltv-ico') && /Search channels and programmes/.test(document.querySelector('.ltv-hint').textContent)));
-    const KEYS = 'abcdefghijklmnopqrstuvwxyz0123456789';
-    const type = async text => { for (const c of text) await act('livetv.findkey.' + (c === ' ' ? 36 : KEYS.indexOf(c))); };
+    const type = async text => { for (const c of text) await act(c === ' ' ? 'kb.space' : 'kb.char.' + c.charCodeAt(0)); };
     const rows = () => current.evaluate(() => [...document.querySelectorAll('.ltv-find .ltf-row')].map(r => ({ name: r.querySelector('b').textContent, note: (r.querySelector('i') || {}).textContent || '', chan: r.classList.contains('is-chan'), focus: r.classList.contains('is-focus') })));
     const openFind = async () => {
       if (!(await current.evaluate(() => !!document.querySelector('.ltv.has-panel')))) await nav('ok');
       for (let i = 0; i < 6 && !(await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus'))); i++) await nav('up');
       await nav('ok');
       await current.waitForFunction(() => document.querySelector('.ltv-find.is-on'));
-      await act('livetv.findkey.38');
+      await act('kb.clear');
     };
     await current.evaluate(() => { __av.calls = []; });
     await nav('ok');
     await current.waitForFunction(() => document.querySelector('.ltv-find.is-on'));
-    const opened = await current.evaluate(() => ({ view: ShoreQA.where().view, text: document.querySelector('.ltv-find').textContent, keys: document.querySelectorAll('.ltv-find .ltf-key').length, panel: getComputedStyle(document.querySelector('.ltv-panel')).display, calls: __av.calls.slice() }));
-    check('OK opens Search over Live TV: a field and a keyboard of its own, the channel playing on', opened.view === 'livetv' && opened.keys === 39 && opened.panel === 'none' && !opened.calls.includes('stop') && /A channel or a programme/.test(opened.text) && /Type a channel’s name or a programme’s title/.test(opened.text), opened);
+    const opened = await current.evaluate(() => ({ view: ShoreQA.where().view, text: document.querySelector('.ltv-find').textContent, keys: document.querySelectorAll('.ltv-find .kb-key').length, panel: getComputedStyle(document.querySelector('.ltv-panel')).display, calls: __av.calls.slice() }));
+    check('OK opens Search over Live TV: a field and a keyboard of its own, the channel playing on', opened.view === 'livetv' && opened.keys >= 40 && opened.panel === 'none' && !opened.calls.includes('stop') && /A channel or a programme/.test(opened.text) && /Type a channel’s name or a programme’s title/.test(opened.text), opened);
     await type('harb');
     let r = await rows();
     check('Every key finds again: the programme guide from now on, on now first, then later, each with its channel', r.length === 2 && r.every(x => x.name === 'Harbour Story' && !x.chan) && /^On now · Film Plus$/.test(r[0].note) && /^Today \d?\d:\d\d · Film Plus$/.test(r[1].note)
       && await current.evaluate(() => document.querySelector('.ltf-text').textContent === 'harb'), r);
-    await nav('right', 'right', 'right', 'right', 'right', 'right');
+    for (let i = 0; i < 12 && !(await current.evaluate(() => !!document.querySelector('.ltf-row.is-focus'))); i++) await nav('right');
     check('▶ from the keyboard’s right edge goes to the results', (await rows())[0].focus && await current.evaluate(() => /Keyboard/.test(document.querySelector('.ltv-hint').textContent)));
     await current.waitForTimeout(250);
     await current.screenshot({ path: out + 'livetv-search.png' });
     await nav('left');
-    check('◀ goes back to the keyboard', await current.evaluate(() => !!document.querySelector('.ltf-key.is-focus') && !document.querySelector('.ltf-row.is-focus')));
-    await act('livetv.findkey.38');
+    check('◀ goes back to the keyboard', await current.evaluate(() => !!document.querySelector('.ltv-find .kb-key.is-focus') && !document.querySelector('.ltf-row.is-focus')));
+    await act('kb.clear');
     await type('evening news');
     r = await rows();
     check('Accents and capitals do not matter', r.length === 1 && r[0].name === 'Évening Néws', r);
-    await act('livetv.findkey.37');
+    await act('kb.del');
     check('Delete takes the last letter back', await current.evaluate(() => document.querySelector('.ltf-text').textContent === 'evening new'));
     await nav('back');
     check('Back closes Search, back on its button; the text stays for the next time', await current.evaluate(() => !document.querySelector('.ltv-find.is-on') && !!document.querySelector('.ltv-findbtn.is-focus')));
     await nav('ok');
     await current.waitForFunction(() => document.querySelector('.ltv-find.is-on'));
     check('…and is there again', await current.evaluate(() => document.querySelector('.ltf-text').textContent === 'evening new'));
-    await act('livetv.findkey.38');
+    await act('kb.clear');
     await type('plus');
     r = await rows();
     check('A channel’s name comes first, with what is on', r.length >= 1 && r[0].chan && r[0].name === 'Film Plus' && /On now: Harbour Story/.test(r[0].note), r);
@@ -2352,7 +2358,8 @@ try {
     await type('ocean');
     r = await rows();
     check('Nothing matches in a channel’s name: only the programme', r.length === 1 && r[0].name === 'Ocean Friends' && /Kids Zone/.test(r[0].note), r);
-    await nav(...Array(6).fill('right'), 'ok');
+    for (let i = 0; i < 12 && !(await current.evaluate(() => !!document.querySelector('.ltf-row.is-focus'))); i++) await nav('right');
+    await nav('ok');
     if (await current.evaluate(() => !!document.querySelector('.ltv-pick.is-on'))) {
       await nav('ok');
       check('OK on a programme to come offers its options; a reminder goes back to Search with a bell', await current.evaluate(() => FrameIPTV.reminders().some(x => x.t === 'Ocean Friends') && !!document.querySelector('.ltv-find.is-on .ltf-row.is-focus .ltf-mark .ltv-ico')));
@@ -4356,10 +4363,9 @@ try {
     await group('connections'); await act('conn.calendar');
     check('Connections → Calendar lists the calendars and offers another', await current.evaluate(() => !!document.querySelector('[data-action="calendar.item.c1"]') && !!document.querySelector('[data-action="calendar.item.c2"]') && !!document.querySelector('[data-action="calendar.connect"]')));
     await act('calendar.item.c1'); await act('alexa.row.0');
-    for (let i = 0; i < 4; i++) await act('wifi.act.0');
-    const typed = async ch => { const a = await current.evaluate(c => { const e = [...document.querySelectorAll('[data-action^="wifi.char."]')].find(x => x.textContent === c); return e && e.getAttribute('data-action'); }, ch); await act(a); };
-    for (const ch of 'Alex') await typed(ch);
-    await act('wifi.act.1');
+    await act('kb.clear');
+    await kbType('Alex');
+    await act('kb.ok');
     check('The first calendar can be named', await current.evaluate(() => FrameCalendar.list()[0].name === 'Alex'));
     await scene('home');
     check('Home shows both names', await current.evaluate(() => [...document.querySelectorAll('.cap-cal-who')].map(e => e.textContent).sort().join() === 'Alex,Ági'));
@@ -4399,7 +4405,7 @@ try {
       localStorage.setItem('cleanframe.calendar.v1', JSON.stringify({ cals: [{ id: 'c1', url: 'https://calendar.google.com/calendar/ical/x/private-1/basic.ics', name: 'Ági' }] }));
     });
     await current.reload(); await ready();
-    const typeKeys = async (text) => { for (const ch of text) { const a = await current.evaluate(c => { const e = [...document.querySelectorAll('[data-action^="wifi.char."]')].find(x => x.textContent === c); return e && e.getAttribute('data-action'); }, ch); if (!a) throw Error('No key for "' + ch + '" in view ' + (await state()).view); await act(a); } };
+    const typeKeys = kbType;
     const joinParts = (msgs) => { const byId = {}; msgs.forEach(m => { (byId[m.id] = byId[m.id] || [])[m.i] = m.code; }); const id = Object.keys(byId)[0]; const joined = byId[id].join('').replace(/\.$/, ''); return Buffer.from(joined.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'); };
 
     // 1) crypto round-trip
@@ -4418,7 +4424,7 @@ try {
     });
     await scene('settings'); await act('settings.group.system'); await act('backup.create');
     check('Create a backup opens the pass-phrase keyboard', (await state()).view === 'wifitype');
-    await typeKeys('secret12'); await act('wifi.act.1');
+    await typeKeys('secret12'); await act('kb.ok');
     check('The export view opens on its own channel', (await state()).view === 'backup' && (await state()).backup.mode === 'export' && /\/backup\/#t=framehome-bk-/.test((await state()).backup.url));
     await new Promise(r => setTimeout(r, 400));
     const file1 = joinParts(posts.map(p => JSON.parse(p)));
@@ -4435,7 +4441,7 @@ try {
       body: parts.map(p => JSON.stringify({ event: 'message', message: JSON.stringify(p) })).join('\n') + '\n' }));
     await scene('settings'); await act('settings.group.system'); await act('backup.restore');
     await current.waitForFunction(() => ShoreQA.state().view === 'wifitype' && ShoreQA.state().backup.hasFile);
-    await typeKeys('pw123'); await act('wifi.act.1');
+    await typeKeys('pw123'); await act('kb.ok');
     const restored = await current.evaluate(() => { try { return JSON.parse(localStorage.getItem('cleanframe.calendar.v1') || '{}'); } catch (e) { return {}; } });
     await current.waitForFunction(() => ShoreQA.state().backup.phase === 'reloaded');
     check('Restore decrypts the file and writes the settings back', restored.cals && restored.cals[0] && restored.cals[0].name === 'FromBackup', restored);
@@ -4590,10 +4596,8 @@ try {
     await group('connections'); await act('conn.alexa'); await act('alexa.list.icons'); await act('alexa.row.0'); await act('alexa.row.0');
     check('Name on Home opens the keyboard with the current name', (await state()).view === 'wifitype' && /Air conditi/.test(await current.evaluate(() => document.querySelector('.wifi-field-value').textContent)));
     await current.evaluate(() => { const t = ShoreQA.state(); });
-    for (let i = 0; i < 12; i++) await act('wifi.act.0');
-    await current.evaluate(() => {});
-    const typed = async ch => { const a = await current.evaluate(c => { const e = [...document.querySelectorAll('[data-action^="wifi.char."]')].find(x => x.textContent === c); return e && e.getAttribute('data-action'); }, ch); await act(a); };
-    await typed('A'); await typed('C'); await act('wifi.act.1');
+    await act('kb.clear');
+    await kbType('AC'); await act('kb.ok');
     check('The short name is saved apart from the Alexa name', (await stored()).alexaNames['amzn1.alexa.endpoint.plug-1'] === 'AC' && (await stored()).alexaSwitches[0].name === 'Air conditioner', (await stored()).alexaNames);
     await scene('home');
     check('Home shows the short name on the tile', await current.evaluate(() => document.querySelector('[data-action="util.sw0"] .u-label').textContent === 'AC'));

@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.23';
+  var APP_VERSION = '0.80.24';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3373,7 +3373,7 @@
       else if (z === 'ltmenu') { lt.menu.i = i; this.key(t, 'ok'); }
       else if (z === 'ltrecbtn') { lt.col = 'recbtn'; this.key(t, 'ok'); }
       else if (z === 'ltfindbtn') { lt.col = 'findbtn'; this.key(t, 'ok'); }
-      else if (z === 'ltfkey' && lt.find) { lt.find.zone = 'kb'; lt.find.k = i; ltFindNav('ok'); }
+      else if (z === 'kb' && lt.find) { lt.find.zone = 'kb'; lt.find.kb.r = Math.floor(i / 100); lt.find.kb.c = i % 100; ltFindNav('ok'); }
       else if (z === 'ltfrow' && lt.find) { lt.find.zone = 'res'; lt.find.i = i; ltFindKey(); }
       else if (z === 'ltalert') this.key(t, i === 2 ? 'right' : i ? 'back' : 'ok');
       else if (z === 'ltsleep') this.key(t, i ? 'back' : 'ok');
@@ -3742,25 +3742,17 @@
      and digits: accents need no keys, they do not count) and the results beside it, found again with every
      key. ▶ from the keyboard's right edge goes to the results, ◀ back. Back closes it; the text stays for
      the next time. */
-  var LT_KEYS = 'abcdefghijklmnopqrstuvwxyz0123456789'.split('').concat(['space', 'del', 'clear']), LT_KCOLS = 6, LT_FIND_ROWS = 10;
+  var LT_FIND_CHARS = 'abcdefghijklmnopqrstuvwxyzáéíóöőúüű0123456789 ', LT_FIND_ROWS = 10;
   function ltFind() {
     var q = lt.findText || '';
     lt.menu = null;
-    lt.find = { q: q, zone: 'kb', k: 0, i: 0, opts: [] };
+    lt.find = { q: q, zone: 'kb', kb: kbNew(LT_FIND_CHARS, q, false), i: 0, opts: [] };
     ltFindRun();
   }
   function ltFindRun() { var f = lt.find; f.opts = ltFindOpts(f.q); f.i = clamp(f.i, 0, Math.max(0, f.opts.length - 1)); if (!f.opts.length) f.zone = 'kb'; }
   function ltFindClose() { lt.findText = lt.find.q; lt.find = null; lt.col = 'findbtn'; }
-  /* The keyboard: six columns of letters and digits, then Space, Delete and Clear, two columns wide each. */
-  function ltKeyMove(k, d) {
-    var r = k < 36 ? Math.floor(k / LT_KCOLS) : 6, c = k < 36 ? k % LT_KCOLS : (k - 36) * 2;
-    if (d === 'up') return r === 0 ? k : r === 6 ? 30 + c : k - LT_KCOLS;
-    if (d === 'down') return r === 6 ? k : r === 5 ? 36 + Math.floor(c / 2) : k + LT_KCOLS;
-    if (d === 'left') return r === 6 ? (k > 36 ? k - 1 : k) : c > 0 ? k - 1 : k;
-    return r === 6 ? (k < 38 ? k + 1 : -1) : c < LT_KCOLS - 1 ? k + 1 : -1;
-  }
   function ltFindNav(k) {
-    var f = lt.find, key, nx;
+    var f = lt.find, key;
     if (k === 'back') { ltFindClose(); return; }
     if (f.zone === 'res') {
       if (k === 'up' || k === 'down') f.i = clamp(f.i + (k === 'up' ? -1 : 1), 0, f.opts.length - 1);
@@ -3770,16 +3762,13 @@
       return;
     }
     if (k === 'up' || k === 'down' || k === 'left' || k === 'right') {
-      nx = ltKeyMove(f.k, k);
-      if (nx < 0) { if (f.opts.length) f.zone = 'res'; } else f.k = nx;
+      if (kbMove(f.kb, kbModel(f.kb), k) === 'right' && f.opts.length) f.zone = 'res';
       return;
     }
     if (k !== 'ok') return;
-    key = LT_KEYS[f.k];
-    if (key === 'del') f.q = f.q.slice(0, -1);
-    else if (key === 'clear') f.q = '';
-    else if (f.q.length < 30) f.q = (f.q + (key === 'space' ? ' ' : key)).replace(/^\s+/, '').replace(/\s{2,}/g, ' ');
-    f.i = 0;
+    key = kbPress(f.kb, kbModel(f.kb), f.q, 30).text.replace(/^\s+/, '').replace(/\s{2,}/g, ' ');
+    if (key === f.q) return;
+    f.q = key; f.i = 0;
     ltFindRun();
   }
   function ltFindOpts(q) {
@@ -3819,13 +3808,10 @@
   }
   var ltFindEl = null;
   function ltRenderFind() {
-    var f = top().id === 'livetv' ? lt.find : null, el = ltFindEl, keys = '', rows = '', first, i, o, c, mark, now = Date.now(), lab;
+    var f = top().id === 'livetv' ? lt.find : null, el = ltFindEl, keys, rows = '', first, i, o, c, mark, now = Date.now();
     if (!el) { el = ltFindEl = document.createElement('div'); el.className = 'ltv-find'; ltEl.appendChild(el); }
     if (!f) { if (el._on) { el._on = false; el.className = 'ltv-find'; setHTML(el, ''); } return; }
-    for (i = 0; i < LT_KEYS.length; i++) {
-      lab = LT_KEYS[i] === 'space' ? T('Space') : LT_KEYS[i] === 'del' ? '⌫' : LT_KEYS[i] === 'clear' ? T('Clear all') : LT_KEYS[i];
-      keys += '<span class="ltf-key' + (i >= 36 ? ' is-wide' : '') + (f.zone === 'kb' && i === f.k ? ' is-focus' : '') + '" data-z="ltfkey" data-i="' + i + '" data-action="livetv.findkey.' + i + '"' + (LT_KEYS[i] === 'del' ? ' aria-label="' + esc(T('Delete last')) + '"' : '') + '>' + esc(lab) + '</span>';
-    }
+    keys = kbHtml(f.kb, kbModel(f.kb), f.zone === 'kb', 62, 8);
     first = clamp(f.i - Math.floor(LT_FIND_ROWS / 2), 0, Math.max(0, f.opts.length - LT_FIND_ROWS));
     for (i = first; i < Math.min(f.opts.length, first + LT_FIND_ROWS); i++) {
       o = f.opts[i]; c = FI.channel(o.n);
@@ -3834,7 +3820,7 @@
         + '<b>' + esc(o.name) + '</b><i>' + esc(o.note) + '</i></div>';
     }
     setHTML(el, '<div class="ltf-side"><div class="ltf-field">' + LT_ICON.find + '<span class="ltf-text">' + (f.q ? esc(f.q) : '<em>' + esc(T('A channel or a programme')) + '</em>') + '<span class="ltf-caret' + (f.zone === 'kb' ? ' is-on' : '') + '"></span></span></div>'
-      + '<div class="ltf-keys">' + keys + '</div><p class="ltf-note">' + esc(T('Accents and capitals do not matter.')) + '</p></div>'
+      + keys + '<p class="ltf-note">' + esc(T('Accents and capitals do not matter.')) + '</p></div>'
       + '<div class="ltf-res"><div class="ltf-head">' + esc(T('Channels and programmes')) + (f.opts.length ? '<span>' + esc(f.zone === 'res' ? T('{0} of {1}', f.i + 1, f.opts.length) : String(f.opts.length)) + '</span>' : '') + '</div>'
       + (f.opts.length ? '<div class="ltf-list">' + rows + '</div>' : '<p class="ltf-empty">' + esc(T(!f.q ? 'Type a channel’s name or a programme’s title.' : FI.guide().state === 'loading' ? 'Nothing found yet: the programme guide is still being read.' : 'No channel or programme with this in its name.')) + '</p>') + '</div>');
     if (!el._on) { el._on = true; el.className = 'ltv-find is-on'; }
@@ -4962,52 +4948,117 @@
     sheet: false,
     key: function (t, k) { if (k === 'back' || k === 'ok') pop(); }
   };
+
+  /* ---------- the on-screen keyboard (0.80.24) ----------
+     One keyboard for every place that types: Wi-Fi, names of groups, switches, calendars, channels and
+     tabs, the backup's pass-phrase, and Live TV's Search. Letters in the Hungarian QWERTZ order, the
+     Hungarian accented letters in a row under them, digits and symbols on a second layer (?123), Shift
+     for capitals (on by itself at the start of a name), Space, Delete, Clear and, where something is
+     saved, the action itself. Only the characters a field takes have keys. Up and Down go to the key
+     nearest above or below. */
+  var KB_ROWS = ['qwertzuiop', 'asdfghjkl', 'yxcvbnm'], KB_ACC = 'öüóőúéáűí';
+  function kbNew(chars, draft, cap) {
+    var set = String(chars), up = /[A-Z]/.test(set);
+    return { chars: set, layer: 'abc', shift: !!(cap && up && !draft), once: !!(cap && up && !draft), r: 0, c: 0 };
+  }
+  /* -> rows of keys: { kind: 'ch'|'shift'|'layer'|'space'|'del'|'clear'|'ok', ch, label, w } */
+  function kbModel(st, ok) {
+    var set = st.chars, has = function (ch) { return set.indexOf(ch) >= 0; }, rows = [], row, i, lower = /[a-z]/.test(set), upper = /[A-Z]/.test(set),
+      digits = '1234567890'.split('').filter(has).join(''), sym = set.split('').filter(function (ch) { return !/[A-Za-z0-9 ]/.test(ch) && KB_ACC.indexOf(ch.toLowerCase()) < 0; }).join(''),
+      symLayer = !!sym, bottom = [];
+    function letter(l) { var ch = st.shift && upper ? l.toUpperCase() : l; if (!has(ch)) ch = has(l) ? l : has(l.toUpperCase()) ? l.toUpperCase() : ''; return ch ? { kind: 'ch', ch: ch, label: ch, w: 1 } : null; }
+    if (st.layer === 'sym' && symLayer) {
+      if (digits) rows.push(digits.split('').map(function (ch) { return { kind: 'ch', ch: ch, label: ch, w: 1 }; }));
+      for (i = 0; i < sym.length; i += 10) rows.push(sym.slice(i, i + 10).split('').map(function (ch) { return { kind: 'ch', ch: ch, label: ch, w: 1 }; }));
+    } else {
+      /* Digits sit on the letters' layer when there are no symbols to give them a layer of their own. */
+      if (digits && !symLayer) rows.push(digits.split('').map(function (ch) { return { kind: 'ch', ch: ch, label: ch, w: 1 }; }));
+      KB_ROWS.concat([KB_ACC]).forEach(function (r) { row = r.split('').map(letter).filter(Boolean); if (row.length) rows.push(row); });
+    }
+    if (st.layer === 'abc' && upper && lower) bottom.push({ kind: 'shift', label: '⇧', w: 1.5 });
+    if (symLayer && (lower || upper)) bottom.push({ kind: 'layer', label: st.layer === 'sym' ? 'ABC' : '?123', w: 1.5 });
+    if (has(' ')) bottom.push({ kind: 'space', label: T('Space'), w: 3 });
+    bottom.push({ kind: 'del', label: '⌫', w: 1.5 }, { kind: 'clear', label: T('Clear all'), w: 2 });
+    if (ok) bottom.push({ kind: 'ok', label: ok, w: 2 });
+    rows.push(bottom);
+    return rows;
+  }
+  function kbCentre(row, c) { var x = 0, i; for (i = 0; i < c; i++) x += row[i].w; return x + row[c].w / 2; }
+  /* Moves the focus; -> 'left' or 'right' when it would leave the keyboard there. */
+  function kbMove(st, rows, d) {
+    var row, x, best = 0, i, dist;
+    st.r = clamp(st.r, 0, rows.length - 1); st.c = clamp(st.c, 0, rows[st.r].length - 1);
+    if (d === 'left') { if (st.c === 0) return 'left'; st.c--; return ''; }
+    if (d === 'right') { if (st.c === rows[st.r].length - 1) return 'right'; st.c++; return ''; }
+    if ((d === 'up' && st.r === 0) || (d === 'down' && st.r === rows.length - 1)) return d;
+    x = kbCentre(rows[st.r], st.c); st.r += d === 'up' ? -1 : 1; row = rows[st.r];
+    for (i = 0, dist = Infinity; i < row.length; i++) if (Math.abs(kbCentre(row, i) - x) < dist) { dist = Math.abs(kbCentre(row, i) - x); best = i; }
+    st.c = best;
+    return '';
+  }
+  /* OK on the focused key: changes text (returns it), or returns 'ok' for the action key. */
+  function kbPress(st, rows, text, max) {
+    var key = (rows[st.r] || [])[st.c], at;
+    if (!key) return { text: text };
+    if (key.kind === 'shift') { st.shift = !st.shift; st.once = false; return { text: text }; }
+    if (key.kind === 'layer') { at = key.label; st.layer = st.layer === 'sym' ? 'abc' : 'sym'; kbKeep(st, at); return { text: text }; }
+    if (key.kind === 'del') return { text: text.slice(0, -1) };
+    if (key.kind === 'clear') return { text: '' };
+    if (key.kind === 'ok') return { text: text, ok: true };
+    if (max && text.length >= max) return { text: text };
+    if (key.kind === 'space') return { text: text + ' ' };
+    if (st.once && /[A-Za-zÁÉÍÓÖŐÚÜŰáéíóöőúüű]/.test(key.ch)) { st.shift = false; st.once = false; }
+    return { text: text + key.ch };
+  }
+  /* After a layer change the focus stays on that same key in the bottom row. */
+  function kbKeep(st, label) {
+    var rows = kbModel(st, 'x'), last = rows[rows.length - 1], i;
+    st.r = rows.length - 1; st.c = 0;
+    for (i = 0; i < last.length; i++) if (last[i].kind === 'layer') st.c = i;
+  }
+  function kbHtml(st, rows, focus, unit, gap) {
+    st.r = clamp(st.r, 0, rows.length - 1); st.c = clamp(st.c, 0, rows[st.r].length - 1);
+    return '<div class="kb">' + rows.map(function (row, r) {
+      return '<div class="kb-row">' + row.map(function (k, c) {
+        var w = Math.round(k.w * unit + (k.w - 1) * gap), action = k.kind === 'ch' ? 'kb.char.' + k.ch.charCodeAt(0) : 'kb.' + k.kind;
+        return '<span class="kb-key kb-' + k.kind + (focus && r === st.r && c === st.c ? ' is-focus' : '') + (k.kind === 'shift' && st.shift ? ' is-on' : '') + '" style="width:' + w + 'px" data-z="kb" data-i="' + (r * 100 + c) + '" data-action="' + action + '"'
+          + (k.kind === 'del' ? ' aria-label="' + esc(T('Delete last')) + '"' : k.kind === 'shift' ? ' aria-label="' + esc(T('Capitals')) + '"' : '') + '>' + esc(k.label) + '</span>';
+      }).join('') + '</div>';
+    }).join('') + '</div>';
+  }
   V.wifitype = {
     sheet: true,
     norm: function (t) {
       t.draft = typeof t.draft === 'string' ? t.draft : '';
-      t.f.ci = clamp(t.f.ci, 0, (t.chars || WIFI_CHARS).length - 1);
-      t.f.ai = clamp(t.f.ai, 0, 2);
-      if (t.f.zone !== 'char' && t.f.zone !== 'act') t.f.zone = 'char';
+      if (!t.kb) t.kb = kbNew(t.chars || WIFI_CHARS, t.draft, t.field !== 'pass' && t.field !== 'bkpass' && t.field !== 'ssid');
     },
     key: function (t, k) {
-      var f = t.f;
-      if (f.zone === 'char') {
-        if (k === 'left' && f.ci > 0) f.ci--;
-        else if (k === 'right' && f.ci < (t.chars || WIFI_CHARS).length - 1) f.ci++;
-        else if (k === 'up' && f.ci >= KEYBOARD_COLS) f.ci -= KEYBOARD_COLS;
-        else if (k === 'down' && f.ci + KEYBOARD_COLS < (t.chars || WIFI_CHARS).length) f.ci += KEYBOARD_COLS;
-        else if (k === 'down') f.zone = 'act';
-        else if (k === 'ok') {
-          if (t.field === 'pass' && t.draft.length >= 63) return;
-          if (t.field === 'ssid' && t.draft.length >= 32) return;
-          if (t.max && t.draft.length >= t.max) return;
-          t.draft += (t.chars || WIFI_CHARS).charAt(f.ci);
-        } else if (k === 'back') pop();
-        return;
-      }
-      if (k === 'up') { f.zone = 'char'; return; }
-      if (k === 'left' && f.ai > 0) f.ai--;
-      else if (k === 'right' && f.ai < 2) f.ai++;
-      else if (k === 'back') pop();
-      else if (k === 'ok') {
-        if (f.ai === 0) t.draft = t.draft.slice(0, -1);
-        else if (f.ai === 1 && t.field === 'group') { if (saveGroupName(t) === true) pop(); }
-        else if (f.ai === 1 && t.field === 'swname') { if (saveSwitchName(t)) pop(); }
-        else if (f.ai === 1 && t.field === 'calname') { FC.rename(t.target, t.draft); pop(); }
-        else if (f.ai === 1 && t.field === 'ltname') { FI.rename(t.target, t.draft); pop(); }
-        else if (f.ai === 1 && t.field === 'lttab') { ltSaveTabName(t); pop(); }
-        else if (f.ai === 1 && t.field === 'ltset') { if (ltSaveSet(t)) pop(); }
-        else if (f.ai === 1 && t.field === 'bkpass') { commitBkPass(t); }
-        else if (f.ai === 1) { if (saveWifiDraft(t.field, t.draft)) pop(); }
-        else pop();
-      }
+      var rows = kbModel(t.kb, wifiOk(t)), r;
+      if (k === 'back') { pop(); return; }
+      if (k === 'up' || k === 'down' || k === 'left' || k === 'right') { kbMove(t.kb, rows, k); return; }
+      if (k !== 'ok') return;
+      r = kbPress(t.kb, rows, t.draft, t.max || (t.field === 'pass' ? 63 : t.field === 'ssid' ? 32 : 0));
+      t.draft = r.text;
+      if (r.ok) wifiSave(t);
     },
     point: function (t, z, i) {
-      if (z === 'char') { t.f.zone = 'char'; t.f.ci = i; this.key(t, 'ok'); }
-      else if (z === 'act') { t.f.zone = 'act'; t.f.ai = i; this.key(t, 'ok'); }
+      if (z !== 'kb') return;
+      t.kb.r = Math.floor(i / 100); t.kb.c = i % 100;
+      this.key(t, 'ok');
     }
   };
+  /* The keyboard's action key: what this field does with the text. */
+  function wifiOk(t) { return T('Save'); }
+  function wifiSave(t) {
+    if (t.field === 'group') { if (saveGroupName(t) === true) pop(); }
+    else if (t.field === 'swname') { if (saveSwitchName(t)) pop(); }
+    else if (t.field === 'calname') { FC.rename(t.target, t.draft); pop(); }
+    else if (t.field === 'ltname') { FI.rename(t.target, t.draft); pop(); }
+    else if (t.field === 'lttab') { ltSaveTabName(t); pop(); }
+    else if (t.field === 'ltset') { if (ltSaveSet(t)) pop(); }
+    else if (t.field === 'bkpass') commitBkPass(t);
+    else if (saveWifiDraft(t.field, t.draft)) pop();
+  }
 
   /* ---------- Dispatch ---------- */
   function norm() { var t = top(), v = V[t.id]; if (v.norm) v.norm(t); }
@@ -7088,15 +7139,12 @@
       el.after.className = 'row-cue alexa-after' + (t.top + ALEXA_VISIBLE < rows.length ? ' is-on' : '');
     },
     wifitype: function (t, el) {
-      var f = t.f, chars = '', acts = [T('Delete last'), T('Save'), T('Cancel')], i;
+      var rows = kbModel(t.kb, wifiOk(t));
       setHTML(el.title, T(t.field === 'ssid' ? 'Network name' : t.field === 'group' ? 'Group name' : t.field === 'swname' ? 'Name on Home' : t.field === 'calname' ? 'Calendar name' : t.field === 'ltname' ? 'Channel name' : t.field === 'lttab' || t.field === 'ltset' ? 'Group name' : t.field === 'bkpass' ? (t.bkmode === 'import' ? 'Pass-phrase of this backup' : 'Pass-phrase for this backup') : 'Password'));
-      setHTML(el.value, esc(wifiDraftDisplay(t)));
-      var set = t.chars || WIFI_CHARS;
-      for (i = 0; i < set.length; i++) chars += '<button type="button" tabindex="-1" class="btn' + (f.zone === 'char' && f.ci === i ? ' is-focus' : '') + '" data-z="char" data-i="' + i + '" data-action="wifi.char.' + i + '"' + (set.charAt(i) === ' ' ? ' aria-label="' + T('Space') + '"' : '') + '>' + (set.charAt(i) === ' ' ? '␣' : esc(set.charAt(i))) + '</button>';
-      setHTML(el.chars, chars);
-      setHTML(el.acts, acts.map(function (label, ai) {
-        return '<button type="button" tabindex="-1" class="btn' + (f.zone === 'act' && f.ai === ai ? ' is-focus' : '') + '" data-z="act" data-i="' + ai + '" data-action="wifi.act.' + ai + '"><span>' + esc(label) + '</span></button>';
-      }).join(''));
+      setHTML(el.value, '<span class="kb-field"><span class="kb-text' + (t.draft ? '' : ' is-hint') + '">' + esc(wifiDraftDisplay(t)) + '</span><span class="kb-caret"></span></span>');
+      setHTML(el.chars, kbHtml(t.kb, rows, true, 96, 10));
+      setHTML(el.acts, '<span class="kb-hints"><span><span class="remote-key">OK</span>' + esc(T('Type it')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Cancel')) + '</span>'
+        + (t.max ? '<span class="kb-count">' + esc(t.draft.length + ' / ' + t.max) + '</span>' : '') + '</span>');
     }
   };
 

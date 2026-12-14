@@ -943,6 +943,7 @@ window.CleanFrameI18n = {
     'zoomed in': 'nagyítás',
     'Search': 'Keresés',
     'Keyboard': 'Billentyűzet',
+    'Capitals': 'Nagybetű',
     'Clear all': 'Mind törlése',
     'Type it': 'Beírás',
     'Results': 'Találatok',
