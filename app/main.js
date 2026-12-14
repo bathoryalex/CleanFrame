@@ -3135,6 +3135,12 @@
     REC.list().forEach(function (o) { if (!on && o.u === c.url && REC.isRecording(o.id)) on = true; });
     return on ? '<span class="ltv-q is-rec">' + esc(T('REC')) + '</span>' : '';
   }
+  /* The channels being recorded now (a red dot in the list; the channel watched has a green one). */
+  function ltRecUrls() {
+    var out = {};
+    if (recOn()) REC.list().forEach(function (o) { if (REC.isRecording(o.id)) out[o.u] = 1; });
+    return out;
+  }
   function ltRecChip() { return ltSleepChip() + ltBufChip() + ltRecNow(); }
   /* Timeshift: how far back it can go (not a recording, so no red dot; 0.80.17). */
   function ltBufChip() {
@@ -5226,7 +5232,7 @@
     return (info.h >= 2000 ? '4K' : info.h + 'p') + (info.kbps ? ' · ' + (info.kbps / 1000).toFixed(1) + ' Mbit/s' : '') + (a && a.secs > 6 ? ' · ' + T('{0} s ahead', a.secs) : '');
   }
   function renderLiveTv(t) {
-    var on = t.id === 'livetv', av = on && FI && FI.mode() === 'avplay', gs, g, chans, groupsCol, c, msg, hint, showBanner, wait, status, shown;
+    var on = t.id === 'livetv', av = on && FI && FI.mode() === 'avplay', gs, g, chans, groupsCol, c, msg, hint, showBanner, wait, status, shown, recUrls = {};
     if (!ltEl) return;
     document.documentElement.classList.toggle('ltv-av', av);
     ltEl.className = 'ltv' + (on ? ' is-on' : '') + (av ? ' is-av' : '') + (on && lt.panel ? ' has-panel' : '') + (on && lt.grid ? ' has-grid' : '') + (on && lt.pick ? ' has-pick' : '') + (on && lt.find ? ' has-find' : '');
@@ -5271,13 +5277,13 @@
       ltFindButton();
       chans = ltColumn(ltChansEl);
       setHTML(chans.head, esc(g.name) + '<span>' + esc(g.list.length ? T('{0} of {1}', lt.i + 1, g.list.length) : '') + '</span>');
-      shown = [];
+      shown = []; recUrls = ltRecUrls();
       ltWindow(chans, g.list.length, lt.i, function (i) {
         var ch = FI.channel(g.list[i]), down = ltDownLine(ch), prog = down ? '' : ltProgLine(ch.n);
         shown.push(ch.n);
         return '<div class="ltv-row' + (ch.n === lt.now ? ' is-now' : '') + (prog || down ? ' has-prog' : '') + (down ? ' is-down' : '') + '" data-z="ltch" data-i="' + i + '" data-n="' + ch.n + '" data-action="livetv.channel.' + ch.n + '"><span class="ltv-num">' + esc(String(ltNum(ch))) + '</span>' + ltLogo(ch)
           + '<span class="ltv-copy"><span class="ltv-name">' + esc(ch.name) + '</span>' + (down ? '<span class="ltv-prog is-down">' + esc(down) + '</span>' : prog ? '<span class="ltv-prog">' + prog + '</span>' : '') + '</span>'
-          + ltDownMark(ch) + (FI.isFav(ch.n) ? '<span class="ltv-mark is-fav">' + LT_ICON.star + '</span>' : '') + (FI.isHidden(ch.n) ? '<span class="ltv-mark">' + LT_ICON.hidden + '</span>' : '') + (ch.n === lt.now ? '<span class="ltv-live"></span>' : '') + '</div>';
+          + ltDownMark(ch) + (FI.isFav(ch.n) ? '<span class="ltv-mark is-fav">' + LT_ICON.star + '</span>' : '') + (FI.isHidden(ch.n) ? '<span class="ltv-mark">' + LT_ICON.hidden + '</span>' : '') + (recUrls[ch.url] ? '<span class="ltv-recdot" title="' + esc(T('Recording')) + '"></span>' : '') + (ch.n === lt.now ? '<span class="ltv-live"></span>' : '') + '</div>';
       });
       ltCheckShown(shown, g.list[lt.i]);
     }

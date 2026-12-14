@@ -2344,6 +2344,9 @@ try {
     await act('livetv.findrow.0');
     await current.waitForFunction(() => /film\.m3u8$/.test(__av.url) && __av.calls.includes('play'));
     check('OK on a channel watches it, and Search closes', await current.evaluate(() => !document.querySelector('.ltv-find.is-on')));
+    await nav('ok');
+    check('The channel watched has a green dot in the list (red is for recording)', await current.evaluate(() => getComputedStyle(document.querySelector('.ltv-row.is-now .ltv-live')).backgroundColor === 'rgb(62, 207, 122)' && !document.querySelector('.ltv-recdot')));
+    await nav('back');
     await openFind();
     await type('ocean');
     r = await rows();

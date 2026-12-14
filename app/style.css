@@ -1828,7 +1828,7 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-recbtn .ltv-count{font-style:normal;font-size:21px;opacity:.65}
 .ltv-recbtn.is-live .ltv-ico{animation:lrv-blink 1.6s ease-in-out infinite}
 .ltv-recbtn.is-focus{background:var(--lt-focus);box-shadow:var(--lt-focus-edge)}
-.ltv-tab.is-now .ltv-name::after{content:'';display:inline-block;width:10px;height:10px;margin-left:10px;border-radius:50%;background:#e5484d;vertical-align:4px}
+.ltv-tab.is-now .ltv-name::after{content:'';display:inline-block;width:10px;height:10px;margin-left:10px;border-radius:50%;background:#3ecf7a;vertical-align:4px}
 .ltv-head{height:52px;display:flex;justify-content:space-between;align-items:baseline;padding:0 22px;font-size:26px;font-weight:600;letter-spacing:.04em;opacity:.72;white-space:nowrap}
 .ltv-head span{font-weight:500;letter-spacing:0;opacity:.8}
 .ltv-list{display:flex;flex-direction:column;gap:6px}
@@ -1848,7 +1848,9 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-row.has-prog .ltv-name{font-size:28px;line-height:33px}
 .ltv-prog{font-size:21px;line-height:26px;opacity:.66;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ltv-count{flex:none;font-size:24px;opacity:.6}
-.ltv-live{flex:none;width:14px;height:14px;border-radius:50%;background:#e5484d}
+.ltv-live{flex:none;width:14px;height:14px;border-radius:50%;background:#3ecf7a;box-shadow:0 0 0 4px rgba(62,207,122,.18)}
+/* A channel being recorded (0.80.22): red, as REC is everywhere else. */
+.ltv-recdot{flex:none;width:14px;height:14px;margin-right:12px;border-radius:50%;background:#e5484d;animation:lrv-blink 1.6s ease-in-out infinite}
 .ltv-bar{position:absolute;right:-18px;top:52px;width:4px;height:802px;border-radius:2px;background:rgba(246,241,231,.14)}
 .ltv-bar i{position:absolute;left:0;width:100%;border-radius:2px;background:rgba(246,241,231,.7)}
 .ltv-hint{position:absolute;z-index:3;text-shadow:0 1px 10px rgba(0,0,0,.8);left:96px;bottom:44px;display:flex;gap:30px;font-size:22px;opacity:0;transition:opacity 240ms linear}
