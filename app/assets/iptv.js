@@ -695,6 +695,7 @@
   }
   function play(url, host, on) {
     shapeClass(shapeOf(url));
+    adStart(url);
     player.on = on; player.url = url; player.stalls = 0; player.played = false; player.stallAt = []; player.slowTold = false; player.pct = -1;
     loadWebapis(function () {
       if (player.url !== url) return;
@@ -882,6 +883,90 @@
   /* The channel being tuned, now: done(ok, why) (the result is kept too). */
   function checkNow(url, done) { answers(url, 0, function (ok, why) { upMark(url, ok, why, 'check'); if (done) done(ok, why); }); }
 
+
+  /* ---------- the ad marker test (0.80.27) ----------
+     Turned on in Settings. Whether the channel's stream says where its ad breaks are: an HLS list can
+     carry #EXT-X-CUE-OUT / #EXT-X-CUE-IN, #EXT-X-DATERANGE with SCTE35, and the like; the parts can carry
+     SCTE-35 itself, as a stream of type 0x86 in the part's table of streams. While the channel plays, its
+     list is read every few seconds (only the list, and the newest part once), and each mark is counted
+     once. Nothing is muted or skipped yet: this only finds out whether the provider sends the marks. */
+  var AD_KEY = 'cleanframe.iptv.adtest.v1', adOn = false, ad = null, adTimer = null, adHear = null;
+  try { adOn = localStorage.getItem(AD_KEY) === '1'; } catch (e) { adOn = false; }
+  var AD_OUT = /^#EXT-X-CUE-OUT(?!-CONT)|^#EXT-X-DATERANGE:.*SCTE35-OUT|^#EXT-OATCLS-SCTE35|^#EXT-X-SCTE35|^#EXT-X-SPLICEPOINT-SCTE35|^#EXT-X-CUE:/i,
+    AD_IN = /^#EXT-X-CUE-IN|^#EXT-X-DATERANGE:.*SCTE35-IN/i, AD_CONT = /^#EXT-X-CUE-OUT-CONT/i;
+  function adTell() { if (adHear) try { adHear(); } catch (e) { /* redrawn later */ } }
+  function adStop() { clearTimeout(adTimer); adTimer = null; ad = null; }
+  /* Whether a part's table of streams has an SCTE-35 stream (type 0x86), and how many of its sections. */
+  function adScanPart(buf) {
+    var b = new Uint8Array(buf), n = Math.floor(b.length / 188), pmt = -1, scte = -1, sections = 0, i, o, pid, pl, start, sl, end, j, type, epid, il;
+    for (i = 0; i < n; i++) {
+      o = i * 188;
+      if (b[o] !== 0x47) continue;
+      pid = ((b[o + 1] & 0x1f) << 8) | b[o + 2];
+      pl = o + 4 + ((b[o + 3] & 0x20) ? 1 + b[o + 4] : 0);
+      start = !!(b[o + 1] & 0x40);
+      if (!start || pl >= o + 188) continue;
+      pl += 1 + b[pl];
+      if (pid === 0 && pmt < 0 && b[pl] === 0) {
+        sl = ((b[pl + 1] & 0x0f) << 8) | b[pl + 2];
+        for (j = pl + 8; j + 4 <= pl + 3 + sl - 4; j += 4) if ((b[j] << 8 | b[j + 1]) !== 0) { pmt = ((b[j + 2] & 0x1f) << 8) | b[j + 3]; break; }
+      } else if (pid === pmt && scte < 0 && b[pl] === 2) {
+        sl = ((b[pl + 1] & 0x0f) << 8) | b[pl + 2]; end = pl + 3 + sl - 4;
+        il = ((b[pl + 10] & 0x0f) << 8) | b[pl + 11];
+        for (j = pl + 12 + il; j + 5 <= end; j += 5 + (((b[j + 3] & 0x0f) << 8) | b[j + 4])) {
+          type = b[j]; epid = ((b[j + 1] & 0x1f) << 8) | b[j + 2];
+          if (type === 0x86) { scte = epid; break; }
+        }
+      } else if (pid === scte && b[pl] === 0xfc) sections++;
+    }
+    return { scte: scte >= 0, sections: sections };
+  }
+  function adPart(url) {
+    var x = new XMLHttpRequest();
+    try {
+      x.open('GET', url, true); x.responseType = 'arraybuffer'; x.timeout = 15000;
+      x.onload = function () { if (ad && x.status === 200 && x.response) { var r = adScanPart(x.response); ad.part = r.scte ? 'scte' : 'none'; ad.partSections = r.sections; adTell(); } };
+      x.onerror = x.ontimeout = function () { if (ad) { ad.part = 'failed'; adTell(); } };
+      x.send(null);
+    } catch (e) { /* not this time */ }
+  }
+  /* One read of the list: each mark counted once, by the part it stands before. */
+  function adRead(url, list) {
+    probe(list, function (r) {
+      var t = r.text || '', lines, seq, i, at = 0, k, tdur, next;
+      if (!ad || ad.url !== url) return;
+      ad.reads++;
+      if (r.media) { ad.kind = 'ts'; adTell(); return; }
+      if (r.status !== 200 || !/#EXTM3U/.test(t)) { ad.err = r.status ? 'HTTP ' + r.status : 'offline'; adTell(); adTimer = setTimeout(function () { adRead(url, list); }, 15000); return; }
+      if (/#EXT-X-STREAM-INF/i.test(t)) {
+        next = /#EXT-X-STREAM-INF[^\n]*\r?\n(?:#[^\n]*\r?\n|\s*\r?\n)*([^#\s][^\r\n]*)/i.exec(t);
+        if (next) { adRead(url, resolve(list, next[1].trim())); return; }
+      }
+      ad.kind = 'hls'; ad.err = '';
+      seq = +((/#EXT-X-MEDIA-SEQUENCE:(\d+)/i.exec(t) || [])[1] || 0);
+      tdur = +((/#EXT-X-TARGETDURATION:(\d+)/i.exec(t) || [])[1] || 6);
+      lines = t.split(/\r?\n/);
+      for (i = 0; i < lines.length; i++) {
+        if (lines[i] && lines[i].charAt(0) !== '#') { at++; if (!ad.partUrl) ad.lastPart = resolve(list, lines[i].trim()); continue; }
+        k = (seq + at) + ':' + lines[i].slice(0, 40);
+        if (AD_OUT.test(lines[i]) && !ad.seen[k]) { ad.seen[k] = 1; ad.outs++; ad.lastAt = Date.now(); ad.inBreak = true; ad.tags[lines[i].split(/[:=,]/)[0].slice(0, 32)] = (ad.tags[lines[i].split(/[:=,]/)[0].slice(0, 32)] || 0) + 1; }
+        else if (AD_IN.test(lines[i]) && !ad.seen[k]) { ad.seen[k] = 1; ad.ins++; ad.lastAt = Date.now(); ad.inBreak = false; ad.tags[lines[i].split(/[:=,]/)[0].slice(0, 32)] = (ad.tags[lines[i].split(/[:=,]/)[0].slice(0, 32)] || 0) + 1; }
+        else if (AD_CONT.test(lines[i])) ad.inBreak = true;
+      }
+      if (Object.keys(ad.seen).length > 600) ad.seen = {};
+      /* The newest part, once: whether SCTE-35 travels inside the parts. */
+      if (!ad.partUrl && ad.lastPart) { ad.partUrl = ad.lastPart; adPart(ad.partUrl); }
+      adTell();
+      adTimer = setTimeout(function () { adRead(url, list); }, Math.max(4, Math.min(tdur, 10)) * 1000);
+    });
+  }
+  function adStart(url) {
+    adStop();
+    if (!adOn || !url) return;
+    ad = { url: url, kind: '', reads: 0, outs: 0, ins: 0, inBreak: false, lastAt: 0, since: Date.now(), seen: {}, tags: {}, part: '', partSections: 0, partUrl: '', lastPart: '', err: '' };
+    adRead(url, url);
+  }
+
   /* ---------- sound tracks ----------
      A stream can carry more than one sound track (a dubbed film with its original sound, say). With
      AVPlay: getTotalTrackInfo lists them, getCurrentStreamInfo says which plays, setSelectTrack changes
@@ -968,6 +1053,7 @@
   }
   function stop() {
     var a = av();
+    adStop();
     player.url = ''; player.on = null; clearInterval(player.watch);
     if (player.mode === 'avplay' && a) { try { a.stop(); } catch (e) { /* idle */ } try { a.close(); } catch (e) { /* idle */ } }
     if (player.video) { try { player.video.pause(); } catch (e) { /* idle */ } player.video.removeAttribute('src'); try { player.video.load(); } catch (e) { /* idle */ } }
@@ -1004,6 +1090,11 @@
     slowCount: function () { return state.buf ? 0 : Object.keys(state.slow).length; },
     isSlow: function (url) { return !state.buf && !!state.slow[url]; },
     shape: function (n) { var c = channel(n); return c ? shapeOf(c.url) : 'fit'; }, shapes: shapes, setShape: setShape, useShape: useShape,
+    /* The ad marker test (0.80.27). */
+    adTest: function () { return adOn; },
+    setAdTest: function (on) { adOn = !!on; try { if (adOn) localStorage.setItem(AD_KEY, '1'); else localStorage.removeItem(AD_KEY); } catch (e) { /* this session only */ } if (adOn) adStart(player.url); else adStop(); },
+    adState: function () { return ad && ad.url === player.url ? { kind: ad.kind, outs: ad.outs, ins: ad.ins, inBreak: ad.inBreak, lastAt: ad.lastAt, since: ad.since, reads: ad.reads, tags: ad.tags, part: ad.part, partSections: ad.partSections, err: ad.err } : null; },
+    onAd: function (fn) { adHear = fn; }, _adScan: adScanPart,
     checking: function () { return !upOff; }, setChecking: function (on) { upOff = !on; try { if (upOff) localStorage.setItem(OFF_KEY, '1'); else localStorage.removeItem(OFF_KEY); } catch (e) { /* this session only */ } },
     down: down, upMark: upMark, checkUp: checkUp, checkNow: checkNow, onUp: function (fn) { upHear = fn; }, _up: function () { return up; },
     /* By hand, from the channel's options: play it from the recording (or no longer). */

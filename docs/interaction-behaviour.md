@@ -785,6 +785,11 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.27
+
+- **Ad marker test.** Asked for: muting the ad breaks (and unmuting after), and leaving them out of recordings. Both need the stream to say where its breaks are, which many IPTV providers strip, and which cannot be checked from here. So first a test: Settings → Live TV → *Ad marker test* (off by default). While a channel plays, its HLS list is read every few seconds (the target duration, 4 to 10 s) and each mark is counted once by the part it stands before: `#EXT-X-CUE-OUT` (not -CONT), `#EXT-X-CUE-IN`, `#EXT-X-DATERANGE` with SCTE35-OUT or -IN, `#EXT-OATCLS-SCTE35`, `#EXT-X-SCTE35`, `#EXT-X-SPLICEPOINT-SCTE35`, `#EXT-X-CUE`; `#EXT-X-CUE-OUT-CONT` says a break goes on. The newest part is read once, to see whether its table of streams names an SCTE-35 stream (type 0x86) and how many splice sections it carries. The banner shows *Ads: 2 marks* (amber with *ad break now* during one), *none in 12 min*, or *not HLS* for a channel without a list; the Settings row says the same at length, with the kinds of marks seen. Nothing is muted or skipped yet.
+- Checked in the browser, with a list whose marks appear over time and a part that names SCTE-35. Not checked on the TV.
+
 ## 0.80.26
 
 - **A film's year in the guide.** The programme table's details, the whole description and a programme's options show the year beside the title, dimmed (*A csendes kikötő 2006*). It is the guide's own year (`<date>`), or, when the guide has none, the year OMDb gave with the film's ratings. An episode of a series shows none: the guide's year there is the episode's.

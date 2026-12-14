@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.26';
+  var APP_VERSION = '0.80.27';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -1431,6 +1431,7 @@
     else if (item.action === 'livetv.ratings') openPair('ratings');
     else if (item.action === 'livetv.ratingsForget') { FR.forget(); render(); }
     else if (item.action === 'livetv.check') { FI.setChecking(!FI.checking()); render(); }
+    else if (item.action === 'livetv.adtest') { FI.setAdTest(!FI.adTest()); render(); }
     else if (item.action === 'livetv.poweralexa') openAlexaList('tvoff');
     else if (item.action === 'livetv.power') { if (window.FramePower && (FramePower.kind() || (alexaOn() && FramePower.alexa()))) { showToast(T('Turning the TV off…')); ltPowerOff(); } }
     else if (item.action === 'livetv.sort') { FI.nextSort(); ltCache.at = -1; render(); }
@@ -2584,6 +2585,7 @@
         window.FrameUsbProbe ? { action: 'livetv.usbprobe', label: T(TB('USB timeshift test', 'Timeshift storage test')), description: T(TB('Whether this TV can record Live TV to a USB drive and play it back. Takes about a minute.', 'Whether this box can record Live TV to a USB drive or its own storage and play it back. Takes about a minute.')) } : null,
         { action: 'livetv.sort', ok: 'Change', label: T('Channel order: {0}', ltSortName()), description: T('In every group.') },
         powerItem(), alexaOn() ? powerAlexaItem() : null,
+        { action: 'livetv.adtest', ok: 'Change', label: T(FI.adTest() ? 'Ad marker test: on' : 'Ad marker test: off'), description: FI.adTest() ? (FI.adState() ? T('Now: {0}.', ltAdText(FI.adState())) + ' ' : '') + T('While a channel plays, its list is read every few seconds for ad break marks; the result shows in the banner (▼).') : T('Finds out whether your provider marks the ad breaks, so they could be muted or skipped later.') },
         { action: 'livetv.check', ok: 'Change', label: T(FI.checking() ? 'Check the channels on the screen: on' : 'Check the channels on the screen: off'), description: T('In the channel list and the guide, the channels you see are asked one by one whether their server answers; ! marks one that does not. Turn it off if your provider allows only one connection at a time.') },
         FR ? { action: 'livetv.ratings', label: T(FR.connected() ? 'Film ratings in the guide: on' : 'Film ratings in the guide: off'), description: ratingsLine() } : null,
         livetvTabsItem()].filter(Boolean),
@@ -3142,7 +3144,23 @@
     if (recOn()) REC.list().forEach(function (o) { if (REC.isRecording(o.id)) out[o.u] = 1; });
     return out;
   }
-  function ltRecChip() { return ltSleepChip() + ltBufChip() + ltRecNow(); }
+  /* The ad marker test (0.80.27): what the channel's stream says about its ad breaks. */
+  function ltAdText(a, short) {
+    var m;
+    if (!a) return '';
+    if (a.err) return T('list not read ({0})', a.err);
+    if (a.kind === 'ts') return T(short ? 'not HLS' : 'not HLS: there is no list to read the marks from');
+    if (a.kind !== 'hls') return T('checking…');
+    m = Math.max(1, Math.round((Date.now() - a.since) / 60000));
+    if (!a.outs && !a.ins) return T(short ? 'none in {0} min' : 'no ad marks in the list in {0} min', m) + (short ? '' : a.part === 'scte' ? ' · ' + T('the parts carry SCTE-35 ({0} marks in one part)', a.partSections) : a.part === 'none' ? ' · ' + T('none in the parts either') : '');
+    return T(short ? '{0} marks' : '{0} ad marks, the last at {1}', a.outs + a.ins, ltClock(a.lastAt)) + (a.inBreak ? ' · ' + T('ad break now') : '') + (short ? '' : ' (' + Object.keys(a.tags).join(', ') + ')');
+  }
+  function ltAdChip() {
+    var a = FI.adTest && FI.adTest() && FI.adState();
+    return a ? '<span class="ltv-q is-ad' + (a.inBreak ? ' is-break' : '') + '">' + esc(T('Ads: {0}', ltAdText(a, true))) + '</span>' : '';
+  }
+  if (FI && FI.onAd) FI.onAd(function () { if (top().id === 'livetv' && Date.now() < lt.banner) render(); if ((top().id === 'settings' || top().id === 'appearance') && top().group === 'livetv') render(); });
+  function ltRecChip() { return ltAdChip() + ltSleepChip() + ltBufChip() + ltRecNow(); }
   /* Timeshift: how far back it can go (not a recording, so no red dot; 0.80.17). */
   function ltBufChip() {
     var st, why, sec;

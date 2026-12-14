@@ -3424,6 +3424,56 @@ try {
     await nav('back'); await nav('back'); await current.waitForTimeout(500);
     check('Leaving Live TV deletes every track of the recording', !(await current.evaluate(() => Object.keys(__files))).some(f => /\.ts$|\.m3u8$/.test(f)));
   });
+  await run('Live TV: the ad marker test counts the marks a stream gives for its ad breaks', async () => {
+    await page();
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', calls: [] };
+      window.webapis = { avplay: { open(u) { __av.url = u; }, setDisplayRect() {}, setDisplayMethod() {}, setListener() {}, setStreamingProperty() {}, setBufferingParam() {},
+        prepareAsync(ok) { setTimeout(ok, 10); }, play() { __av.calls.push('play'); }, pause() {}, stop() {}, close() {} } };` }));
+    /* A part with a table of streams naming an SCTE-35 stream (type 0x86) and one splice section on it. */
+    const pkt = (pid, payload) => { const b = Buffer.alloc(188, 0xff); b[0] = 0x47; b[1] = 0x40 | (pid >> 8); b[2] = pid & 0xff; b[3] = 0x10; b[4] = 0; Buffer.from(payload).copy(b, 5); return b; };
+    const pat = pkt(0, [0x00, 0xb0, 0x0d, 0, 1, 0xc1, 0, 0, 0, 1, 0xf0, 0x00, 0, 0, 0, 0]);
+    const pmt = pkt(0x1000, [0x02, 0xb0, 0x17, 0, 1, 0xc1, 0, 0, 0xe1, 0x00, 0xf0, 0x00, 0x1b, 0xe1, 0x00, 0xf0, 0x00, 0x86, 0xe1, 0xf0, 0xf0, 0x00, 0, 0, 0, 0]);
+    const splice = pkt(0x1f0, [0xfc, 0x30, 0x11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x05]);
+    const part = Buffer.concat([pat, pmt, splice, pkt(0x100, [0, 0, 1, 0xe0])]);
+    const H = { 'Access-Control-Allow-Origin': '*' };
+    let reads = 0;
+    const list = () => { reads++; const seq = 10 + reads;
+      const mark = reads === 2 ? '#EXT-X-CUE-OUT:DURATION=30\n' : reads === 3 ? '#EXT-X-CUE-OUT-CONT:ElapsedTime=4,Duration=30\n' : reads >= 4 ? '#EXT-X-CUE-IN\n' : '';
+      return '#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:' + seq + '\n#EXTINF:4,\np' + seq + '.ts\n' + mark + '#EXTINF:4,\np' + (seq + 1) + '.ts\n'; };
+    const playlist = ['#EXTM3U', '#EXTINF:-1,Ad One', 'http://ad.example/one/index.m3u8', '#EXTINF:-1,Plain One', 'http://ad.example/plain/live.ts'].join('\n') + '\n';
+    await current.route('http://ad.example/**', route => { const u = route.request().url();
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: playlist });
+      if (/\/one\/index\.m3u8$/.test(u)) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: list() });
+      return route.fulfill({ headers: H, contentType: 'video/mp2t', body: part }); });
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://ad.example/list.m3u8', last: '' }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    check('The test is off until turned on, and reads nothing', await current.evaluate(() => !FrameIPTV.adTest()));
+    await current.evaluate(() => FrameIPTV.setAdTest(true));
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    await key(405);
+    await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
+    await nav('ok');
+    await current.waitForFunction(() => /one\/index/.test(__av.url) && __av.calls.includes('play'));
+    await current.waitForFunction(() => { const a = FrameIPTV.adState(); return a && a.kind === 'hls' && a.part === 'scte'; }, null, { timeout: 8000 });
+    check('A list without marks yet: none, and the part’s table of streams names SCTE-35 with one splice section', await current.evaluate(() => { const a = FrameIPTV.adState(); return a.outs === 0 && a.partSections === 1; }));
+    await current.waitForFunction(() => FrameIPTV.adState().inBreak, null, { timeout: 10000 });
+    if (await current.evaluate(() => !!document.querySelector('.ltv.has-panel'))) await nav('back');
+    if (!(await current.evaluate(() => !!document.querySelector('.ltv-banner.is-on')))) await nav('down');
+    await current.waitForFunction(() => document.querySelector('.ltv-banner.is-on .ltv-q.is-ad'));
+    check('The ad break’s start is counted once, and the banner says a break is on', await current.evaluate(() => FrameIPTV.adState().outs === 1 && /Ads: 1 marks · ad break now/.test(document.querySelector('.ltv-q.is-ad.is-break').textContent)), await current.evaluate(() => [FrameIPTV.adState(), (document.querySelector('.ltv-q.is-ad') || {}).textContent]));
+    await current.waitForFunction(() => FrameIPTV.adState().ins >= 1, null, { timeout: 14000 });
+    check('…its end too, the same mark on later reads counted once', await current.evaluate(() => { const a = FrameIPTV.adState(); return a.outs === 1 && !a.inBreak && a.tags['#EXT-X-CUE-OUT'] === 1 && a.tags['#EXT-X-CUE-IN'] >= 1; }), await current.evaluate(() => FrameIPTV.adState()));
+    await current.screenshot({ path: out + 'livetv-adtest.png' });
+    await nav('ok'); await nav('down', 'ok');
+    await current.waitForFunction(() => /plain\/live\.ts$/.test(__av.url));
+    await current.waitForFunction(() => (FrameIPTV.adState() || {}).kind === 'ts', null, { timeout: 8000 });
+    check('A channel that is not HLS says there is no list to read', true);
+    await group('connections'); await act('conn.livetv'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
+    check('Settings name the test and what the channel showed', await current.evaluate(() => /Ad marker test: on/.test(document.querySelector('[data-action="livetv.adtest"]').textContent)));
+    await act('livetv.adtest');
+    check('…and turn it off, kept', await current.evaluate(() => !FrameIPTV.adTest() && localStorage.getItem('cleanframe.iptv.adtest.v1') === null));
+  });
   await run('Live TV: a channel whose sound tracks come inside its parts plays the chosen one from timeshift and from a recording', async () => {
     await page();
     /* A finished recording of the channel is on the drive: three of the same parts, with both tracks. */

@@ -2187,3 +2187,6 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltf-side .kb-key.kb-space,.ltf-side .kb-key.kb-del,.ltf-side .kb-key.kb-clear{font-size:24px}
 .ltf-side .kb-key.is-focus{background:#f6f1e7;color:#141414}
 .ltg-year{font-weight:400;opacity:.58;white-space:nowrap}
+/* The ad marker test (0.80.27). */
+.ltv-q.is-ad{background:rgba(120,160,255,.18)}
+.ltv-q.is-ad.is-break{background:rgba(255,190,80,.32)}
