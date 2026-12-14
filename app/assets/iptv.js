@@ -695,7 +695,8 @@
   }
   function play(url, host, on) {
     shapeClass(shapeOf(url));
-    adStart(url);
+    /* Back live from timeshift on the same channel: the count goes on. */
+    if (!ad || ad.url !== url) adStart(url);
     player.on = on; player.url = url; player.stalls = 0; player.played = false; player.stallAt = []; player.slowTold = false; player.pct = -1;
     loadWebapis(function () {
       if (player.url !== url) return;
@@ -1051,9 +1052,10 @@
     } catch (e) { /* unknown */ }
     return null;
   }
-  function stop() {
+  /* keepAds: the channel goes on from the timeshift recording, so the ad test goes on watching it. */
+  function stop(keepAds) {
     var a = av();
-    adStop();
+    if (!keepAds) adStop();
     player.url = ''; player.on = null; clearInterval(player.watch);
     if (player.mode === 'avplay' && a) { try { a.stop(); } catch (e) { /* idle */ } try { a.close(); } catch (e) { /* idle */ } }
     if (player.video) { try { player.video.pause(); } catch (e) { /* idle */ } player.video.removeAttribute('src'); try { player.video.load(); } catch (e) { /* idle */ } }
@@ -1093,8 +1095,10 @@
     /* The ad marker test (0.80.27). */
     adTest: function () { return adOn; },
     setAdTest: function (on) { adOn = !!on; try { if (adOn) localStorage.setItem(AD_KEY, '1'); else localStorage.removeItem(AD_KEY); } catch (e) { /* this session only */ } if (adOn) adStart(player.url); else adStop(); },
-    adState: function () { return ad && ad.url === player.url ? { kind: ad.kind, outs: ad.outs, ins: ad.ins, inBreak: ad.inBreak, lastAt: ad.lastAt, since: ad.since, reads: ad.reads, tags: ad.tags, part: ad.part, partSections: ad.partSections, err: ad.err } : null; },
+    adState: function () { return ad ? { kind: ad.kind, outs: ad.outs, ins: ad.ins, inBreak: ad.inBreak, lastAt: ad.lastAt, since: ad.since, reads: ad.reads, tags: ad.tags, part: ad.part, partSections: ad.partSections, err: ad.err } : null; },
     onAd: function (fn) { adHear = fn; }, _adScan: adScanPart,
+    /* The channel played from the timeshift recording: watched for marks all the same. */
+    adWatch: function (url) { if (adOn && url && (!ad || ad.url !== url)) adStart(url); },
     checking: function () { return !upOff; }, setChecking: function (on) { upOff = !on; try { if (upOff) localStorage.setItem(OFF_KEY, '1'); else localStorage.removeItem(OFF_KEY); } catch (e) { /* this session only */ } },
     down: down, upMark: upMark, checkUp: checkUp, checkNow: checkNow, onUp: function (fn) { upHear = fn; }, _up: function () { return up; },
     /* By hand, from the channel's options: play it from the recording (or no longer). */

@@ -785,6 +785,11 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.28
+
+- **The ad marker test goes on while the channel plays from timeshift.** A channel that keeps stopping plays from the timeshift recording, and paused or rewound ones do too; the TV's player stops then, and the test stopped with it, so the banner showed nothing. Now the test goes on watching the channel's list while it plays from the recording, and going live again on the same channel keeps its count.
+- Checked in the browser. Not checked on the TV.
+
 ## 0.80.27
 
 - **Ad marker test.** Asked for: muting the ad breaks (and unmuting after), and leaving them out of recordings. Both need the stream to say where its breaks are, which many IPTV providers strip, and which cannot be checked from here. So first a test: Settings → Live TV → *Ad marker test* (off by default). While a channel plays, its HLS list is read every few seconds (the target duration, 4 to 10 s) and each mark is counted once by the part it stands before: `#EXT-X-CUE-OUT` (not -CONT), `#EXT-X-CUE-IN`, `#EXT-X-DATERANGE` with SCTE35-OUT or -IN, `#EXT-OATCLS-SCTE35`, `#EXT-X-SCTE35`, `#EXT-X-SPLICEPOINT-SCTE35`, `#EXT-X-CUE`; `#EXT-X-CUE-OUT-CONT` says a break goes on. The newest part is read once, to see whether its table of streams names an SCTE-35 stream (type 0x86) and how many splice sections it carries. The banner shows *Ads: 2 marks* (amber with *ad break now* during one), *none in 12 min*, or *not HLS* for a channel without a list; the Settings row says the same at length, with the kinds of marks seen. Nothing is muted or skipped yet.

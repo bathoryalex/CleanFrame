@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.27';
+  var APP_VERSION = '0.80.28';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2737,7 +2737,7 @@
     FI.remember(n);
     ltBanner();
     /* A channel known to be slow plays from the recording (ltSmoothStart), unless live was asked for. */
-    if (!lt.forceLive && ltSmoothOn() && FI.isSlow(c.url) && !ltShiftBad(c.url)) { FI.stop(); ltSmoothStart(n, g); return; }
+    if (!lt.forceLive && ltSmoothOn() && FI.isSlow(c.url) && !ltShiftBad(c.url)) { FI.stop(); FI.adWatch(c.url); ltSmoothStart(n, g); return; }
     lt.forceLive = false;
     /* After a while the spinner says it is still trying. */
     clearTimeout(lt.slowTimer);
@@ -2954,7 +2954,8 @@
     /* A channel with separate sound plays the recording with the sound that played live. */
     var sound = lt.shiftSound || (k >= 0 ? { lang: t.list[k].lang, at: k } : null);
     if (r) at = clamp(at, r.start, r.end - 1);
-    FI.stop();
+    FI.stop(true);
+    if (FI.channel(n)) FI.adWatch(FI.channel(n).url);
     clearInterval(lt.shiftTimer); lt.shiftTimer = setInterval(ltShiftTick, 1000);
     lt.shifted = true; lt.st = 'loading'; lt.why = ''; lt.tunedAt = Date.now(); lt.info = null;
     /* A recording that does not start playing in 15 s is set up afresh once, from about where it was to

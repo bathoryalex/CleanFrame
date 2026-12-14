@@ -3462,6 +3462,8 @@ try {
     if (!(await current.evaluate(() => !!document.querySelector('.ltv-banner.is-on')))) await nav('down');
     await current.waitForFunction(() => document.querySelector('.ltv-banner.is-on .ltv-q.is-ad'));
     check('The ad break’s start is counted once, and the banner says a break is on', await current.evaluate(() => FrameIPTV.adState().outs === 1 && /Ads: 1 marks · ad break now/.test(document.querySelector('.ltv-q.is-ad.is-break').textContent)), await current.evaluate(() => [FrameIPTV.adState(), (document.querySelector('.ltv-q.is-ad') || {}).textContent]));
+    await current.evaluate(() => { FrameIPTV.stop(true); FrameIPTV.adWatch('http://ad.example/one/index.m3u8'); });
+    check('Played from the timeshift recording (the TV’s player stopped), the channel is still watched, its count kept', await current.evaluate(() => { const a = FrameIPTV.adState(); return !!a && a.outs === 1; }));
     await current.waitForFunction(() => FrameIPTV.adState().ins >= 1, null, { timeout: 14000 });
     check('…its end too, the same mark on later reads counted once', await current.evaluate(() => { const a = FrameIPTV.adState(); return a.outs === 1 && !a.inBreak && a.tags['#EXT-X-CUE-OUT'] === 1 && a.tags['#EXT-X-CUE-IN'] >= 1; }), await current.evaluate(() => FrameIPTV.adState()));
     await current.screenshot({ path: out + 'livetv-adtest.png' });
