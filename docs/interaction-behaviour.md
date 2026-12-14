@@ -785,6 +785,11 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.25
+
+- **The backup's pass-phrase keyboard opens again.** In 0.80.24 the pass-phrase keyboard, opened by Create a backup and by a backup received from the phone, could be drawn before it was set up, and the page stopped with an error there. It is set up wherever it is first drawn or pressed now.
+- Checked in the browser. Not checked on the TV.
+
 ## 0.80.24
 
 - **One keyboard everywhere.** Every place that types had the old keyboard: one long row of 26 keys per line, Delete, Save and Cancel as buttons under it, capitals and small letters on separate keys. Now Settings (Wi-Fi name and password, names of groups, switches, calendars, channels and tabs, the backup's pass-phrase) and Live TV's Search share one keyboard: the letters in the Hungarian QWERTZ order, the Hungarian accented letters in a row under them, Shift for capitals, digits and symbols on a second layer (*?123*, back with *ABC*), and a bottom row with Space, ⌫, *Clear all* and the action (*Save*). Only the characters a field takes have keys. A name starts with Shift on, which goes off after the first letter; a password or a network name does not. Up and Down go to the key nearest above or below; the text sits in a rounded field with a caret, a name shows how many letters it may still take, and the hints say *OK Type it · BACK Cancel*. Search, which needs no capitals or symbols, has its digits in a row above the letters.

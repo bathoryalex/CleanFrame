@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.24';
+  var APP_VERSION = '0.80.25';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -5033,7 +5033,9 @@
       if (!t.kb) t.kb = kbNew(t.chars || WIFI_CHARS, t.draft, t.field !== 'pass' && t.field !== 'bkpass' && t.field !== 'ssid');
     },
     key: function (t, k) {
-      var rows = kbModel(t.kb, wifiOk(t)), r;
+      var rows, r;
+      if (!t.kb) this.norm(t);
+      rows = kbModel(t.kb, wifiOk(t));
       if (k === 'back') { pop(); return; }
       if (k === 'up' || k === 'down' || k === 'left' || k === 'right') { kbMove(t.kb, rows, k); return; }
       if (k !== 'ok') return;
@@ -7139,7 +7141,10 @@
       el.after.className = 'row-cue alexa-after' + (t.top + ALEXA_VISIBLE < rows.length ? ' is-on' : '');
     },
     wifitype: function (t, el) {
-      var rows = kbModel(t.kb, wifiOk(t));
+      var rows;
+      /* Opened from a callback (the backup's pass-phrase), it can be drawn before its first key. */
+      if (!t.kb) V.wifitype.norm(t);
+      rows = kbModel(t.kb, wifiOk(t));
       setHTML(el.title, T(t.field === 'ssid' ? 'Network name' : t.field === 'group' ? 'Group name' : t.field === 'swname' ? 'Name on Home' : t.field === 'calname' ? 'Calendar name' : t.field === 'ltname' ? 'Channel name' : t.field === 'lttab' || t.field === 'ltset' ? 'Group name' : t.field === 'bkpass' ? (t.bkmode === 'import' ? 'Pass-phrase of this backup' : 'Pass-phrase for this backup') : 'Password'));
       setHTML(el.value, '<span class="kb-field"><span class="kb-text' + (t.draft ? '' : ' is-hint') + '">' + esc(wifiDraftDisplay(t)) + '</span><span class="kb-caret"></span></span>');
       setHTML(el.chars, kbHtml(t.kb, rows, true, 96, 10));
