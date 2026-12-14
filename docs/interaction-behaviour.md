@@ -785,6 +785,11 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.26
+
+- **A film's year in the guide.** The programme table's details, the whole description and a programme's options show the year beside the title, dimmed (*A csendes kikötő 2006*). It is the guide's own year (`<date>`), or, when the guide has none, the year OMDb gave with the film's ratings. An episode of a series shows none: the guide's year there is the episode's.
+- Checked in the browser. Not checked on the TV.
+
 ## 0.80.25
 
 - **The backup's pass-phrase keyboard opens again.** In 0.80.24 the pass-phrase keyboard, opened by Create a backup and by a backup received from the phone, could be drawn before it was set up, and the page stopped with an error there. It is set up wherever it is first drawn or pressed now.

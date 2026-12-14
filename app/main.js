@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.25';
+  var APP_VERSION = '0.80.26';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3990,7 +3990,7 @@
     return out;
   }
   function ltOpenProgOpts(n, p) {
-    lt.pick = { kind: 'prog', n: n, p: { s: p.s, e: p.e, t: p.t, d: p.d || '' }, opts: ltProgOpts(n, p), i: 0 };
+    lt.pick = { kind: 'prog', n: n, p: { s: p.s, e: p.e, t: p.t, d: p.d || '' }, year: ltYear(p), opts: ltProgOpts(n, p), i: 0 };
   }
   function ltProgKey(k) {
     var pk = lt.pick, c = FI.channel(pk.n), id, x, sr;
@@ -4014,7 +4014,7 @@
       html += '<div class="ltp-row' + (i === pk.i ? ' is-focus' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.prog.' + o.id + '"><span class="ltp-tick">' + (o.id === 'remind' ? LT_ICON.bell : o.id === 'watch' ? LT_ICON.tv : LT_ICON.rec) + '</span>'
         + '<b>' + esc(o.name) + '</b>' + (o.note ? '<i>' + esc(o.note) + '</i>' : '') + '</div>';
     });
-    setHTML(ltPickEl, '<div class="ltp-card"><div class="ltp-head">' + ltLogo(c) + '<div><p>' + esc(c.name + ' · ' + ltDayName(pk.p.s) + ' ' + ltClock(pk.p.s) + '–' + ltClock(pk.p.e)) + '</p><h2>' + esc(pk.p.t) + '</h2></div></div><div class="ltp-list">' + html + '</div>'
+    setHTML(ltPickEl, '<div class="ltp-card"><div class="ltp-head">' + ltLogo(c) + '<div><p>' + esc(c.name + ' · ' + ltDayName(pk.p.s) + ' ' + ltClock(pk.p.s) + '–' + ltClock(pk.p.e)) + '</p><h2>' + esc(pk.p.t) + (pk.year ? ' <span class="ltg-year">' + esc(pk.year) + '</span>' : '') + '</h2></div></div><div class="ltp-list">' + html + '</div>'
       + '<p class="ltp-note">' + esc(T(TB('Recordings go to the USB drive while HomeDeck runs.', 'Recordings go to a USB drive or the box’s storage while HomeDeck runs.'))) + '</p></div>');
   }
   /* Recordings: a page of its own over the whole screen, in four categories (◀ ▶): recorded, to come
@@ -5522,6 +5522,16 @@
     if (r.meta) out += '<span class="ltg-score is-meta is-' + (+r.meta >= 61 ? 'good' : +r.meta >= 40 ? 'mixed' : 'bad') + '"><b>Metacritic</b>' + esc(r.meta) + '</span>';
     return out;
   }
+  /* A film's year (0.80.26): the guide's, when it gives one and the programme is not an episode, or else
+     OMDb's, when it found the film. */
+  function ltYear(p) {
+    var r;
+    if (!p) return '';
+    if (p.y && !p.x) return String(p.y);
+    r = FR && FR.of(p);
+    return r && r.year && !p.x ? r.year : '';
+  }
+  function ltTitleHtml(p, none) { var y = ltYear(p); return p ? esc(p.t) + (y ? ' <span class="ltg-year">' + esc(y) + '</span>' : '') : esc(none); }
   if (FR) FR.onChange(function () { if (lt.grid) ltRenderGrid(); if ((top().id === 'settings' || top().id === 'appearance') && top().group === 'livetv') render(); });
   function ltRenderGrid() {
     var gr = lt.grid, list, first, html, i, x, n, ch, progs, focus, end, now = Date.now(), info, cellId, shown = [];
@@ -5538,7 +5548,7 @@
       + (FI.down(ch.url) ? '<span class="ltg-live is-down">' + esc(ltDownLine(ch)) + '</span>' : '')
       + (focus && FI.reminded(list[gr.row], focus.s) ? '<span class="ltg-live is-remind">' + LT_ICON.bell + esc(T('Reminder')) + '</span>' : '')
       + (focus && REC && REC.planned(ch.url, focus.s) ? '<span class="ltg-live is-rec">' + LT_ICON.rec + esc(T(REC.seriesOf(ch.url, focus.t) ? 'Recorded (series)' : 'Recorded')) + '</span>' : '') + ltScores(focus) + '</p>'
-      + '<h2>' + esc(focus ? focus.t : FI.hasGuide(list[gr.row]) ? T('No programme in the guide for this time') : T('No programme guide for this channel')) + '</h2>'
+      + '<h2>' + ltTitleHtml(focus, FI.hasGuide(list[gr.row]) ? T('No programme in the guide for this time') : T('No programme guide for this channel')) + '</h2>'
       + (focus && focus.d ? '<p class="ltg-desc">' + esc(focus.d) + '</p>' : '') + '</div></div>';
     html = info + '<div class="ltg-head"><span class="ltg-day">' + esc(ltDayName(gr.start)) + '</span><div class="ltg-ticks">';
     for (x = gr.start; x < end; x += GRID_STEP) html += '<span style="left:' + ltGridX(x, gr.start) + 'px">' + esc(ltClock(x)) + '</span>';
@@ -5560,7 +5570,7 @@
     if (gr.desc) {
       ch = FI.channel(list[gr.row]);
       html += '<div class="ltg-more"><div class="ltg-more-card"><div class="ltg-more-head">' + ltLogo(ch) + '<div class="ltg-copy"><p class="ltg-when">' + esc(ch.name) + (focus ? ' · ' + esc(ltDayName(focus.s)) + ' ' + esc(ltClock(focus.s) + '–' + ltClock(focus.e)) : '')
-        + (focus && focus.s <= now && focus.e > now ? '<span class="ltg-live">' + esc(T('Now')) + '</span>' : '') + ltScores(focus) + '</p><h2>' + esc(focus ? focus.t : T('No programme in the guide for this time')) + '</h2></div></div>'
+        + (focus && focus.s <= now && focus.e > now ? '<span class="ltg-live">' + esc(T('Now')) + '</span>' : '') + ltScores(focus) + '</p><h2>' + ltTitleHtml(focus, T('No programme in the guide for this time')) + '</h2></div></div>'
         + '<div class="ltg-more-text" id="ltgMoreText">' + (focus && focus.d ? esc(focus.d) : '<span class="ltg-more-none">' + esc(T('The guide has no description of this programme.')) + '</span>') + '</div></div></div>';
     }
     setHTML(ltGridEl, html);

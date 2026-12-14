@@ -2186,3 +2186,4 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltf-side .kb-key{height:66px;border-radius:18px;font-size:29px;color:#f6f1e7}
 .ltf-side .kb-key.kb-space,.ltf-side .kb-key.kb-del,.ltf-side .kb-key.kb-clear{font-size:24px}
 .ltf-side .kb-key.is-focus{background:#f6f1e7;color:#141414}
+.ltg-year{font-weight:400;opacity:.58;white-space:nowrap}

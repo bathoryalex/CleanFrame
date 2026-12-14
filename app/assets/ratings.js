@@ -144,13 +144,14 @@
   var asking = {}, queue = [], busy = 0, listeners = [];
   function changed() { listeners.forEach(function (f) { try { f(); } catch (e) { /* listener failed */ } }); }
   /* null: not for this programme (no key, or not enough to find it); { wait: true } while asking;
-     { imdb: '7.3', meta: '65', id: 'tt…' } (either can be empty); { none: true } when OMDb has no match. */
+     { imdb: '7.3', meta: '65', id: 'tt…', year: '1994' } (any can be empty; the year from 0.80.26 on); { none: true }
+     when OMDb has no match. */
   function of(p) {
     if (!state.key || state.bad) return null;
     var q = query(p), c;
     if (!q) return null;
     c = cache[idOf(q)];
-    if (c && Date.now() - c.a < (c.n ? MISS_DAYS : HIT_DAYS) * DAY) return c.n ? { none: true } : { imdb: c.r || '', meta: c.m || '', id: c.i || '' };
+    if (c && Date.now() - c.a < (c.n ? MISS_DAYS : HIT_DAYS) * DAY) return c.n ? { none: true } : { imdb: c.r || '', meta: c.m || '', id: c.i || '', year: c.y || '' };
     return asking[idOf(q)] ? { wait: true } : null;
   }
   /* Asks OMDb for p's scores unless they are known; onChange listeners hear when they come. */
@@ -183,7 +184,7 @@
         if (/invalid api key|no api key/i.test(err)) { state.bad = true; persist(); finish(); return; }
         if (/limit/i.test(err) || r.status === 429) { state.wait = Date.now() + 3 * 3600000; persist(); finish(); return; }
         ok = j && j.Response === 'True' && sameDirector(job.q.g, j.Director) && (!q.near || near(j.Year, q.near));
-        if (ok) { cache[job.id] = { a: Date.now(), r: score(j.imdbRating), m: score(j.Metascore), i: /^tt\d+$/.test(j.imdbID || '') ? j.imdbID : '' }; saveCache(); finish(); return; }
+        if (ok) { cache[job.id] = { a: Date.now(), r: score(j.imdbRating), m: score(j.Metascore), i: /^tt\d+$/.test(j.imdbID || '') ? j.imdbID : '', y: /^\d{4}(–(\d{4})?)?$/.test(String(j.Year || '')) ? String(j.Year) : '' }; saveCache(); finish(); return; }
         if (!(j && (j.Response === 'True' || /not found/i.test(err)))) { finish(); return; }
         if (n + 1 < job.q.tries.length) { setTimeout(function () { attempt(n + 1); }, 150); return; }
         cache[job.id] = { a: Date.now(), n: 1 }; saveCache(); finish();
