@@ -5,8 +5,10 @@
      service may lock the screen, Android 9 and later); a box set up for it turns the TV off with it
      over HDMI.
    - On a Samsung TV the page asks the TV's own remote control service, the one phone apps use on the
-     home network, to hold the power key for three seconds (a short press only puts a Frame TV into
-     Art Mode). The first time, the TV asks on screen whether HomeDeck may use it; the answer is kept
+     home network, to hold the power key for three seconds (a Frame TV needs that: a short press only
+     puts it into Art Mode; other TVs turn off either way). A TV that takes its remote only with a token
+     (8002) uses a certificate of its own, which the page was not seen to accept (0.80.22, UE75U8072): there
+     main.js lets Alexa turn the TV off instead, when one of the viewer's Alexa devices is the TV. The first time, the TV asks on screen whether HomeDeck may use it; the answer is kept
      by the TV, which hands back a token kept here. Nothing leaves the TV: the address is the TV itself.
 
    FramePower.off(done) tries and calls done(ok, why); FramePower.kind() says which way this device
@@ -87,9 +89,13 @@
       }, HOLD);
     };
   }
+  var busy = false;
   function off(done) {
-    var B = bridge(), list, first = '';
+    var B = bridge(), list, first = '', fin;
     done = done || function () {};
+    /* One try at a time (two quick OKs ran two, their details mixed). */
+    if (busy) return;
+    busy = true; fin = done; done = function (ok, why) { busy = false; fin(ok, why); };
     if (B) {
       var r = B.sleep ? String(B.sleep()) : 'old';
       done(r === 'ok', r === 'ok' ? '' : r);
@@ -122,6 +128,9 @@
   window.FramePower = {
     kind: kind,
     off: off,
+    /* The Alexa device the sleep timer turns off instead, when one is chosen (main.js): { id, name } or null. */
+    alexa: function () { return kept.alexa && kept.alexa.id ? kept.alexa : null; },
+    setAlexa: function (d) { kept.alexa = d && d.id ? { id: String(d.id).slice(0, 200), name: String(d.name || '').slice(0, 80) } : null; save(); },
     /* What each address said the last time, for Settings. */
     steps: function () { return (kept.steps || []).slice(0, 12); },
     /* When the TV last let HomeDeck in (0: never). */

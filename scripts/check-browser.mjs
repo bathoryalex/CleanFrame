@@ -2291,6 +2291,7 @@ try {
       if (u.endsWith('/epg.xml.gz')) return route.fulfill({ headers: H, contentType: 'application/octet-stream', body: gzipSync(Buffer.from(xml)) });
       return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXTINF:6,\na.ts\n' }); });
     await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://find.example/list.m3u8', last: '' }));
+      localStorage.setItem('cleanframe.alexa.v1', JSON.stringify({ serial: 'S', domain: 'com', site: 'com', refresh: 'Atzr|test', access: 'Atza|test', at: Date.now() }));
       const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
     await current.reload(); await ready();
     const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
@@ -2436,6 +2437,21 @@ try {
     }));
     check('When nothing answers, every address and port is kept with what it said, and whether the service’s page is there', !fail.ok && fail.why === 'no connection'
       && fail.steps.some(x => /^wss:\/\/127\.0\.0\.1:8002: no connection$/.test(x)) && fail.steps.some(x => /^ws:\/\/127\.0\.0\.1:8001: no connection$/.test(x)) && fail.steps.some(x => /^127\.0\.0\.1 page: (no|HTTP \d+)$/.test(x)), fail);
+    /* With Alexa: the TV chosen among the Alexa devices is turned off alone. */
+    await group('connections'); await act('conn.livetv'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
+    check('With Alexa connected, Settings offers to turn the TV off with Alexa, not set yet', /Not set/.test(await current.evaluate(() => (document.querySelector('[data-action="livetv.poweralexa"]') || {}).textContent || '')));
+    await act('livetv.poweralexa');
+    await current.waitForFunction(() => [...document.querySelectorAll('.alexa-row')].some(e => /Left lamp/.test(e.textContent)), null, { timeout: 10000 });
+    const tvRows = await current.evaluate(() => [...document.querySelectorAll('.alexa-row')].map(e => e.textContent));
+    check('It lists the Alexa devices that switch on and off, after Not with Alexa', /Not with Alexa/.test(tvRows[0]) && tvRows.some(t => /Right lamp/.test(t)) && !tvRows.some(t => /TIMMERFLOTTE/.test(t)), tvRows);
+    await act('alexa.row.' + tvRows.findIndex(t => /Left lamp/.test(t)));
+    await current.waitForFunction(() => ShoreQA.where().view !== 'alexalist' && !!document.querySelector('[data-action="livetv.poweralexa"]'));
+    check('The choice is kept and named in Settings', /Left lamp/.test(await current.evaluate(() => document.querySelector('[data-action="livetv.poweralexa"]').textContent)) && await current.evaluate(() => FramePower.alexa().name === 'Left lamp'));
+    const before = current.__alexa.sets.length;
+    await act('livetv.power');
+    for (let i = 0; i < 40 && current.__alexa.sets.length === before; i++) await current.waitForTimeout(100);
+    const sent = current.__alexa.sets[current.__alexa.sets.length - 1] || [];
+    check('Trying it asks Alexa to turn that device off, alone', current.__alexa.sets.length === before + 1 && sent.length === 1 && sent[0].endpointId === 'amzn1.alexa.endpoint.lamp-1' && sent[0].featureOperationName === 'turnOff', sent);
   });
   await run('Live TV: a stream’s sound tracks, chosen from the banner and kept for the channel', async () => {
     await page();

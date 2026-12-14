@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.22';
+  var APP_VERSION = '0.80.23';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -1431,7 +1431,8 @@
     else if (item.action === 'livetv.ratings') openPair('ratings');
     else if (item.action === 'livetv.ratingsForget') { FR.forget(); render(); }
     else if (item.action === 'livetv.check') { FI.setChecking(!FI.checking()); render(); }
-    else if (item.action === 'livetv.power') { if (window.FramePower && FramePower.kind()) { showToast(T('Turning the TV off…')); FramePower.off(ltPowerDone); } }
+    else if (item.action === 'livetv.poweralexa') openAlexaList('tvoff');
+    else if (item.action === 'livetv.power') { if (window.FramePower && (FramePower.kind() || (alexaOn() && FramePower.alexa()))) { showToast(T('Turning the TV off…')); ltPowerOff(); } }
     else if (item.action === 'livetv.sort') { FI.nextSort(); ltCache.at = -1; render(); }
     else if (item.action === 'livetv.tabs') { FI.setTabs(null); ltCache.at = -1; render(); }
     else if (item.action === 'livetv.forget') openMessage('livetvOut');
@@ -2582,7 +2583,7 @@
         recOn() ? { action: 'livetv.reclate', ok: 'Change', label: T('Recordings go on after the end: {0} min', REC.late()), description: T('Programmes often run later than the guide says: 3, 15, 30 or 60 minutes. It applies to what records now too.') } : null,
         window.FrameUsbProbe ? { action: 'livetv.usbprobe', label: T(TB('USB timeshift test', 'Timeshift storage test')), description: T(TB('Whether this TV can record Live TV to a USB drive and play it back. Takes about a minute.', 'Whether this box can record Live TV to a USB drive or its own storage and play it back. Takes about a minute.')) } : null,
         { action: 'livetv.sort', ok: 'Change', label: T('Channel order: {0}', ltSortName()), description: T('In every group.') },
-        powerItem(),
+        powerItem(), alexaOn() ? powerAlexaItem() : null,
         { action: 'livetv.check', ok: 'Change', label: T(FI.checking() ? 'Check the channels on the screen: on' : 'Check the channels on the screen: off'), description: T('In the channel list and the guide, the channels you see are asked one by one whether their server answers; ! marks one that does not. Turn it off if your provider allows only one connection at a time.') },
         FR ? { action: 'livetv.ratings', label: T(FR.connected() ? 'Film ratings in the guide: on' : 'Film ratings in the guide: off'), description: ratingsLine() } : null,
         livetvTabsItem()].filter(Boolean),
@@ -3888,20 +3889,34 @@
     if (top().id === 'livetv') ltLeave();
     render();
     if (!window.FramePower) return;
-    FramePower.off(ltPowerDone);
+    ltPowerOff();
+  }
+  /* With an Alexa device chosen, Alexa turns it off; otherwise the device's own way (assets/power.js). */
+  function ltPowerOff() {
+    var ax = alexaOn() && FramePower.alexa(), v;
+    if (!ax) { FramePower.off(ltPowerDone); return; }
+    v = alexa.vals[ax.id] || {};
+    FA.setPower([{ id: ax.id, power_feature: v.power_feature || 'power', instance: v.instance || null, on: v.on || 'turnOn', off: v.off || 'turnOff' }], false, function (err, failed) {
+      ltPowerDone(!err && !(failed && failed.length), err || failed && failed.length ? 'alexa' : '');
+    });
   }
   /* Why the TV did not turn off, in words. */
   function ltPowerWhy(why) {
     return T({ service: 'HomeDeck’s Home button service is off', old: 'it needs Android 9 or later', 'not allowed': 'the TV did not allow it', 'no answer': 'the TV did not answer',
-      'no connection': 'the TV’s remote control service did not answer', closed: 'the TV closed the connection', refused: 'the TV refused it', unsupported: 'this device cannot do it' }[why] || why || '?');
+      'no connection': 'the TV’s remote control service did not answer', alexa: 'Alexa did not turn it off', closed: 'the TV closed the connection', refused: 'the TV refused it', unsupported: 'this device cannot do it' }[why] || why || '?');
   }
   function ltPowerDone(ok, why) {
     lt.power = { ok: ok, why: why, at: Date.now() };
     if (!ok) showToast(T('The TV could not be turned off: {0}', ltPowerWhy(why)));
     if (top().id === 'settings') render();
   }
+  function powerAlexaItem() {
+    var a = window.FramePower && FramePower.alexa();
+    return { action: 'livetv.poweralexa', label: T('Turn the TV off with Alexa'), description: a ? T('{0}: the sleep timer asks Alexa to turn it off.', a.name) : T('Not set. If Alexa can turn the TV off, choose it here.') };
+  }
   function powerItem() {
-    var P = window.FramePower, k = P ? P.kind() : '', last = lt.power, d;
+    var P = window.FramePower, k = P ? P.kind() : '', last = lt.power, d, ax = P && alexaOn() && P.alexa();
+    if (ax) return { action: 'livetv.power', ok: 'Try it', label: T('Turning the TV off'), description: (last && !last.ok ? T('Last time it did not work: {0}.', ltPowerWhy(last.why)) + ' ' : '') + T('The sleep timer asks Alexa to turn off {0}. OK tries it now: the TV turns off.', ax.name) };
     if (k === 'android') d = P.ready() ? T('The sleep timer puts the box to sleep (a box set up for it turns the TV off too). OK tries it now.') : T('The sleep timer needs HomeDeck’s Home button service to put the box to sleep: Settings → Accessibility.');
     else if (k === 'samsung') d = P.allowedAt() ? T('The sleep timer turns the TV off with its own remote control service. OK tries it now: the TV turns off.') : T('The sleep timer turns the TV off with its own remote control service. The first time, the TV asks whether HomeDeck may use it: allow it with the remote. OK tries it now: the TV turns off.');
     else d = T('The app cannot turn this device off: the sleep timer stops the channel and goes Home.');
@@ -4411,7 +4426,7 @@
   };
 
   /* One list screen for every Alexa choice. t.mode picks the rows and what OK does. */
-  var LIST_NEEDS_DEVICES = { readings: 1, switches: 1, keytarget: 1, members: 1, details: 1 };
+  var LIST_NEEDS_DEVICES = { readings: 1, switches: 1, keytarget: 1, members: 1, details: 1, tvoff: 1 };
   function openAlexaList(mode, extra) {
     var e = { id: 'alexalist', mode: mode, top: 0, f: { i: 0 } }, k;
     for (k in extra || {}) if (extra.hasOwnProperty(k)) e[k] = extra[k];
@@ -4489,6 +4504,11 @@
       if (grp) rows = devicesWith(function (d) { return d.power !== null; }).map(function (d) {
         return { id: d.id, dev: d, label: d.name, value: T(d.power ? 'On' : 'Off'), ticked: grp.members.some(function (m) { return m.id === d.id; }) };
       });
+    } else if (t.mode === 'tvoff') {
+      /* The sleep timer's way to turn the TV off: one Alexa device (0.80.23). Names with TV come first. */
+      var cur = window.FramePower ? FramePower.alexa() : null, tvLike = function (d) { return /(^|[^a-z])(tv|tévé|teve|televízió|samsung)([^a-z]|$)/i.test(d.name); };
+      rows = [{ id: '', label: T('Not with Alexa'), ticked: !cur }].concat(devicesWith(function (d) { return d.power !== null; }).sort(function (a, b) { return (tvLike(b) ? 1 : 0) - (tvLike(a) ? 1 : 0); })
+        .map(function (d) { return { id: d.id, dev: d, label: d.name, value: T(d.power ? 'On' : 'Off'), ticked: !!cur && cur.id === d.id }; }));
     } else if (t.mode === 'details') rows = (alexa.list || []).map(function (d) { return { id: d.id, dev: d, label: d.name, value: T(d.props.length === 1 ? '{0} value' : '{0} values', d.props.length), forward: true }; });
     else if (t.mode === 'detail') {
       var dev = null; (alexa.list || []).forEach(function (d) { if (d.id === t.dev) dev = d; });
@@ -4511,6 +4531,7 @@
       groups: [T('Groups'), T('A group switches all its lights at once. It shows as on only when every light is on.')],
       group: [g ? g.name : T('Groups'), T('Group settings')],
       members: [g ? g.name : T('Groups'), T('Choose the lights in this group.')],
+      tvoff: [T('Turn the TV off with Alexa'), T('Choose the TV as Alexa knows it. The sleep timer turns off this device alone, not a routine or group.')],
       details: [T('Device details'), T('What Alexa reports for each device. Useful when a value is missing.') + ' ' + alexaPollStatus()],
       detail: [t.devName || T('Device details'), T('Feature, type and value as Alexa reports them.')]
     }[t.mode] || ['', ''];
@@ -4545,6 +4566,7 @@
   function alexaListOk(t, row) {
     var next, g;
     if (!row || row.info || row.disabled || row.header) return;
+    if (t.mode === 'tvoff') { if (window.FramePower) FramePower.setAlexa(row.dev ? { id: row.dev.id, name: row.dev.name.slice(0, 80) } : null); pop(); return; }
     if (t.mode === 'readings') {
       next = toggleIn(S.c.alexaReadings, { id: row.dev.id, key: row.reading.key, name: row.dev.name.slice(0, 80), label: row.reading.label.slice(0, 40) }, function (x) { return x.id === row.dev.id && x.key === row.reading.key; }, MAX_READINGS);
       if (!next) { showToast(T('Up to {0}. Remove one first.', MAX_READINGS)); return; }

@@ -785,6 +785,12 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.23
+
+- **The sleep timer turns the TV off with Alexa.** On the TV (a UE75U8072) the details of 0.80.22 showed the remote control service there on both addresses (its page answers, and asks for a token), but every connection refused: the TV takes its remote only on the encrypted port, with a certificate of its own, which the page does not accept, and the unencrypted port does not take keys on a TV that asks for a token. So, with Alexa connected, Settings → Live TV has *Turn the TV off with Alexa*: a list of the Alexa devices that switch on and off (names with TV, Samsung or tévé first), after *Not with Alexa*. With one chosen, the sleep timer (and *Try it*) asks Alexa to turn off that device alone, not a routine or a group, so lights stay as they are. Without one, the TV's own way is tried as before.
+- Two quick presses of *Try it* no longer run two tries at once, whose details mixed.
+- Checked in the browser, with the Alexa stand-in. Not checked on the TV.
+
 ## 0.80.22
 
 - **Search stays in Live TV.** 0.80.21 typed on the full-screen keyboard of the Wi-Fi settings, which stopped the channel and left Live TV. Now Search opens over Live TV, the channel playing on behind a dark veil: a field with a caret on the left, a keyboard of its own under it (six columns of letters and digits; accents need no keys, as they do not count; *Space*, ⌫ and *Clear all* below) and the results on the right, found again with every key (programmes from the second letter on). ▶ from the keyboard's right edge goes to the results, ◀ comes back; OK on a result watches it or offers its options, which come back to Search. Back closes it, and the text is there the next time.
