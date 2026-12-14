@@ -2425,6 +2425,14 @@ try {
     }));
     check('On the Samsung TV: the TV’s remote control service holds the power key, and its token is kept', ws.ok && ws.urls.length === 2 && /^wss:\/\/127\.0\.0\.1:8002\/api\/v2\/channels\/samsung\.remote\.control\?name=/.test(ws.urls[0]) && /^ws:\/\/127\.0\.0\.1:8001\//.test(ws.urls[1])
       && same(ws.sent.map(m => m.params.Cmd + ' ' + m.params.DataOfCmd), ['Press KEY_POWER', 'Release KEY_POWER']) && ws.token === '12345678', ws);
+    /* Nothing answers: each address is named with what it said, and the service's page is asked for. */
+    current.__expectedFailures.push('127.0.0.1:8001/api/v2/');
+    const fail = await current.evaluate(() => new Promise(resolve => {
+      window.WebSocket = function () { const me = this; me.send = () => {}; me.close = () => {}; setTimeout(() => me.onerror && me.onerror(), 10); };
+      window.__realOff((ok, why) => resolve({ ok, why, steps: FramePower.steps() }));
+    }));
+    check('When nothing answers, every address and port is kept with what it said, and whether the service’s page is there', !fail.ok && fail.why === 'no connection'
+      && fail.steps.some(x => /^wss:\/\/127\.0\.0\.1:8002: no connection$/.test(x)) && fail.steps.some(x => /^ws:\/\/127\.0\.0\.1:8001: no connection$/.test(x)) && fail.steps.some(x => /^127\.0\.0\.1 page: (no|HTTP \d+)$/.test(x)), fail);
   });
   await run('Live TV: a stream’s sound tracks, chosen from the banner and kept for the channel', async () => {
     await page();

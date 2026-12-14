@@ -24,10 +24,37 @@
     return window.tizen && window.WebSocket ? 'samsung' : '';
   }
   function b64(s) { try { return window.btoa(s); } catch (e) { return 'SG9tZURlY2s='; } }
-  /* The TV's remote control service: unencrypted on older TVs, with its own certificate on newer ones. */
-  function addresses() {
-    var q = '/api/v2/channels/samsung.remote.control?name=' + encodeURIComponent(b64(NAME));
-    return ['wss://127.0.0.1:8002' + q + (kept.token ? '&token=' + encodeURIComponent(kept.token) : ''), 'ws://127.0.0.1:8001' + q];
+  /* The TV's remote control service: unencrypted on older TVs (8001), with its own certificate on newer
+     ones (8002). It may answer only on the TV's address in the home network, not on 127.0.0.1, so that
+     address is tried too (0.80.22). */
+  function hosts(done) {
+    var out = ['127.0.0.1'], left = 2;
+    function add(info) { var ip = info && info.ipAddress; if (ip && /^\d+\.\d+\.\d+\.\d+$/.test(ip) && ip !== '0.0.0.0' && out.indexOf(ip) < 0) out.push(ip); }
+    function one() { if (left > 0 && --left === 0) done(out); }
+    /* A TV that never answers about its network: 127.0.0.1 alone. */
+    setTimeout(function () { if (left > 0) { left = 0; done(out); } }, 2000);
+    ['ETHERNET_NETWORK', 'WIFI_NETWORK'].forEach(function (k) {
+      try { tizen.systeminfo.getPropertyValue(k, function (i) { add(i); one(); }, one); } catch (e) { one(); }
+    });
+  }
+  function addresses(list) {
+    var q = '/api/v2/channels/samsung.remote.control?name=' + encodeURIComponent(b64(NAME)), out = [];
+    list.forEach(function (h) {
+      out.push('wss://' + h + ':8002' + q + (kept.token ? '&token=' + encodeURIComponent(kept.token) : ''), 'ws://' + h + ':8001' + q);
+    });
+    return out;
+  }
+  /* Whether the service is there at all: its plain page answers with the TV's details. */
+  function page(h, done) {
+    var x = new XMLHttpRequest(), over = false;
+    function fin(r) { if (!over) { over = true; done(r); } }
+    try {
+      x.open('GET', 'http://' + h + ':8001/api/v2/', true);
+      x.timeout = 5000;
+      x.onload = function () { var d = null; try { d = JSON.parse(x.responseText); } catch (e) { /* not it */ } fin(x.status === 200 && d ? 'yes' + (d.device && d.device.TokenAuthSupport === 'true' ? ', token' : '') : 'HTTP ' + x.status); };
+      x.onerror = x.ontimeout = function () { fin('no'); };
+      x.send(null);
+    } catch (e) { fin('no'); }
   }
   function keyMsg(cmd) { return JSON.stringify({ method: 'ms.remote.control', params: { Cmd: cmd, DataOfCmd: 'KEY_POWER', Option: 'false', TypeOfRemote: 'SendRemoteKey' } }); }
 
@@ -69,21 +96,34 @@
       return;
     }
     if (kind() !== 'samsung') { done(false, 'unsupported'); return; }
-    list = addresses();
-    (function next(i) {
-      if (i >= list.length) { done(false, first || 'no connection'); return; }
-      viaRemote(list[i], function (ok, why) {
-        if (ok) { done(true, ''); return; }
-        /* Refused by the viewer: no use asking the other address. */
-        if (why === 'not allowed') { done(false, why); return; }
-        if (!first) first = why;
-        next(i + 1);
-      });
-    }(0));
+    kept.steps = [];
+    hosts(function (hs) {
+      list = addresses(hs);
+      (function next(i) {
+        if (i >= list.length) {
+          /* Nothing answered: whether the service is there at all, for the details in Settings. */
+          (function probe(j) {
+            if (j >= hs.length) { save(); done(false, first || 'no connection'); return; }
+            page(hs[j], function (r) { kept.steps.push(hs[j] + ' page: ' + r); probe(j + 1); });
+          }(0));
+          return;
+        }
+        viaRemote(list[i], function (ok, why) {
+          kept.steps.push(list[i].replace(/\/api.*$/, '') + ': ' + (ok ? 'ok' : why));
+          if (ok) { save(); done(true, ''); return; }
+          /* Refused by the viewer: no use asking another address. */
+          if (why === 'not allowed') { save(); done(false, why); return; }
+          if (!first) first = why;
+          next(i + 1);
+        });
+      }(0));
+    });
   }
   window.FramePower = {
     kind: kind,
     off: off,
+    /* What each address said the last time, for Settings. */
+    steps: function () { return (kept.steps || []).slice(0, 12); },
     /* When the TV last let HomeDeck in (0: never). */
     allowedAt: function () { return kept.ok || 0; },
     /* Android: whether the Home button service is on, which the box needs for it. */

@@ -988,6 +988,7 @@ window.CleanFrameI18n = {
     'The sleep timer turns the TV off with its own remote control service. The first time, the TV asks whether HomeDeck may use it: allow it with the remote. OK tries it now: the TV turns off.': 'Az elalvási időzítő a tévé saját távirányító-szolgáltatásával kapcsolja ki a tévét. Első alkalommal a tévé megkérdezi, használhatja-e a HomeDeck: engedélyezd a távirányítóval. Az OK most kipróbálja: a tévé kikapcsol.',
     'The app cannot turn this device off: the sleep timer stops the channel and goes Home.': 'Az app ezt az eszközt nem tudja kikapcsolni: az elalvási időzítő leállítja a csatornát, és visszamegy a Home képernyőre.',
     'Last time it did not work: {0}.': 'Legutóbb nem sikerült: {0}.',
+    'Details: {0}': 'Részletek: {0}',
     'Sound track {0}': '{0}. hangsáv',
     '{0} sound tracks': '{0} hangsáv',
     'The TV keeps the choice for this channel, by its language.': 'A tévé megjegyzi a választást ennél a csatornánál, a nyelve szerint.',

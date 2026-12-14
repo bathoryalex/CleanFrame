@@ -3900,6 +3900,7 @@
     else if (k === 'samsung') d = P.allowedAt() ? T('The sleep timer turns the TV off with its own remote control service. OK tries it now: the TV turns off.') : T('The sleep timer turns the TV off with its own remote control service. The first time, the TV asks whether HomeDeck may use it: allow it with the remote. OK tries it now: the TV turns off.');
     else d = T('The app cannot turn this device off: the sleep timer stops the channel and goes Home.');
     if (last && !last.ok) d = T('Last time it did not work: {0}.', ltPowerWhy(last.why)) + ' ' + d;
+    if (last && !last.ok && P.steps && P.steps().length) d += ' ' + T('Details: {0}', P.steps().join(' · '));
     return { action: 'livetv.power', ok: k ? 'Try it' : '', label: T('Turning the TV off'), description: d };
   }
   function ltSleepKey(k) {
