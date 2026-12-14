@@ -101,7 +101,7 @@
   state.slow = mapOf(state.slow, 3);
   var marksAt = 1;
   function persist() {
-    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 0, bufv: 2, slow: state.slow || {}, names: state.names || {}, epg: state.epg || {}, logo: state.logo || {}, remind: state.remind || [], tabs: state.tabs, sets: state.sets || [], sort: state.sort || 'list', found: state.found || {}, foundAt: state.foundAt || 0, audio: state.audio || {}, nocheck: state.nocheck ? 1 : 0 })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
+    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 0, bufv: 2, slow: state.slow || {}, names: state.names || {}, epg: state.epg || {}, logo: state.logo || {}, remind: state.remind || [], tabs: state.tabs, sets: state.sets || [], sort: state.sort || 'list', found: state.found || {}, foundAt: state.foundAt || 0, audio: state.audio || {} })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
   }
   function marked(kind, n) { var c = channel(n); return !!c && (state[kind] || []).indexOf(c.url) >= 0; }
   function toggleMark(kind, n) {
@@ -755,6 +755,10 @@
      a channel the player gave up on stays marked until it plays (or for 3 hours), since its server can
      answer while the stream still does not play. */
   var UP_KEY = 'cleanframe.iptv.up.v1', up = {}, upQueue = [], upBusy = 0, upHear = null, upSaveT = null;
+  /* Turned off in Settings (for providers that allow one connection at a time): kept apart from the
+     playlist, so forgetting it, or having none yet, keeps the choice. */
+  var OFF_KEY = 'cleanframe.iptv.nocheck.v1', upOff = false;
+  try { upOff = localStorage.getItem(OFF_KEY) === '1'; } catch (e) { upOff = false; }
   try { up = JSON.parse(localStorage.getItem(UP_KEY) || '{}') || {}; } catch (e) { up = {}; }
   if (typeof up !== 'object' || up instanceof Array) up = {};
   function upSave() {
@@ -960,7 +964,7 @@
        much of it is in (0-100, -1 when it is not loading). */
     slowCount: function () { return state.buf ? 0 : Object.keys(state.slow).length; },
     isSlow: function (url) { return !state.buf && !!state.slow[url]; },
-    checking: function () { return !state.nocheck; }, setChecking: function (on) { state.nocheck = on ? 0 : 1; persist(); },
+    checking: function () { return !upOff; }, setChecking: function (on) { upOff = !on; try { if (upOff) localStorage.setItem(OFF_KEY, '1'); else localStorage.removeItem(OFF_KEY); } catch (e) { /* this session only */ } },
     down: down, upMark: upMark, checkUp: checkUp, checkNow: checkNow, onUp: function (fn) { upHear = fn; }, _up: function () { return up; },
     /* By hand, from the channel's options: play it from the recording (or no longer). */
     setSlow: function (url, on) { if (on) state.slow[url] = '1'; else delete state.slow[url]; trimSlow(); persist(); return !!state.slow[url]; },

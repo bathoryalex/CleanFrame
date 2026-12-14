@@ -58,17 +58,12 @@ function installHarness({ seed, legacy, mock, catalog, minuteMs, catalogFailure,
   Storage.prototype.setItem = function (key, value) {
     if (key === 'cleanframe.home.v1') window.__storageAttempts++;
     if (window.__failWrites && key === 'cleanframe.home.v1') throw new DOMException('QA storage failure', 'QuotaExceededError');
-    return set.call(this, key, noCheck(key, value));
+    return set.call(this, key, value);
   };
   /* Live TV asks the servers of the channels on the screen whether they answer (0.80.20). The runs
      written before that serve no such answers, so they start with the asking off; the runs about it
      pass upCheck. */
-  function noCheck(key, value) {
-    if (upCheck || key !== 'cleanframe.iptv.v1') return value;
-    try { const o = JSON.parse(value); if (o && typeof o === 'object' && !('nocheck' in o)) { o.nocheck = 1; return JSON.stringify(o); } } catch (e) { /* as it is */ }
-    return value;
-  }
-  { const v = localStorage.getItem('cleanframe.iptv.v1'); if (v !== null) set.call(localStorage, 'cleanframe.iptv.v1', noCheck('cleanframe.iptv.v1', v)); }
+  if (!upCheck && localStorage.getItem('cleanframe.iptv.nocheck.v1') === null) set.call(localStorage, 'cleanframe.iptv.nocheck.v1', '1');
   window.__setHidden = value => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value ? 'hidden' : 'visible' });
@@ -2268,7 +2263,7 @@ try {
     await group('connections'); await act('conn.livetv'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
     check('Settings → Live TV can turn the check off', /Check the channels on the screen: on/.test(await current.evaluate(() => document.querySelector('[data-action="livetv.check"]').textContent)));
     await act('livetv.check');
-    check('…and keeps it', /Check the channels on the screen: off/.test(await current.evaluate(() => document.querySelector('[data-action="livetv.check"]').textContent)) && await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).nocheck === 1));
+    check('…and keeps it', /Check the channels on the screen: off/.test(await current.evaluate(() => document.querySelector('[data-action="livetv.check"]').textContent)) && await current.evaluate(() => localStorage.getItem('cleanframe.iptv.nocheck.v1') === '1'));
     await current.evaluate(() => { const u = FrameIPTV._up(); Object.keys(u).forEach(k => { delete u[k]; }); });
     asked.length = 0;
     await nav('back'); await nav('back'); await current.waitForTimeout(300);

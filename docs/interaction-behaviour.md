@@ -791,7 +791,7 @@ Events are one grid, so names, times and titles line up in columns across both d
   - A failure of the player counts for 3 hours. A failure found by asking the server counts for 30 minutes, and a later successful play clears it.
   - **Asking the server.** The channels on the screen (and the one focused first) are asked one at a time, at most 60 per list: the channel's list is read, a master list is followed to its first stream, and only the newest part of a live list is asked for (headers only, 8 s at most). An answer is kept for 15 minutes, a failure for 3. Reasons: offline, an HTTP status, a web page instead of a list, an empty list, or something that is not a stream.
   - **On tuning,** the same check runs beside the player; if the server does not answer while the picture is still loading, the note says so at once (*the server: …*) instead of after the player gives up.
-  - Settings → Live TV → *Check the channels on the screen* (on by default) turns the asking off, for providers that allow only one connection at a time; failures of the player are still marked.
+  - Settings → Live TV → *Check the channels on the screen* (on by default) turns the asking off, for providers that allow only one connection at a time (the choice stays when the playlist is forgotten); failures of the player are still marked.
 - **ő and ű in the app's font.** The bundled Manrope was only its Latin subset, without ő, Ő, ű and Ű, so those letters came from another font. Its Latin Extended subset (`assets/manrope-ext.woff2`, from Google Fonts, SIL Open Font License like the first) is now a second face for the same family, used only for those characters.
 - Checked in the browser. Not checked on the TV.
 
