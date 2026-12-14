@@ -1923,7 +1923,7 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltg-ch{position:relative}
 .ltg-ch .ltv-mark.is-down{position:absolute;left:134px;top:50%;margin-top:-38px;width:26px;height:26px;font-size:18px;box-shadow:0 0 0 3px rgba(20,20,20,.9)}
 .ltg-live.is-down{background:#f0a020;color:#141414;text-transform:none;letter-spacing:0}
-.ltv-menu{position:absolute;z-index:3;width:400px;padding:10px;box-sizing:border-box;border-radius:22px;background:rgba(28,27,25,.97);box-shadow:0 18px 50px rgba(0,0,0,.5);display:none}
+.ltv-menu{position:absolute;z-index:3;width:640px;padding:10px;box-sizing:border-box;border-radius:22px;background:rgba(28,27,25,.97);box-shadow:0 18px 50px rgba(0,0,0,.5);display:none}
 .ltv-menu.is-on{display:block}
 .ltv-mi{display:flex;align-items:center;gap:14px;min-height:62px;padding:9px 18px;box-sizing:border-box;border-radius:14px;font-size:27px;line-height:1.2;opacity:.85}
 .ltv-mi .ltv-ico{flex:none;width:28px;height:28px;margin:0}
@@ -2165,3 +2165,6 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltf-row.is-focus i{opacity:.8}
 .ltf-empty{margin:20px 0 0;font-size:28px;opacity:.55}
 .ltv.has-find .ltv-hint{z-index:5}
+.ltv-mi>span{flex:1;min-width:0}
+.ltv-mi .ltv-mv{flex:none;font-style:normal;font-size:24px;opacity:.62;white-space:nowrap}
+.ltv-mi.is-focus .ltv-mv{opacity:.8}

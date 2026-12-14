@@ -1855,7 +1855,7 @@ try {
     await current.waitForFunction(() => !document.querySelector('.ltv-status').classList.contains('is-on'), null, { timeout: 5000 });
     await current.evaluate(() => { __av.delay = 10; });
     await nav('ok'); await nav('right');
-    check('Right in the channel list offers favourite, hide, a name of one’s own and the programme guide for that channel', await current.evaluate(() => document.querySelector('.ltv-menu').classList.contains('is-on') && [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent).join('|') === 'Add to favourites|Hide from the list|Rename|Programme guide…|Logo…|Add to a group…|Picture: as it comes|Sleep timer: off'));
+    check('Right in the channel list offers favourite, hide, a name of one’s own and the programme guide for that channel', await current.evaluate(() => document.querySelector('.ltv-menu').classList.contains('is-on') && [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent).join('|') === 'Add to favourites|Hide from the list|Rename|Programme guide…|Logo…|Add to a group…|Pictureas it comes|Sleep timeroff'));
     await current.screenshot({ path: out + 'livetv-options.jpg', quality: 90 });
     await nav('ok');
     const names = () => current.evaluate(() => ({ groups: [...document.querySelectorAll('.ltv-tabs:not([hidden]) .ltv-tab .ltv-name')].map(e => e.textContent), chans: [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent), fav: [...document.querySelectorAll('.ltv-chans .ltv-row')].filter(r => r.querySelector('.ltv-mark.is-fav')).map(r => r.querySelector('.ltv-name').textContent) }));
@@ -2356,7 +2356,7 @@ try {
     await nav('back');
     if (await current.evaluate(() => !!document.querySelector('.ltv-pick.is-on'))) await nav('back');
     /* The picture's shape, from the channel's options */
-    const menu = () => current.evaluate(() => [...document.querySelectorAll('.ltv-menu.is-on .ltv-mi, .ltv-menu.is-on [data-z="ltmenu"]')].map(e => e.textContent));
+    const menu = () => current.evaluate(() => [...document.querySelectorAll('.ltv-menu.is-on .ltv-mi')].map(e => e.querySelector('span').textContent + (e.querySelector('.ltv-mv') ? ': ' + e.querySelector('.ltv-mv').textContent : '')));
     const openMenu = async name => {
       if (!(await current.evaluate(() => !!document.querySelector('.ltv.has-panel')))) await nav('ok');
       for (let i = 0; i < 4 && (await current.evaluate(() => !document.querySelector('.ltv-panel.at-channels'))); i++) await nav('down');
@@ -2398,7 +2398,8 @@ try {
     check('OK sets the sleep timer to 30 minutes, with the time it ends, and says so', (await menu()).some(t => /^Sleep timer: 30 min \(\d?\d:\d\d\)$/.test(t)) && await current.evaluate(() => /The TV turns off at \d?\d:\d\d/.test(document.querySelector('.ltv-note').textContent)), await menu());
     await nav('ok', 'ok', 'ok', 'ok');
     check('…then 60, 90, 120 and the end of the programme on now, short enough for one line; the note names it', /^Sleep timer: end of the programme \(\d?\d:\d\d\)$/.test((await menu()).find(t => /^Sleep/.test(t)))
-      && await current.evaluate(() => /when Évening Néws ends/.test(document.querySelector('.ltv-note').textContent) && [...document.querySelectorAll('.ltv-mi')].every(e => e.offsetHeight >= 62)), await menu());
+      && await current.evaluate(() => /when Évening Néws ends/.test(document.querySelector('.ltv-note').textContent) && [...document.querySelectorAll('.ltv-mi')].every(e => e.offsetHeight === 62)), await menu());
+    await current.screenshot({ path: out + 'livetv-menu.png' });
     await nav('ok');
     check('…and off again', (await menu()).includes('Sleep timer: off'));
     await nav('ok');

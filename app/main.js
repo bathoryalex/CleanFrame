@@ -3383,8 +3383,8 @@
     out.push({ id: 'logo', label: T('Logo…') });
     out.push({ id: 'sets', label: T('Add to a group…') });
     if (n === lt.now && ltMoreAudio()) out.push({ id: 'audio', label: T('Sound track…') });
-    out.push({ id: 'shape', label: T('Picture: {0}', ltShapeName(FI.shape(n))) });
-    out.push({ id: 'sleep', label: T('Sleep timer: {0}', ltSleepName()) });
+    out.push({ id: 'shape', label: T('Picture'), value: ltShapeName(FI.shape(n)) });
+    out.push({ id: 'sleep', label: T('Sleep timer'), value: ltSleepName() });
     /* A channel whose server is late without the TV noticing: from the recording by hand. */
     if (ltSmoothOn() && FI.channel(n)) out.push({ id: 'slow', label: T(FI.isSlow(FI.channel(n).url) ? 'Play live, not from the recording' : 'Play from the recording (late server)') });
     if ((FI.channel(n) || {}).own) out.push({ id: 'remove', label: T('Remove this channel') });
@@ -5342,7 +5342,7 @@
       items = ltTabItems();
       first = ltGroupsEl.firstChild && ltGroupsEl.firstChild.children[lt.g];
       ltMenuEl.style.top = (56 + 60 + 14) + 'px';
-      ltMenuEl.style.left = clamp(96 + (first ? first.offsetLeft : 0) - (lt.tabX || 0), 96, 1920 - 96 - 400) + 'px';
+      ltMenuEl.style.left = clamp(96 + (first ? first.offsetLeft : 0) - (lt.tabX || 0), 96, 1920 - 96 - 640) + 'px';
     } else {
     first = clamp(lt.i - Math.floor(LT_ROWS / 2), 0, Math.max(0, g.list.length - LT_ROWS));
     items = ltMenuItems(n);
@@ -5353,7 +5353,7 @@
     lt.menu.i = clamp(lt.menu.i, 0, items.length - 1);
     ltMenuEl._top = parseInt(ltMenuEl.style.top, 10) || 0;
     setHTML(ltMenuEl, items.map(function (it, i) {
-      return '<div class="ltv-mi' + (i === lt.menu.i ? ' is-focus' : '') + '" data-z="ltmenu" data-i="' + i + '" data-action="livetv.menu.' + it.id + '">' + (it.id === 'fav' ? LT_ICON.star : it.id === 'sleep' ? LT_ICON.moon : LT_ICON[it.id] || LT_ICON.hidden) + '<span>' + esc(it.label) + '</span></div>';
+      return '<div class="ltv-mi' + (i === lt.menu.i ? ' is-focus' : '') + '" data-z="ltmenu" data-i="' + i + '" data-action="livetv.menu.' + it.id + '">' + (it.id === 'fav' ? LT_ICON.star : it.id === 'sleep' ? LT_ICON.moon : LT_ICON[it.id] || LT_ICON.hidden) + '<span>' + esc(it.label) + '</span>' + (it.value ? '<em class="ltv-mv">' + esc(it.value) + '</em>' : '') + '</div>';
     }).join(''));
     ltMenuEl.className = 'ltv-menu is-on';
     /* A long item takes two lines: kept above the hints by its real height. */
