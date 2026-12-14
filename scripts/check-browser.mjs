@@ -44,7 +44,7 @@ async function run(name, fn) {
 async function closePage() { if (current) { current.__closing = true; await current.close(); current = null; } }
 
 // Production still calls its unmodified device.js adapter.
-function installHarness({ seed, legacy, mock, catalog, minuteMs, catalogFailure, noFontAPI, storageFailure, animatedSheets }) {
+function installHarness({ seed, legacy, mock, catalog, minuteMs, catalogFailure, noFontAPI, storageFailure, animatedSheets, upCheck }) {
   if (!sessionStorage.getItem('__cleanframe_seeded')) {
     if (seed !== undefined) localStorage.setItem('cleanframe.home.v1', typeof seed === 'string' ? seed : JSON.stringify(seed));
     if (legacy !== undefined) localStorage.setItem('cleanframe.shore.v1', typeof legacy === 'string' ? legacy : JSON.stringify(legacy));
@@ -58,8 +58,17 @@ function installHarness({ seed, legacy, mock, catalog, minuteMs, catalogFailure,
   Storage.prototype.setItem = function (key, value) {
     if (key === 'cleanframe.home.v1') window.__storageAttempts++;
     if (window.__failWrites && key === 'cleanframe.home.v1') throw new DOMException('QA storage failure', 'QuotaExceededError');
-    return set.call(this, key, value);
+    return set.call(this, key, noCheck(key, value));
   };
+  /* Live TV asks the servers of the channels on the screen whether they answer (0.80.20). The runs
+     written before that serve no such answers, so they start with the asking off; the runs about it
+     pass upCheck. */
+  function noCheck(key, value) {
+    if (upCheck || key !== 'cleanframe.iptv.v1') return value;
+    try { const o = JSON.parse(value); if (o && typeof o === 'object' && !('nocheck' in o)) { o.nocheck = 1; return JSON.stringify(o); } } catch (e) { /* as it is */ }
+    return value;
+  }
+  { const v = localStorage.getItem('cleanframe.iptv.v1'); if (v !== null) set.call(localStorage, 'cleanframe.iptv.v1', noCheck('cleanframe.iptv.v1', v)); }
   window.__setHidden = value => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value ? 'hidden' : 'visible' });
@@ -549,6 +558,12 @@ try {
     await look({ bg: 'photo', layout: 'dock', focus: 'glass', apps: 'both', controls: 'icons' });
     for (const material of ['soft', 'frost', 'tint']) { await look({ material }); check(material + ' matches displayed bundle', (await state()).shown.material === material && (await state()).look.material === material); }
     const fonts = (await state()).fonts.available; check('Font catalogue includes default', fonts.includes('manrope'));
+    /* Hungarian ő and ű come from Manrope too (its Latin Extended part), as wide as ö and ü, not from a
+       fallback font (0.80.20). */
+    const hu = await current.evaluate(async () => { await document.fonts.load('400 100px Manrope', 'őűŐŰ'); await document.fonts.load('400 100px Manrope', 'öü');
+      const x = document.createElement('canvas').getContext('2d'), w = (f, t) => { x.font = f; return Math.round(x.measureText(t).width * 10) / 10; };
+      return { long: w('400 100px Manrope', 'őű'), short: w('400 100px Manrope', 'öü'), fallback: w('400 100px monospace', 'őű'), ext: [...document.fonts].some(f => f.family.replace(/["']/g, '') === 'Manrope' && f.status === 'loaded' && /U\+0*100-/i.test(f.unicodeRange)) }; });
+    check('ő and ű are drawn in Manrope, from its Latin Extended part', hu.ext && hu.long === hu.short && hu.long !== hu.fallback, hu);
     for (const font of fonts) {
       await look({ font }); check('Font ' + font + ' settles', (await state()).look.font === font && (await state()).shown.font === font);
       if (font === 'newsreader') {
@@ -1734,7 +1749,7 @@ try {
       if (u.includes('/epg/')) { asked.push(u); return u.endsWith('_HU1.xml.gz') ? route.fulfill({ headers: h, contentType: 'application/octet-stream', body: gzipSync(Buffer.from(xml)) }) : route.fulfill({ status: 404, headers: h, body: '' }); }
       if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: h, contentType: 'text/plain', body: playlist });
       if (u.endsWith('/logo/1.png')) return route.fulfill({ headers: h, contentType: 'image/jpeg', body: readFileSync(root + 'scripts/fixtures/still-red.jpg') });
-      const svg = logoSvg[u.split('/logo/')[1].split('?')[0]];
+      const svg = logoSvg[(u.split('/logo/')[1] || '').split('?')[0]];
       if (svg) return route.fulfill({ headers: h, contentType: 'image/svg+xml', body: svg });
       return route.fulfill({ status: 404, headers: h, body: '' }); });
     await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://iptv.example/list.m3u8', last: '' }));
@@ -2193,6 +2208,76 @@ try {
     check('Settings name the order too', await current.evaluate(() => /Channel order: A to Z/.test(document.querySelector('[data-action="livetv.sort"]').textContent)));
     await act('livetv.sort');
     check('…and change it', (await saved()).sort === 'list' && await current.evaluate(() => /Channel order: As in the playlist/.test(document.querySelector('[data-action="livetv.sort"]').textContent)));
+  });
+  await run('Live TV: a channel whose server does not answer gets a ! in the channel list and the guide, and says so at once', async () => {
+    await page({ upCheck: true });
+    /* A stand-in AVPlay: Glitch One never plays (its server answers, the player gives up); Dead One only
+       waits; the others play. */
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '' };
+      window.webapis = { avplay: { open(u) { __av.url = u; }, setDisplayRect() {}, setDisplayMethod() {}, setListener(l) { __av.l = l; }, setStreamingProperty() {}, setBufferingParam() {},
+        prepareAsync(ok, err) { const u = __av.url; setTimeout(() => /glitch/.test(u) ? err({ name: 'InvalidAccessError' }) : /dead/.test(u) ? 0 : ok(), 30); }, play() {}, pause() {}, stop() {}, close() {} } };` }));
+    const H = { 'Access-Control-Allow-Origin': '*' }, asked = [];
+    const playlist = ['#EXTM3U', '#EXTINF:-1,Good One', 'http://up.example/good/index.m3u8', '#EXTINF:-1,Dead One', 'http://up.example/dead/index.m3u8',
+      '#EXTINF:-1,Broken One', 'http://up.example/broken/index.m3u8', '#EXTINF:-1,Glitch One', 'http://up.example/glitch/index.m3u8'].join('\n') + '\n';
+    const live = '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXTINF:6.0,\np7.ts\n#EXTINF:6.0,\np8.ts\n';
+    current.__expectedFailures.push('up.example/dead/', 'up.example/broken/p8.ts');
+    await current.route('http://up.example/**', route => { const u = route.request().url(); asked.push(u);
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: playlist });
+      if (/\/dead\//.test(u)) return route.fulfill({ status: 404, headers: H, body: 'gone' });
+      if (/\/broken\/p8\.ts$/.test(u)) return route.fulfill({ status: 403, headers: H, body: 'no' });
+      if (/\.ts$/.test(u)) return route.fulfill({ headers: H, contentType: 'video/mp2t', body: Buffer.alloc(188 * 20, 0x47) });
+      return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: live }); });
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://up.example/list.m3u8', last: '' }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    const rows = () => current.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-row')].map(r => ({ name: r.querySelector('.ltv-name').textContent, down: !!r.querySelector('.ltv-mark.is-down'), line: (r.querySelector('.ltv-prog') || {}).textContent || '' })));
+    await key(405);
+    await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
+    await current.waitForFunction(() => document.querySelectorAll('.ltv-chans .ltv-mark.is-down').length >= 2, null, { timeout: 15000 });
+    let r = await rows();
+    const by = n => r.find(x => x.name === n) || {};
+    check('The channels on the screen are asked: one whose server says 404, and one whose newest part is refused, get a !', by('Dead One').down && by('Broken One').down && !by('Good One').down && !by('Glitch One').down, r);
+    check('Their line says when and why, in place of the programme', /^Not answering at \d?\d:\d\d \(HTTP 404\)$/.test(by('Dead One').line) && /^Not answering at \d?\d:\d\d \(HTTP 403\)$/.test(by('Broken One').line), r);
+    check('Only the lists and the newest part of each are asked for, once each', asked.filter(u => /good\/p8\.ts$/.test(u)).length === 1 && !asked.some(u => /p7\.ts$/.test(u)), asked);
+    await current.screenshot({ path: out + 'livetv-down.png' });
+    /* Tuning to Dead One: its server is asked as it tunes, and the note comes at once, while the player
+       would still wait. */
+    await nav('down', 'ok');
+    const t0 = Date.now();
+    await current.waitForFunction(() => /the server: HTTP 404/.test(document.querySelector('.ltv').textContent), null, { timeout: 5000 });
+    check('Tuned to a channel whose server does not answer, it says so within seconds', Date.now() - t0 < 4000 && /\/dead\//.test(await current.evaluate(() => __av.url)), Date.now() - t0);
+    /* Glitch One: its server answers, but the player gives up: marked too, until it plays. */
+    await nav('ok'); await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-row.is-focus'));
+    await nav('down', 'down', 'ok');
+    await current.waitForFunction(() => /glitch/.test(__av.url) && /does not play right now/.test(document.querySelector('.ltv').textContent));
+    await nav('ok'); await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-row.is-focus'));
+    r = await rows();
+    check('A channel the player gave up on gets a ! too, with when, though its server answers', by('Glitch One').down && /^Did not play at \d?\d:\d\d \(InvalidAccessError\)$/.test(by('Glitch One').line), r);
+    /* The guide marks them too, and names it beside the focused channel. */
+    await nav('back'); await current.waitForTimeout(300);
+    await key(458);
+    await current.waitForFunction(() => document.querySelector('.ltv-grid .ltg-row'));
+    const g = await current.evaluate(() => [...document.querySelectorAll('.ltg-row')].map(x => x.querySelector('.ltg-ch .ltv-name').textContent + (x.querySelector('.ltg-ch .ltv-mark.is-down') ? ' !' : '')));
+    check('The guide marks the same channels with a !', same(g, ['Good One', 'Dead One !', 'Broken One !', 'Glitch One !']), g);
+    await current.waitForFunction(() => /Did not play at|Not answering at/.test((document.querySelector('.ltg-info .ltg-live.is-down') || {}).textContent || ''));
+    check('Beside the focused channel the guide says when it did not play', /^Did not play at \d?\d:\d\d/.test(await current.evaluate(() => document.querySelector('.ltg-info .ltg-live.is-down').textContent)));
+    await current.screenshot({ path: out + 'livetv-down-guide.png' });
+    await nav('back'); await nav('back'); await nav('back'); await current.waitForTimeout(300);
+    /* Off in Settings: nothing is asked. */
+    await group('connections'); await act('conn.livetv'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
+    check('Settings → Live TV can turn the check off', /Check the channels on the screen: on/.test(await current.evaluate(() => document.querySelector('[data-action="livetv.check"]').textContent)));
+    await act('livetv.check');
+    check('…and keeps it', /Check the channels on the screen: off/.test(await current.evaluate(() => document.querySelector('[data-action="livetv.check"]').textContent)) && await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).nocheck === 1));
+    await current.evaluate(() => { const u = FrameIPTV._up(); Object.keys(u).forEach(k => { delete u[k]; }); });
+    asked.length = 0;
+    await nav('back'); await nav('back'); await current.waitForTimeout(300);
+    await key(405);
+    await current.waitForFunction(() => ShoreQA.state().view === 'livetv');
+    if (!(await current.evaluate(() => !!document.querySelector('.ltv.has-panel')))) await nav('ok');
+    await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
+    await current.waitForTimeout(1500);
+    check('Turned off, opening the channel list asks no server', !asked.some(u => !/list\.m3u8$/.test(u) && !/glitch/.test(u)), asked);
   });
   await run('Live TV: a stream’s sound tracks, chosen from the banner and kept for the channel', async () => {
     await page();

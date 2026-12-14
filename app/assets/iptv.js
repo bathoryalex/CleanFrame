@@ -101,7 +101,7 @@
   state.slow = mapOf(state.slow, 3);
   var marksAt = 1;
   function persist() {
-    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 0, bufv: 2, slow: state.slow || {}, names: state.names || {}, epg: state.epg || {}, logo: state.logo || {}, remind: state.remind || [], tabs: state.tabs, sets: state.sets || [], sort: state.sort || 'list', found: state.found || {}, foundAt: state.foundAt || 0, audio: state.audio || {} })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
+    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 0, bufv: 2, slow: state.slow || {}, names: state.names || {}, epg: state.epg || {}, logo: state.logo || {}, remind: state.remind || [], tabs: state.tabs, sets: state.sets || [], sort: state.sort || 'list', found: state.found || {}, foundAt: state.foundAt || 0, audio: state.audio || {}, nocheck: state.nocheck ? 1 : 0 })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
   }
   function marked(kind, n) { var c = channel(n); return !!c && (state[kind] || []).indexOf(c.url) >= 0; }
   function toggleMark(kind, n) {
@@ -747,6 +747,98 @@
     } catch (e) { /* unknown */ }
     return null;
   }
+  /* ---------- whether a channel answers (0.80.20) ----------
+     Two things are kept by stream address: how the channel last went when it was played (it played, or
+     the player gave up), and what a short check found. The check asks for the channel's list (a master
+     list is followed to its first stream) and for the newest part it names, only until the part's answer
+     starts: nothing is downloaded. The channel list and the guide mark a channel that did not answer;
+     a channel the player gave up on stays marked until it plays (or for 3 hours), since its server can
+     answer while the stream still does not play. */
+  var UP_KEY = 'cleanframe.iptv.up.v1', up = {}, upQueue = [], upBusy = 0, upHear = null, upSaveT = null;
+  try { up = JSON.parse(localStorage.getItem(UP_KEY) || '{}') || {}; } catch (e) { up = {}; }
+  if (typeof up !== 'object' || up instanceof Array) up = {};
+  function upSave() {
+    clearTimeout(upSaveT);
+    upSaveT = setTimeout(function () {
+      var now = Date.now(), keys = Object.keys(up);
+      keys.forEach(function (k) { var u = up[k], t = Math.max(u.p ? u.p.at : 0, u.c ? u.c.at : 0); if (now - t > 12 * 3600000) delete up[k]; });
+      keys = Object.keys(up);
+      if (keys.length > 400) keys.sort(function (a, b) { return Math.max(up[a].p ? up[a].p.at : 0, up[a].c ? up[a].c.at : 0) - Math.max(up[b].p ? up[b].p.at : 0, up[b].c ? up[b].c.at : 0); })
+        .slice(0, keys.length - 400).forEach(function (k) { delete up[k]; });
+      try { localStorage.setItem(UP_KEY, JSON.stringify(up)); } catch (e) { /* this session only */ }
+    }, 1500);
+  }
+  /* by: 'play' (the player) or 'check'. */
+  function upMark(url, ok, why, by) {
+    var u;
+    if (!url) return;
+    u = up[url] = up[url] || {};
+    u[by === 'play' ? 'p' : 'c'] = { ok: !!ok, at: Date.now(), why: ok ? '' : String(why || '').slice(0, 40) };
+    upSave();
+    if (upHear) try { upHear(url); } catch (e) { /* the screen redraws later */ }
+  }
+  /* -> null, or { why, at, by } when the channel did not answer. */
+  function down(url) {
+    var u = up[url], now = Date.now(), p = u && u.p, c = u && u.c;
+    if (!u) return null;
+    if (p && !p.ok && now - p.at < 3 * 3600000) return { why: p.why, at: p.at, by: 'play' };
+    if (c && !c.ok && now - c.at < 30 * 60000 && !(p && p.ok && p.at > c.at)) return { why: c.why, at: c.at, by: 'check' };
+    return null;
+  }
+  /* The answer of an address only, until it starts: { status }. */
+  function reach(url, done) {
+    var x = new XMLHttpRequest(), over = false;
+    function finish(st) { if (over) return; over = true; try { x.abort(); } catch (e) { /* done */ } done(st); }
+    try {
+      x.open('GET', url, true);
+      x.timeout = 8000;
+      x.onreadystatechange = function () { if (x.readyState >= 2) finish(x.status); };
+      x.onerror = x.ontimeout = function () { finish(0); };
+      x.send(null);
+    } catch (e) { finish(0); }
+  }
+  /* -> done(ok, why): why is 'offline', 'HTTP 404', 'page', 'empty' or 'format'. */
+  function answers(url, depth, done) {
+    probe(url, function (r) {
+      var t = r.text, v, segs;
+      if (r.media) { done(true, ''); return; }
+      if (r.status !== 200) { done(false, r.status ? 'HTTP ' + r.status : 'offline'); return; }
+      if (/<MPD[\s>]/.test(t)) { done(true, ''); return; }
+      if (/^\s*</.test(t)) { done(false, 'page'); return; }
+      if (/#EXT-X-STREAM-INF/i.test(t)) {
+        v = /#EXT-X-STREAM-INF[^\n]*\r?\n(?:#[^\n]*\r?\n|\s*\r?\n)*([^#\s][^\r\n]*)/i.exec(t);
+        if (!v || depth > 1) { done(false, 'empty'); return; }
+        answers(resolve(url, v[1].trim()), depth + 1, done);
+        return;
+      }
+      if (/#EXTINF/i.test(t)) {
+        segs = t.split(/\r?\n/).filter(function (l) { return l && l.charAt(0) !== '#' && /\S/.test(l); });
+        if (!segs.length) { done(true, ''); return; }
+        reach(resolve(url, segs[segs.length - 1].trim()), function (st) { done(st >= 200 && st < 400, st ? 'HTTP ' + st : 'offline'); });
+        return;
+      }
+      done(false, t.trim() ? 'format' : 'empty');
+    });
+  }
+  function upFresh(url) { var c = up[url] && up[url].c; return !!c && Date.now() - c.at < (c.ok ? 15 : 3) * 60000; }
+  function upNext() {
+    var url;
+    while (upBusy < 1 && upQueue.length) {
+      url = upQueue.shift();
+      if (upFresh(url)) continue;
+      upBusy++;
+      (function (u) { answers(u, 0, function (ok, why) { upBusy--; upMark(u, ok, why, 'check'); upNext(); }); }(url));
+    }
+  }
+  /* Checks these addresses, one at a time, unless checked a little while ago; the newest ask comes first. */
+  function checkUp(urls) {
+    var add = (urls || []).filter(function (u) { return u && !upFresh(u); });
+    upQueue = add.concat(upQueue.filter(function (u) { return add.indexOf(u) < 0; })).slice(0, 60);
+    upNext();
+  }
+  /* The channel being tuned, now: done(ok, why) (the result is kept too). */
+  function checkNow(url, done) { answers(url, 0, function (ok, why) { upMark(url, ok, why, 'check'); if (done) done(ok, why); }); }
+
   /* ---------- sound tracks ----------
      A stream can carry more than one sound track (a dubbed film with its original sound, say). With
      AVPlay: getTotalTrackInfo lists them, getCurrentStreamInfo says which plays, setSelectTrack changes
@@ -868,6 +960,8 @@
        much of it is in (0-100, -1 when it is not loading). */
     slowCount: function () { return state.buf ? 0 : Object.keys(state.slow).length; },
     isSlow: function (url) { return !state.buf && !!state.slow[url]; },
+    checking: function () { return !state.nocheck; }, setChecking: function (on) { state.nocheck = on ? 0 : 1; persist(); },
+    down: down, upMark: upMark, checkUp: checkUp, checkNow: checkNow, onUp: function (fn) { upHear = fn; }, _up: function () { return up; },
     /* By hand, from the channel's options: play it from the recording (or no longer). */
     setSlow: function (url, on) { if (on) state.slow[url] = '1'; else delete state.slow[url]; trimSlow(); persist(); return !!state.slow[url]; },
     /* How often the play time fell behind the clock while the player said it was playing. */

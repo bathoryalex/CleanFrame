@@ -1915,6 +1915,14 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-mark{flex:none;display:flex;width:28px;height:28px;opacity:.7}
 .ltv-mark .ltv-ico{width:28px;height:28px;margin:0}
 .ltv-mark.is-fav{color:#f3c64d;opacity:1}
+/* 0.80.20: a channel that did not answer: an amber ! beside its name, its line says when. */
+.ltv-mark.is-down{align-items:center;justify-content:center;border-radius:50%;background:#f0a020;color:#141414;font-size:20px;line-height:1;font-weight:800;opacity:1}
+.ltv-row.is-down .ltv-name,.ltg-row.is-down .ltg-ch .ltv-name{opacity:.62}
+.ltv-prog.is-down{color:#f3b54a;opacity:1}
+/* In the guide the ! sits on the logo's corner, so the name keeps its room. */
+.ltg-ch{position:relative}
+.ltg-ch .ltv-mark.is-down{position:absolute;left:134px;top:50%;margin-top:-38px;width:26px;height:26px;font-size:18px;box-shadow:0 0 0 3px rgba(20,20,20,.9)}
+.ltg-live.is-down{background:#f0a020;color:#141414;text-transform:none;letter-spacing:0}
 .ltv-menu{position:absolute;z-index:3;width:400px;padding:10px;box-sizing:border-box;border-radius:22px;background:rgba(28,27,25,.97);box-shadow:0 18px 50px rgba(0,0,0,.5);display:none}
 .ltv-menu.is-on{display:block}
 .ltv-mi{display:flex;align-items:center;gap:14px;height:62px;padding:0 18px;border-radius:14px;font-size:27px;opacity:.85}

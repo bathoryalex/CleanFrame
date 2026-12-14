@@ -32,7 +32,9 @@ def forbidden(name):
             or path.name in {'certificate-password.txt', 'profiles.xml', '.env', 'session.json'})
 
 
-public_fonts = {'app/assets/manrope.woff2': 'e310b55a7fd9677f5e3555e6c6c4d064fa1f1d24393f0ddbe217cea12a8c432f'}
+public_fonts = {'app/assets/manrope.woff2': 'e310b55a7fd9677f5e3555e6c6c4d064fa1f1d24393f0ddbe217cea12a8c432f',
+                # Manrope's Latin Extended subset (Google Fonts), for ő, ű and the like (0.80.20).
+                'app/assets/manrope-ext.woff2': '2f7335119075b2079f1d882530bbc18728461612bf90743203d73a74a48f4d9b'}
 for record in json.loads((ROOT / 'app/assets/fonts/SOURCES.json').read_text()):
     if Path(record['file']).suffix.lower() in font_suffixes:
         public_fonts['app/assets/fonts/' + record['file']] = record['sha256']
