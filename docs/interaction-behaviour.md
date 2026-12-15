@@ -785,6 +785,12 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.29
+
+- **No ad marker test.** On the TV the provider's streams showed no ad marks, so the test of 0.80.27 and 0.80.28 is gone again: no Settings row, no banner chip, no reading of the lists; its stored switch is forgotten.
+- **The note over the picture stays on the screen.** With the channel list open, the note beside it (*This channel does not play now (PLAYER_ERROR_CONNECTION_FAILED)*, *Recording ahead to play from it…*) sat in a 420 px strip at the right edge, and a long error name without spaces ran off the screen. It now takes the room right of the list (from 1100 px to 64 px before the edge), and a long word breaks onto the next line.
+- Checked in the browser. Not checked on the TV.
+
 ## 0.80.28
 
 - **The ad marker test goes on while the channel plays from timeshift.** A channel that keeps stopping plays from the timeshift recording, and paused or rewound ones do too; the TV's player stops then, and the test stopped with it, so the banner showed nothing. Now the test goes on watching the channel's list while it plays from the recording, and going live again on the same channel keeps its count.
