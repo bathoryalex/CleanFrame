@@ -70,8 +70,26 @@ public class HomeService extends AccessibilityService {
     }
 
     @Override protected boolean onKeyEvent(KeyEvent e) {
+        /* The remote's Settings key opens Google TV's settings panel, which belongs to Google TV Home:
+           it may stay until another app (HomeDeck, when the panel closes) comes to the front (0.80.30). */
+        if (e.getKeyCode() == KeyEvent.KEYCODE_SETTINGS) { stockAllowed = true; return false; }
         if (e.getKeyCode() != KeyEvent.KEYCODE_HOME) return false;
         if (e.getAction() == KeyEvent.ACTION_UP) { stockAllowed = false; bringHome(); }
+        return true;
+    }
+
+    /** Whether a window of Google TV Home is its home screen, not one of its panels (the settings panel,
+     *  the profile, notifications): the activity Android starts for Home in that package. Unknown, it
+     *  counts as the home screen. */
+    private boolean isHomeScreen(String pkg, CharSequence cls) {
+        if (cls == null) return true;
+        String c = cls.toString();
+        /* A framework class (a dialog, a layout) says nothing about which screen it is: as before. */
+        if (c.length() == 0 || c.startsWith("android.")) return true;
+        try {
+            ResolveInfo r = getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(pkg), 0);
+            if (r != null && r.activityInfo != null && r.activityInfo.name != null) return c.equals(r.activityInfo.name);
+        } catch (Exception e) { /* as before */ }
         return true;
     }
 
@@ -87,7 +105,7 @@ public class HomeService extends AccessibilityService {
             if (!pkg.equals("com.android.systemui") && !pkg.contains("inputmethod") && !pkg.contains(".ime")) stockAllowed = false;
             return;
         }
-        if (!stockAllowed) bringHome();
+        if (!stockAllowed && isHomeScreen(pkg, e.getClassName())) bringHome();
     }
 
     @Override public void onInterrupt() { }

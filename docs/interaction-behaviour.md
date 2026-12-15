@@ -785,6 +785,11 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.30
+
+- **Android: Google TV's settings panel stays open.** The remote's Settings key opens Google TV's settings panel at the side, which belongs to Google TV Home; HomeDeck's Home button service answered every window of Google TV Home by bringing HomeDeck back, so the panel flashed and went. Now the Settings key lets Google TV Home stay until another app (HomeDeck, when the panel closes) comes to the front, and a window of Google TV Home that is not its home activity (Android's Home activity of that package) is let be. A window reported with a framework class, or none, still counts as the home screen, so HomeDeck still comes back at start-up.
+- Built; not checked on a box.
+
 ## 0.80.29
 
 - **No ad marker test.** On the TV the provider's streams showed no ad marks, so the test of 0.80.27 and 0.80.28 is gone again: no Settings row, no banner chip, no reading of the lists; its stored switch is forgotten.
