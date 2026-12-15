@@ -900,6 +900,30 @@
        (remove), the drive (drive), and playing a finished one (playFrom, length). */
     begin: begin, finish: finish, drop: drop, remove: remove, summary: summary, length: length, playFrom: playFrom,
     drive: function (done) { findDrive(function (why) { done(why, drive.root); }); },
+    /* How full the recordings' drive is (0.80.31): done({ free, total } in bytes) or done(null). On Android
+       the box's storage list says it for the drive itself; Tizen says it for its removable storage, so with
+       more than one drive plugged in it is the largest. */
+    space: function (done) {
+      findDrive(function (why) {
+        var fs = fsys(), si = window.tizen && tizen.systeminfo;
+        if (why || !drive.root) { done(null); return; }
+        if (window.HomeDeckAndroid && fs) {
+          fs.listStorages(function (list) {
+            var s = (list || []).filter(function (x) { return x.label === drive.root; })[0];
+            done(s && s.total > 0 ? { free: +s.free || 0, total: +s.total } : null);
+          }, function () { done(null); });
+          return;
+        }
+        if (!si || !si.getPropertyValueArray) { done(null); return; }
+        try {
+          si.getPropertyValueArray('STORAGE', function (units) {
+            var best = null;
+            (units || []).forEach(function (u) { if (u.isRemovable && u.capacity > 0 && (!best || u.capacity > best.capacity)) best = u; });
+            done(best ? { free: +best.availableCapacity || 0, total: +best.capacity } : null);
+          }, function () { done(null); });
+        } catch (e) { done(null); }
+      });
+    },
     io: function (dir) { var x = window.FrameUsbIo ? window.FrameUsbIo(dir) : null; if (x) { x.how = io.how; x.chunk = io.chunk; } return x; },
     kick: kick,
     stop: stop

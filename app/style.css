@@ -2188,3 +2188,18 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltf-side .kb-key.kb-space,.ltf-side .kb-key.kb-del,.ltf-side .kb-key.kb-clear{font-size:24px}
 .ltf-side .kb-key.is-focus{background:#f6f1e7;color:#141414}
 .ltg-year{font-weight:400;opacity:.58;white-space:nowrap}
+/* How full the recordings' drive is (0.80.31). */
+.lrv-space{position:absolute;right:0;top:124px;display:flex;align-items:center;gap:18px}
+.lrv-head>div.lrv-space{flex:none}
+.lrv-space svg{width:84px;height:84px;flex:none}
+.lrv-space circle{fill:none;stroke-width:10}
+.lrv-space .lrs-free{stroke:rgba(246,241,231,.12)}
+.lrv-space .lrs-other{stroke:rgba(246,241,231,.55)}
+.lrv-space .lrs-rec{stroke:#e5484d}
+.lrv-space text{fill:#f6f1e7;font-size:19px;font-weight:600}
+.lrs-copy{display:flex;flex-direction:column;gap:2px;font-size:20px;line-height:1.25;white-space:nowrap}
+.lrs-copy b{font-size:24px;font-weight:600}
+.lrs-copy span{display:flex;align-items:center;gap:8px;opacity:.72}
+.lrs-key{display:inline-block;width:12px;height:12px;border-radius:50%}
+.lrs-key.is-rec{background:#e5484d}
+.lrs-key.is-other{background:rgba(246,241,231,.55)}

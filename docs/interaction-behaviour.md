@@ -785,6 +785,11 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.31
+
+- **How full the drive is, in Recordings.** Right of the category tabs a ring shows the drive the recordings go to: the recordings in red, the rest of what is used grey, the free part empty, with the share used in its middle (*40%*); beside it *300 GB free of 500 GB*, *Recordings 12 GB*, *Other 200 GB*. On Android the box's storage list gives it for that drive itself (a USB drive or the box's storage); on the Samsung TV, Tizen gives it for its removable storage, so with more than one drive plugged in it is the largest. It is asked for when Recordings opens and every half minute while it is open; without an answer there is no ring.
+- Checked in the browser, with a stand-in for Tizen's storage report. Not checked on the TV or on the box.
+
 ## 0.80.30
 
 - **Android: Google TV's settings panel stays open.** The remote's Settings key opens Google TV's settings panel at the side, which belongs to Google TV Home; HomeDeck's Home button service answered every window of Google TV Home by bringing HomeDeck back, so the panel flashed and went. Now the Settings key lets Google TV Home stay until another app (HomeDeck, when the panel closes) comes to the front, and a window of Google TV Home that is not its home activity (Android's Home activity of that package) is let be. A window reported with a framework class, or none, still counts as the home screen, so HomeDeck still comes back at start-up.

@@ -4017,6 +4017,8 @@ try {
       /* Tizen's alarms, and what HomeDeck was started with. */
       window.__alarms = [];
       window.tizen.alarm = { add(a, id, ac) { __alarms.push({ at: a.date.getTime(), id, data: ac && ac.data }); }, removeAll() { __alarms.length = 0; } };
+      /* The drive's size and free space, as Tizen's system info gives them (0.80.31). */
+      window.tizen.systeminfo = Object.assign(window.tizen.systeminfo || {}, { getPropertyValueArray(k, ok) { setTimeout(() => ok(k === 'STORAGE' ? [{ type: 'INTERNAL', isRemovable: false, capacity: 8e9, availableCapacity: 2e9 }, { type: 'USB_HOST', isRemovable: true, capacity: 500e9, availableCapacity: 300e9 }] : []), 5); } });
       window.tizen.AlarmAbsolute = function (d) { this.date = d; };
       window.tizen.ApplicationControl = function (op, uri, mime, cat, data) { this.operation = op; this.data = data; };
       window.tizen.ApplicationControlData = function (key, value) { this.key = key; this.value = value; };
@@ -4101,6 +4103,10 @@ try {
     let v = await rv();
     check('Recordings is a page of its own, in four categories, at what is under way: the one recording first, then the one to come', v.full && v.title === 'Recordings' && same(v.tabs, ['Finished0', 'Scheduled2*', 'Series1', 'Not recorded0'])
       && v.rows.length === 2 && /Quiz Night.*Recording now.*\*$/.test(v.rows[0]) && /^Tomorrow.*Quiz Night.*Starts at Tomorrow.*series$/.test(v.rows[1]) && /◀ ▶Categories/.test(v.hint), v);
+    await current.waitForFunction(() => document.querySelector('.lrv-space'), null, { timeout: 5000 });
+    const space = await current.evaluate(() => ({ text: document.querySelector('.lrv-space').textContent, rec: !!document.querySelector('.lrv-space .lrs-rec, .lrv-space .lrs-other') }));
+    check('Recordings’ head shows how full the drive is: a ring with the share used, the free space and the whole', /40%/.test(space.text) && /300 GB free of 500 GB/.test(space.text) && /Recordings/.test(space.text) && /Other 200 GB/.test(space.text) && space.rec, space);
+    await current.screenshot({ path: out + 'recordings-space.png' });
     check('The card beside it tells about the chosen one: the channel, how much is recorded so far', /Recording now/.test(v.card) && /Quiz TV/.test(v.card) && /Recorded so far/.test(v.card), v.card);
     await nav('right');
     v = await rv();

@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.30';
+  var APP_VERSION = '0.80.31';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -4031,6 +4031,7 @@
     lt.panel = false; lt.menu = null; lt.banner = 0;
     if (!cat) cat = all.some(function (o) { return o.kind === 'rec'; }) ? 'plan' : all.some(function (o) { return o.kind === 'done'; }) ? 'done' : 'plan';
     pk = lt.pick = { kind: 'recs', cat: cat, opts: ltRecsOf(cat), i: 0, pos: {} };
+    ltSpaceAt = 0; ltSpaceAsk();
     if (id) { at = ltPos(pk.opts.map(function (x) { return x.id; }), id); pk.i = Math.max(0, at); }
     return pk;
   }
@@ -4079,8 +4080,29 @@
       + (d ? '<p class="lrv-desc">' + esc(d) + '</p>' : '') + '</div>';
   }
   function ltRenderRecs(pk) { setHTML(ltPickEl, ltRecsHtml(pk)); }
+  /* How full the drive is (0.80.31): a ring in Recordings' head, the recordings red, the rest of what is
+     used grey, the free part empty; asked for when Recordings opens and every half minute while it is open. */
+  var ltSpace = null, ltSpaceAt = 0;
+  function ltSpaceAsk() {
+    if (!SHIFT || !SHIFT.space || Date.now() - ltSpaceAt < 30000) return;
+    ltSpaceAt = Date.now();
+    SHIFT.space(function (sp) { ltSpace = sp; if (lt.pick && lt.pick.kind === 'recs' && top().id === 'livetv') ltRenderRecs(lt.pick); });
+  }
+  function ltSpaceSize(b) { var n = function (x) { return ltNumText(x, x < 10 ? 1 : 0); }; return b >= 1e12 ? n(b / 1e12) + ' TB' : b >= 1e9 ? n(b / 1e9) + ' GB' : Math.round(b / 1e6) + ' MB'; }
+  function ltSpaceHtml(recBytes) {
+    var sp = ltSpace, used, rec, other, r = 34, c = 2 * Math.PI * r, a, b;
+    if (!sp || !sp.total) return '';
+    used = Math.max(0, Math.min(sp.total, sp.total - sp.free)); rec = Math.min(used, recBytes || 0); other = used - rec;
+    a = c * rec / sp.total; b = c * other / sp.total;
+    return '<div class="lrv-space" title="' + esc(T('{0} free of {1}', ltSpaceSize(sp.free), ltSpaceSize(sp.total))) + '"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="' + r + '" class="lrs-free"/>'
+      + (b > 0 ? '<circle cx="42" cy="42" r="' + r + '" class="lrs-other" stroke-dasharray="' + b.toFixed(2) + ' ' + c.toFixed(2) + '" stroke-dashoffset="' + (-a).toFixed(2) + '" transform="rotate(-90 42 42)"/>' : '')
+      + (a > 0 ? '<circle cx="42" cy="42" r="' + r + '" class="lrs-rec" stroke-dasharray="' + a.toFixed(2) + ' ' + c.toFixed(2) + '" transform="rotate(-90 42 42)"/>' : '')
+      + '<text x="42" y="47" text-anchor="middle">' + Math.round(100 * used / sp.total) + '%</text></svg>'
+      + '<div class="lrs-copy"><b>' + esc(T('{0} free of {1}', ltSpaceSize(sp.free), ltSpaceSize(sp.total))) + '</b><span><i class="lrs-key is-rec"></i>' + esc(T('Recordings {0}', ltSpaceSize(rec))) + '</span><span><i class="lrs-key is-other"></i>' + esc(T('Other {0}', ltSpaceSize(other))) + '</span></div></div>';
+  }
   function ltRecsHtml(pk) {
     var html = '', first, i, o, rows = 6, all = REC.list(), bytes = 0, tabs = '', made = 0;
+    ltSpaceAsk();
     pk.opts = ltRecsOf(pk.cat);
     pk.i = clamp(pk.i, 0, Math.max(0, pk.opts.length - 1));
     all.forEach(function (x) { if (x.kind === 'done') { made++; bytes += x.bytes || 0; } });
@@ -4095,7 +4117,7 @@
         + '<span class="lrv-copy"><b>' + esc(o.t || T('Untitled')) + '</b><em>' + esc(o.c) + '</em></span><span class="lrv-note">' + (o.kind === 'rec' || o.rec ? '<span class="lrv-dot"></span>' : '') + esc(ltRecNote(o)) + '</span></div>';
     }
     return ('<div class="lrv"><div class="lrv-head"><span class="lrv-ico">' + LT_ICON.rec + '</span><div><h1>' + esc(T('Recordings')) + '</h1><p>' + esc(T(BOX ? SHIFT.status().drive || 'Box storage' : 'USB drive') + ' · ' + T('{0} recordings', made) + (bytes ? ' · ' + ltRecSize(bytes) : '')) + '</p></div>'
-      + (pk.opts.length ? '<span class="lrv-count">' + esc(T('{0} of {1}', pk.i + 1, pk.opts.length)) + '</span>' : '') + '</div>'
+      + ltSpaceHtml(bytes) + (pk.opts.length ? '<span class="lrv-count">' + esc(T('{0} of {1}', pk.i + 1, pk.opts.length)) + '</span>' : '') + '</div>'
       + '<div class="lrv-tabs">' + tabs + '</div>'
       + '<div class="lrv-list">' + (html || '<p class="lrv-empty">' + esc(T({ done: 'Nothing recorded yet. In the programme table, OK on a programme to come records it.', plan: 'No recording is planned. In the programme table, OK on a programme to come records it.', series: 'No series is recorded. In the programme table, OK on a programme: Record every episode.', failed: 'Every recording was made.' }[pk.cat])) + '</p>') + '</div>'
       + '<div class="lrv-side">' + (pk.opts[pk.i] ? ltRecDetail(pk.opts[pk.i]) : '') + '</div>'
