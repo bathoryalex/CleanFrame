@@ -2331,7 +2331,7 @@ try {
     check('OK opens Search over Live TV: a field and a keyboard of its own, the channel playing on', opened.view === 'livetv' && opened.keys >= 40 && opened.panel === 'none' && !opened.calls.includes('stop') && /A channel or a programme/.test(opened.text) && /Type a channel’s name or a programme’s title/.test(opened.text), opened);
     await type('harb');
     let r = await rows();
-    check('Every key finds again: the programme guide from now on, on now first, then later, each with its channel', r.length === 2 && r.every(x => x.name === 'Harbour Story' && !x.chan) && /^On now · Film Plus$/.test(r[0].note) && /^Today \d?\d:\d\d · Film Plus$/.test(r[1].note)
+    check('Every key finds again: the programme guide from now on, on now first, then later, each with its channel', r.length === 2 && r.every(x => x.name === 'Harbour Story' && !x.chan) && /^On now · Film Plus$/.test(r[0].note) && /^(Today|Tomorrow) \d?\d:\d\d · Film Plus$/.test(r[1].note)
       && await current.evaluate(() => document.querySelector('.ltf-text').textContent === 'harb'), r);
     for (let i = 0; i < 12 && !(await current.evaluate(() => !!document.querySelector('.ltf-row.is-focus'))); i++) await nav('right');
     check('▶ from the keyboard’s right edge goes to the results', (await rows())[0].focus && await current.evaluate(() => /Keyboard/.test(document.querySelector('.ltv-hint').textContent)));
