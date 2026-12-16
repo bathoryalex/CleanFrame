@@ -159,7 +159,7 @@
           try { msg = JSON.parse(env.message || ''); } catch (e2) { msg = null; }
           if (msg && take(msg)) { done = true; stopped = true; return; }
         }
-        timer = setTimeout(poll, r.status === 429 ? 15000 : 4000);
+        timer = setTimeout(poll, r.status === 429 ? 15000 : 6000);
       });
     }
     poll();

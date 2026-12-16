@@ -785,6 +785,11 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.37
+
+- **The TV asks the relay less often.** While a QR code screen is open (a playlist, the calendar, Spotify, a backup…), the TV asked ntfy.sh for the phone's message every 4 s, a little more than the one request every 5 s that ntfy.sh allows an address after a burst; left open long, or on the TV and the box at once, it could use up the home address's allowance, and then the phone's message on the same Wi-Fi was refused too. It asks every 6 s now (still 15 s after a refusal). A single address sent from the phone was refused that way on the TV (*Could not reach the relay*), though which refusal it was is not known: the phone page names it from 0.80.36 on, once `main` is published.
+- Checked in the browser. Not checked on the TV.
+
 ## 0.80.36
 
 - **Sound tracks again.** 0.80.35 kept the other playlists under a name the sound track list already used for reading a track's details, so no stream showed its sound tracks. Renamed.

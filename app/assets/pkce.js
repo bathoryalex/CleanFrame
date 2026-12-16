@@ -80,7 +80,7 @@
           try { msg = JSON.parse(m.message || ''); } catch (e) { msg = null; }
           if (msg && typeof msg.code === 'string' && /^[A-Za-z0-9_.~-]{6,1000}$/.test(msg.code) && accept(msg)) { stopped = true; return; }
         }
-        timer = setTimeout(poll, r.status === 429 ? 15000 : 4000);
+        timer = setTimeout(poll, r.status === 429 ? 15000 : 6000);
       });
     }
     poll();
