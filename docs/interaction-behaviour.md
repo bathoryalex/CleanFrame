@@ -785,6 +785,13 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.42
+
+- **Metro rows start with an icon.** Each row of a Metro Settings page has an icon in a small rounded square at its left: by what the row does (the clock for Clock style, a lock for the Wi-Fi password, a bus for BKK, a keyboard for typing an address…), else by its section, else the page's own. A wallpaper's row shows its picture there instead. The Original look is unchanged.
+- **Choices as cards with small pictures.** In Metro, OK on a choice row no longer opens a list under it: its choices show as cards beside the list (under the Home preview, or where the panel is on a page without one). Each card has its name, a tick and *Current* on the applied one, and a small picture where one says more than the name: the clock in each style, *Aa* in each font, 24- or 12-hour, the seconds, the date under the clock, where the clock sits, the background photo or dark, the dock or tiles, icons or text, Original or Metro; the others show the row's icon. ◀ ▶ (or ▲ ▼) move, OK applies and closes, Back closes. More cards than fit stand in one row that moves with the focus and fades at the end where more is out of sight.
+- **Open Live TV's panel.** On Settings → Connections → Live TV, the panel of *Open Live TV* counts the channels, the playlists and the channels with a programme guide, and has capsules for how many answer (when the check is on) and how many do not, when the playlist was read, and the recordings.
+- Checked in the browser. Not checked on the TV or the box.
+
 ## 0.80.41
 
 - **Metro Settings pages use the screen.** The pivot stays; under it:

@@ -1227,6 +1227,22 @@ try {
     const sel = await current.evaluate(() => { const row = document.querySelector('#appearance .set-select'), v = row.querySelector('.set-value'), l = row.querySelector('.set-label');
       return { pill: v.getBoundingClientRect().left > l.getBoundingClientRect().right && parseFloat(getComputedStyle(v).borderRadius) > 20, panel: getComputedStyle(document.getElementById('appearanceDetail')).display, scene: document.querySelector('.scene').getBoundingClientRect().left > document.querySelector('#appearance .appearance-rows').getBoundingClientRect().right }; });
     check('Beside the Home preview a choice shows as a capsule at the right of its row, and no panel', sel.pill && sel.panel === 'none' && sel.scene, sel);
+    /* 0.80.42: every row starts with an icon; OK opens the choices as cards under the preview. */
+    check('Every row starts with an icon', await current.evaluate(() => [...document.querySelectorAll('#appearance .set-row')].every(r => !!r.querySelector('.set-ico svg, .setting-swatch'))));
+    for (let k = 0; k < 8; k++) await nav('up');
+    await nav('down', 'ok');
+    const cards = () => current.evaluate(() => ({ cards: [...document.querySelectorAll('.choice-card')].map(c => c.querySelector('.cc-name').textContent + (c.classList.contains('is-focus') ? '*' : '') + (c.classList.contains('is-applied') ? '✓' : '')),
+      pop: !!document.querySelector('#appearance .set-select-wrap.is-open .select-pop'), under: (() => { const a = document.querySelector('.choice-area'), p = document.querySelector('.scene'); return a && p ? a.getBoundingClientRect().top >= p.getBoundingClientRect().bottom - 2 : false; })(),
+      minis: document.querySelectorAll('.choice-card .cm-clock').length, style: (stored => stored)(null) }));
+    let cd = await cards();
+    check('OK on Clock style opens its choices as cards with a small clock each, under the Home preview, not as a list', same(cd.cards, ['Classic*✓', 'Thin', 'LED', 'Flip']) && !cd.pop && cd.under && cd.minis >= 3, cd);
+    await nav('right', 'right');
+    cd = await cards();
+    check('Right moves along the cards; the applied one stays marked', same(cd.cards, ['Classic✓', 'Thin', 'LED*', 'Flip']), cd);
+    await nav('back');
+    check('Back closes the cards and changes nothing', !(await cards()).cards.length && (await stored()).clockStyle !== 'led', await stored());
+    await nav('ok', 'right', 'ok');
+    check('OK on a card applies it and closes the cards', (await stored()).clockStyle === 'thin' && !(await cards()).cards.length, await stored());
     await nav('back'); await current.waitForTimeout(200);
     await current.evaluate(() => ShoreQA.activate('settings.group.typography')); await current.waitForTimeout(200); await act('choice.settingsLook.original'); await scene('settings'); await current.waitForTimeout(300);
     check('Original brings back the three columns of cards', await current.evaluate(() => /is-columns/.test(document.querySelector('.settings-grid').className) && !document.querySelector('.metro-tile')));
@@ -2399,6 +2415,11 @@ try {
       u['http://rule.example/e'] = { c: { ok: false, at: now - 5 * h, why: 'HTTP 404' }, p: { ok: true, at: now - 4 * h } };
       return ['a', 'b', 'c', 'd', 'e'].map(k => !!FrameIPTV.down('http://rule.example/' + k)); });
     check('A mark does not run out: a failed check or play stays until an answer (a play, or for a play failure a check at least 30 minutes later)', same(rule, [true, true, true, false, false]), rule);
+    /* 0.80.42: in Metro, Open Live TV's panel counts the channels and how many answer. */
+    await group('typography'); await act('choice.settingsLook.metro');
+    await group('connections'); await act('conn.livetv'); await current.waitForTimeout(300);
+    const lp = await current.evaluate(() => ({ focus: (document.querySelector('#appearance .set-row.is-focus') || {}).getAttribute('data-action'), stats: [...document.querySelectorAll('#appearanceDetail .sd-stat')].map(e => e.textContent), chips: [...document.querySelectorAll('#appearanceDetail .sd-chip')].map(e => e.textContent) }));
+    check('In Metro, Open Live TV\'s panel counts the channels and playlists and says how many answer', lp.focus === 'livetv.open' && same(lp.stats, ['30Channels', '1Playlists', '0With a guide']) && lp.chips.some(c => /^\d+ answering$/.test(c)), lp);
   });
 
   await run('Live TV: a channel whose server does not answer gets a ! in the channel list and the guide, and says so at once', async () => {

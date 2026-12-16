@@ -972,6 +972,17 @@
     upBack = out;
     upNext();
   }
+  /* How the playlists' channels answered, for Settings (0.80.42): { ok, down, unknown }. */
+  function upCount() {
+    var out = { ok: 0, down: 0, unknown: 0 }, seen = {};
+    (list ? list.channels : []).forEach(function (c) {
+      var u = c.url && up[c.url];
+      if (!c.url || seen[c.url]) return;
+      seen[c.url] = 1;
+      if (down(c.url)) out.down++; else if (u && ((u.c && u.c.ok) || (u.p && u.p.ok))) out.ok++; else out.unknown++;
+    });
+    return out;
+  }
   /* The channel being tuned, now: done(ok, why) (the result is kept too). */
   function checkNow(url, done) { answers(url, 0, function (ok, why) { upMark(url, ok, why, 'check'); if (done) done(ok, why); }); }
 
@@ -1102,7 +1113,7 @@
     isSlow: function (url) { return !state.buf && !!state.slow[url]; },
     shape: function (n) { var c = channel(n); return c ? shapeOf(c.url) : 'fit'; }, shapes: shapes, setShape: setShape, useShape: useShape,
     checking: function () { return !upOff; }, setChecking: function (on) { upOff = !on; if (upOff) { upQueue = []; upBack = []; } try { if (upOff) localStorage.setItem(OFF_KEY, '1'); else localStorage.removeItem(OFF_KEY); } catch (e) { /* this session only */ } },
-    down: down, upMark: upMark, checkUp: checkUp, checkNow: checkNow, sweep: sweep, onUp: function (fn) { upHear = fn; }, _up: function () { return up; },
+    down: down, upMark: upMark, checkUp: checkUp, checkNow: checkNow, sweep: sweep, upCount: upCount, onUp: function (fn) { upHear = fn; }, _up: function () { return up; },
     /* By hand, from the channel's options: play it from the recording (or no longer). */
     setSlow: function (url, on) { if (on) state.slow[url] = '1'; else delete state.slow[url]; trimSlow(); persist(); return !!state.slow[url]; },
     /* How often the play time fell behind the clock while the player said it was playing. */

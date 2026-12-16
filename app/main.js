@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.41';
+  var APP_VERSION = '0.80.42';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -146,7 +146,30 @@
     phone: '<rect x="7" y="2.8" width="10" height="18.4" rx="2.2"/><path d="M10.8 18h2.4"/>',
     layout: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><rect x="6" y="13" width="3.4" height="3.6" rx=".9"/><rect x="10.3" y="13" width="3.4" height="3.6" rx=".9"/><rect x="14.6" y="13" width="3.4" height="3.6" rx=".9"/>',
     focus: '<path d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.6"/>',
-    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/>'
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/>',
+    /* Row icons of the Metro Settings pages (0.80.42). */
+    refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.2h-4.2"/>',
+    keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2.2"/><path d="M6 9.6h.01M9.3 9.6h.01M12.6 9.6h.01M15.9 9.6h.01M18.2 9.6h.01M6 12.6h.01M9.3 12.6h.01M12.6 12.6h.01M15.9 12.6h.01M18.2 12.6h.01M7.5 15.4h9"/>',
+    type: '<path d="M4 18.5 8.6 6h.8l4.6 12.5M5.6 14.4h6.8"/><path d="M15.5 11.2a2.9 2.9 0 0 1 4.6 2.3v5M20.1 15.2c-3.4-.6-5.1.4-5.1 1.9 0 1.1.9 1.6 1.9 1.6 1.6 0 3.2-1.1 3.2-3.4"/>',
+    image: '<rect x="3.5" y="5" width="17" height="14" rx="2.2"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17.5 5-4.8 3.2 3 2.3-2.1 4.5 3.9"/>',
+    layers: '<path d="M12 4 3.5 8.5 12 13l8.5-4.5Z"/><path d="m3.5 12.5 8.5 4.5 8.5-4.5"/><path d="m3.5 16 8.5 4.5 8.5-4.5"/>',
+    timer: '<circle cx="12" cy="13.5" r="7"/><path d="M12 9.8v3.7l2.4 1.4M10 3.5h4M18.4 6.6l1.2-1.2"/>',
+    cloud: '<path d="M7.2 18.5a4.2 4.2 0 0 1-.4-8.4 5.4 5.4 0 0 1 10.4 1.4 3.5 3.5 0 0 1 .3 7Z"/>',
+    lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7"/><path d="M12 14.6v2"/>',
+    download: '<path d="M12 4v10.5M7.8 10.6 12 14.8l4.2-4.2"/><path d="M4.5 15.5v2.8a1.7 1.7 0 0 0 1.7 1.7h11.6a1.7 1.7 0 0 0 1.7-1.7v-2.8"/>',
+    upload: '<path d="M12 15V4.5M7.8 8.4 12 4.2l4.2 4.2"/><path d="M4.5 15.5v2.8a1.7 1.7 0 0 0 1.7 1.7h11.6a1.7 1.7 0 0 0 1.7-1.7v-2.8"/>',
+    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2M12 7.9v.1"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
+    bus: '<rect x="5" y="3.5" width="14" height="14.5" rx="2.6"/><path d="M5 11h14M8.5 15h.01M15.5 15h.01M7.5 18v2.5M16.5 18v2.5M9 6.5h6"/>',
+    remote: '<rect x="8" y="2.8" width="8" height="18.4" rx="3"/><circle cx="12" cy="8" r="1.7"/><path d="M10.6 13h.01M13.4 13h.01M10.6 16h.01M13.4 16h.01"/>',
+    signout: '<path d="M14 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H14"/><path d="M10.5 12h9.5M16.8 8.6 20.2 12l-3.4 3.4"/>',
+    usb: '<path d="M12 3v14.5"/><circle cx="12" cy="19" r="1.8"/><path d="M12 13.5 7.5 11V8.5M12 11.5l4.5-2.5V6.5"/><rect x="6.3" y="6.5" width="2.4" height="2" rx=".4"/><circle cx="16.5" cy="5.6" r="1.1"/><path d="M10.5 4.5 12 3l1.5 1.5"/>',
+    record: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/>',
+    sort: '<path d="M7 4.5v15M3.8 16.3 7 19.5l3.2-3.2M17 19.5v-15M13.8 7.7 17 4.5l3.2 3.2"/>',
+    star: '<path d="m12 3.8 2.5 5.2 5.6.7-4.1 3.9 1.1 5.6L12 16.5l-5.1 2.7L8 13.6 3.9 9.7l5.6-.7Z"/>',
+    trash: '<path d="M4.5 6.5h15M9.5 6.5V4.8h5v1.7M6.5 6.5l.9 12.2a1.6 1.6 0 0 0 1.6 1.5h6a1.6 1.6 0 0 0 1.6-1.5l.9-12.2"/>',
+    list: '<path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>',
+    eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/>'
   };
 
   /* ---------- State ---------- */
@@ -1488,6 +1511,8 @@
       if (t.drop) {
         /* An open list: Up/Down move, OK applies and closes, Back or Left closes. */
         opts = dropOptions(t);
+        /* Metro's cards stand in a row: Left and Right move along them too (0.80.42). */
+        if (metroOn() && (k === 'left' || k === 'right')) k = k === 'left' ? 'up' : 'down';
         if (k === 'up' || k === 'down') { i = t.drop.i; do { i += k === 'up' ? -1 : 1; } while (opts[i] && opts[i].disabled); if (opts[i]) t.drop.i = i; }
         else if (k === 'ok') { var pick = opts[t.drop.i]; t.drop = null; if (pick && !pick.disabled) detailOk(t, pick); }
         else if (k === 'back' || k === 'left') t.drop = null;
@@ -5241,7 +5266,7 @@
   var dock = $('dock'), shelf = $('shelf'), track = $('track'), plate = $('plate'), matScrim = $('matScrim'), dockEmpty = $('dockEmpty');
   var cueL = $('cueL'), cueR = $('cueR'), dockAction = $('dockAction');
   var focusStatus = $('focusStatus'), sceneEl = $('scene'), appearanceEl = $('appearance'), appearanceRows = $('appearanceRows'), appearanceDesc = $('appearanceDesc');
-  var appearanceBack = $('appearanceBack'), appearanceTitle = $('appearanceTitle'), appearanceStatus = $('appearanceStatus'), appearanceDetail = $('appearanceDetail');
+  var appearanceBack = $('appearanceBack'), appearanceTitle = $('appearanceTitle'), appearanceStatus = $('appearanceStatus'), appearanceDetail = $('appearanceDetail'), appearanceChoices = $('appearanceChoices');
   var sheetEl = $('sheet'), sheetView = $('sheetView');
   var wifiQrEl = $('wifiQr'), wifiQrCanvas = $('wifiQrCanvas'), wifiQrSsid = $('wifiQrSsid'), wifiQrCard = $('wifiQrCard'), wifiQrTitle = $('wifiQrTitle'), wifiQrBg = $('wifiQrBg');
   var IMG = { photo: $('photo'), mat: $('matImg'), bg: $('sheetBg') };
@@ -6662,23 +6687,47 @@
     }); });
     return '<div class="set-scroll">' + cards.map(function (c) { return '<section class="set-card">' + (c.head ? '<h3 class="set-card-head">' + esc(c.head) + '</h3>' : '') + c.html + '</section>'; }).join('') + '</div>';
   }
+  /* Metro rows start with an icon (0.80.42): by the row's action, else by its section, else the page's. */
+  var ROW_ICONS = {
+    bg: 'art', layout: 'layout', layoutView: 'layout', apps: 'apps', iconStyle: 'image', controls: 'wifi', switchStyle: 'lamp', homeLayout: 'arrange', homeArrange: 'arrange',
+    clockStyle: 'clock', font: 'type', focus: 'focus', material: 'layers', settingsLook: 'settings', clock: 'clock', clockPos: 'clock', seconds: 'timer', date: 'calendar', weather: 'cloud',
+    dateinfo: 'calendar', holidays: 'calendar', namedays: 'calendar', calShow: 'calendar', sec: 'lock', mode: 'refresh', spotifyShow: 'note', kifliShow: 'van', bkkShow: 'bus', bkkView: 'bus',
+    'background.wallpaper': 'art', 'background.custom': 'phone', 'background.rotation': 'refresh', 'wifi.edit.ssid': 'wifi', 'wifi.edit.pass': 'lock',
+    'backup.create': 'download', 'backup.restore': 'upload', 'system.samsung': 'home', 'system.version': 'info', 'system.pagecode': 'link', 'system.device.home': 'home', 'system.device.settings': 'settings',
+    'conn.alexa': 'alexa', 'conn.spotify': 'note', 'conn.calendar': 'calendar', 'conn.bkk': 'bus', 'conn.livetv': 'tv', 'conn.kifli': 'van', 'alexa.list.keys': 'remote',
+    'alexa.connect': 'alexa', 'alexa.list.readings': 'indoor', 'alexa.list.switches': 'lamp', 'alexa.list.groups': 'lampOn', 'alexa.list.icons': 'image', 'alexa.list.details': 'info',
+    'spotify.connect': 'note', 'kifli.connect': 'van', 'bkk.connect': 'bus', 'bkk.route': 'bus', 'calendar.connect': 'calendar', 'calendar.item': 'calendar', 'dateinfo.calendars': 'calendar',
+    'home.arrange': 'arrange', 'home.widths': 'layout', 'region.dateinfo': 'calendar',
+    'livetv.open': 'tv', 'livetv.refresh': 'refresh', 'livetv.buffer': 'clock', 'livetv.connect': 'phone', 'livetv.type': 'keyboard', 'livetv.usbprobe': 'usb', 'livetv.shift': 'record',
+    'livetv.sort': 'sort', 'livetv.tabs': 'apps', 'livetv.check': 'check', 'livetv.power': 'power', 'livetv.poweralexa': 'alexa', 'livetv.ratings': 'star', 'livetv.ratingsForget': 'trash',
+    'livetv.reclate': 'record', 'livetv.forget': 'trash', 'livetv.list': 'list'
+  };
+  var PAGE_ICONS = { background: 'art', layout: 'layout', typography: 'type', focus: 'type', region: 'clock', dateinfo: 'calendar', rotation: 'refresh', wifiqr: 'wifiqr', system: 'settings',
+    connections: 'plug', alexa: 'alexa', spotify: 'note', calendar: 'calendar', kifli: 'van', bkk: 'bus', livetv: 'tv' };
+  function rowIcon(t, action, section) {
+    var name = ROW_ICONS[action] || ROW_ICONS[String(action).replace(/\.[^.]*$/, '')] || (/signout$/.test(action) ? 'signout' : '') || (section && ROW_ICONS[section.id]) || PAGE_ICONS[t.group] || 'settings';
+    return metroOn() ? '<span class="set-ico" aria-hidden="true">' + icon(SVG[name] ? name : 'settings') + '</span>' : '';
+  }
   function optionLabel(item) { return item.axis && item.value === 'both' ? T('Icons and text') : item.label; }
   function selectRowHtml(t, section, command) {
     var it = selectItem(section), open = t.drop && t.drop.id === section.id, cur = section.items.filter(function (x) { return S.c[x.axis] === x.value; })[0];
     var value = cur ? optionLabel(cur) : '';
     return '<div class="set-select-wrap' + (open ? ' is-open' : '') + '">'
-      + command(it, '<span class="set-label">' + esc(section.title || '') + '</span><span class="set-value">' + esc(value) + '</span>' + icon('down', 'set-chev'), 'set-row set-select')
-      + '<div class="select-pop" role="radiogroup" aria-label="' + esc(section.title || '') + '">' + section.items.map(function (item, i) {
+      + command(it, rowIcon(t, it.action, section) + '<span class="set-label">' + esc(section.title || '') + '</span><span class="set-value">' + esc(value) + '</span>' + icon('down', 'set-chev'), 'set-row set-select')
+      /* Metro (0.80.42) shows the choices as cards beside the list (choiceCardsHtml), not under the row: the
+         list stays out of sight while closed (its choices can still be pointed at) and goes while the cards show. */
+      + (metroOn() && open ? '' : '<div class="select-pop" role="radiogroup" aria-label="' + esc(section.title || '') + '">' + section.items.map(function (item, i) {
         var applied = S.c[item.axis] === item.value;
         return '<button type="button" tabindex="-1" class="setting-choice select-opt' + (open && t.drop.i === i ? ' is-focus' : '') + (applied ? ' is-applied' : '') + (item.disabled ? ' is-disabled' : '') + '" role="radio" aria-checked="' + applied + '" aria-disabled="' + !!item.disabled + '"'
           + ' data-drop="1" data-z="detail" data-i="0" data-id="' + item.action + '" data-action="' + item.action + '"><span class="setting-name">' + esc(optionLabel(item)) + '</span><span class="setting-tick" aria-hidden="true">' + (applied ? icon('check') : '') + '</span></button>';
-      }).join('') + '</div>' + (section.reason ? '<p class="set-note">' + esc(section.reason) + '</p>' : '') + '</div>';
+      }).join('') + '</div>') + (section.reason ? '<p class="set-note">' + esc(section.reason) + '</p>' : '') + '</div>';
   }
   function linkRowHtml(t, item, command, section, head) {
     /* A one-item section reads as "Title  value": Wallpaper · Misty coast, Rotation · Fixed. */
     var titled = section && section.title && section.title !== head && (section.items.length === 1 || item.thumbnail);
     var label = titled ? section.title : item.label, value = titled ? item.label : item.description || '', body = '';
-    body += '<span class="set-label">' + esc(label) + '</span>';
+    /* A wallpaper's row shows its picture where the icon would be. */
+    body += (item.thumbnail ? '' : rowIcon(t, item.action, section)) + '<span class="set-label">' + esc(label) + '</span>';
     if (item.phone) body += '<span class="setting-swatch setting-phone" aria-hidden="true">' + icon('phone') + '</span>';
     if (item.thumbnail) body += '<img class="setting-swatch" src="' + esc(wallAsset(S.c.wall, 'thumb')) + '" alt="">';
     /* A row that changes a value in place (item.ok) has no chevron: nothing opens (0.80.18). */
@@ -6705,7 +6754,59 @@
       if (selected.status) value = selected.status;
     }); });
     if (!title) return '';
-    return '<h3 class="sd-title">' + esc(title) + '</h3>' + (value ? '<span class="sd-value">' + esc(value) + '</span>' : '') + (body ? '<p class="sd-body">' + esc(body) + '</p>' : '');
+    return '<h3 class="sd-title">' + esc(title) + '</h3>' + (value ? '<span class="sd-value">' + esc(value) + '</span>' : '') + (body ? '<p class="sd-body">' + esc(body) + '</p>' : '')
+      + (selected.action === 'livetv.open' ? livetvPanelHtml() : '');
+  }
+  /* Open Live TV's panel (0.80.42): how many channels, playlists and channels with a guide; how many answer
+     (when the check is on), when the playlist was read, and the recordings. */
+  function livetvPanelHtml() {
+    var g = FI.guide(), up = FI.upCount ? FI.upCount() : null, recs = recOn() ? REC.list().length : 0, chips = [];
+    function stat(n, label) { return '<span class="sd-stat"><em>' + n + '</em><span>' + esc(label) + '</span></span>'; }
+    if (up && FI.checking() && up.ok) chips.push('<span class="sd-chip"><i class="sd-dot is-ok"></i>' + esc(T('{0} answering', up.ok)) + '</span>');
+    if (up && up.down) chips.push('<span class="sd-chip"><i class="sd-dot is-down"></i>' + esc(T('{0} not answering', up.down)) + '</span>');
+    if (FI.readAt()) chips.push('<span class="sd-chip">' + esc(T('Read at {0}', fmtHM(FI.readAt()))) + '</span>');
+    if (recs) chips.push('<span class="sd-chip">' + esc(T('Recordings {0}', recs)) + '</span>');
+    return '<span class="sd-stats">' + stat(FI.channels().length, T('Channels')) + stat(FI.lists().length, T('Playlists')) + stat(g.state === 'ready' ? g.channels : 0, T('With a guide')) + '</span>'
+      + (chips.length ? '<span class="sd-chips">' + chips.join('') + '</span>' : '');
+  }
+  /* Metro (0.80.42): an open choice list is a row of cards beside the list (under the Home preview, or where
+     the panel is), each with a small picture of what it does where one says more than its name; ◀ ▶ (or
+     ▲ ▼) move, OK applies, Back closes. */
+  function choiceMini(item) {
+    var a = item.axis, v = item.value, box = function (inner, cls) { return '<span class="cm-screen' + (cls ? ' ' + cls : '') + '">' + inner + '</span>'; };
+    if (a === 'clockStyle') return v === 'flip' ? '<span class="cm-clock cm-flip"><i>18</i><i>17</i></span>' : '<span class="cm-clock cm-' + v + '">18:17</span>';
+    if (a === 'font') return '<span class="cm-font" style="font-family:\'' + FONTS[v].family + '\',Manrope,sans-serif">Aa</span>';
+    if (a === 'clock') return '<span class="cm-clock">' + (v === '12' ? '6:17<small>PM</small>' : '18:17') + '</span>';
+    if (a === 'seconds') return '<span class="cm-clock">18:17' + (v === 'on' ? '<small>:42</small>' : '') + '</span>';
+    if (a === 'date') return '<span class="cm-clock cm-stack">18:17' + (v === 'on' ? '<small>' + esc(dateText()) + '</small>' : '') + '</span>';
+    if (a === 'clockPos') return box('<i class="cm-dot cm-at-' + v + '"></i>');
+    if (a === 'bg') return v === 'photo' ? '<img class="cm-photo" src="' + esc(wallAsset(S.c.wall, 'thumb')) + '" alt="">' : box('', 'is-dark');
+    if (a === 'layoutView') return box(v === 'tiles' ? '<i class="cm-tiles"></i>' : '<i class="cm-dock' + (v === 'modern' ? ' is-float' : '') + '"></i>');
+    if (a === 'apps') return box('<i class="cm-apps is-' + v + '"></i>');
+    if (a === 'settingsLook') return box('<i class="cm-look is-' + v + '"></i>');
+    return '<span class="cm-icon">' + icon(SVG[ROW_ICONS[a]] ? ROW_ICONS[a] : 'settings') + '</span>';
+  }
+  function choiceCardsHtml(t) {
+    var opts = dropOptions(t);
+    if (!opts.length) return '';
+    return '<div class="choice-cards' + (opts.length <= 4 ? ' is-few' : '') + '" role="radiogroup">' + opts.map(function (item, i) {
+      var applied = S.c[item.axis] === item.value;
+      return '<button type="button" tabindex="-1" class="choice-card' + (t.drop.i === i ? ' is-focus' : '') + (applied ? ' is-applied' : '') + (item.disabled ? ' is-disabled' : '') + '" role="radio" aria-checked="' + applied + '" aria-disabled="' + !!item.disabled + '"'
+        + ' data-drop="1" data-z="detail" data-i="0" data-id="' + item.action + '" data-action="' + item.action + '"><span class="cc-mini">' + choiceMini(item) + '</span><span class="cc-name">' + esc(optionLabel(item)) + '</span>'
+        + (applied ? '<span class="cc-now">' + icon('check') + esc(T('Current')) + '</span>' : '') + '</button>';
+    }).join('') + '</div>';
+  }
+  /* More cards than fit: the row moves so the focused one shows, and fades where more is out of sight. */
+  function placeChoiceCards(t) {
+    var row, f, view, x = 0, cls = 'choice-area' + (PREVIEW_GROUPS[t.group] ? ' is-under' : ' is-beside');
+    setHTML(appearanceChoices, metroOn() && t.drop ? choiceCardsHtml(t) : '');
+    appearanceChoices.className = cls;
+    row = appearanceChoices.firstChild; f = row && row.querySelector('.choice-card.is-focus');
+    if (!row || !f) return;
+    view = appearanceChoices.clientWidth || 900;
+    if (row.scrollWidth > view + 1) x = clamp(f.offsetLeft + f.offsetWidth / 2 - view / 2, 0, row.scrollWidth - view);
+    row.style.transform = x ? 'translate3d(' + (-x) + 'px,0,0)' : '';
+    appearanceChoices.className = cls + (x > 0 ? ' has-before' : '') + (row.scrollWidth - x > view + 1 ? ' has-after' : '');
   }
   /* Long pages scroll so the focused row (or an open list) stays in view. */
   function placeDetailRows() {
@@ -6721,7 +6822,7 @@
     f = el.querySelector('.set-select-wrap.is-open') || el.querySelector('.set-row.is-focus');
     if (f) {
       r0 = el.getBoundingClientRect(); var rf = f.getBoundingClientRect(), sc = (stage.getBoundingClientRect().width / 1920) || 1;
-      top = (rf.top - r0.top) / sc; bottom = top + rf.height / sc + (f.classList.contains('is-open') ? f.querySelector('.select-pop').getBoundingClientRect().height / sc : 0);
+      top = (rf.top - r0.top) / sc; bottom = top + rf.height / sc + (f.classList.contains('is-open') && f.querySelector('.select-pop') ? f.querySelector('.select-pop').getBoundingClientRect().height / sc : 0);
       var card = f.closest ? f.closest('.set-card') : null, ctop = card ? (card.getBoundingClientRect().top - r0.top) / sc : top;
       if (bottom - ctop <= max - 8) top = ctop;
       y = box._scroll || 0; if (bottom - y > max - 8) y = bottom - max + 8; if (top - y < 0) y = top;
@@ -6753,6 +6854,7 @@
     setHTML(appearanceRows, detailCardsHtml(t, command));
     placeDetailRows();
     if (appearanceDetail) setHTML(appearanceDetail, metroOn() && !PREVIEW_GROUPS[t.group] && !t.drop ? detailPanelHtml(t, selected) : '');
+    if (appearanceChoices) placeChoiceCards(t);
     if (S.pending) status = '<p>' + esc(S.pending.row === 'font' ? T('Loading {0}…', FONTS[S.pending.target.font].name) : T('Loading your choice…')) + '</p><p>' + T('Back cancels this change.') + '</p>';
     else if (error) {
       status = '<p class="setting-error">' + esc(error.type === 'save' ? T('Couldn’t save this change.') : error.type === 'font' ? T('Couldn’t load {0}.', FONTS[error.font].name) : T('Couldn’t load this appearance.')) + ' ' + T('Your current choice is kept.') + '</p>'
