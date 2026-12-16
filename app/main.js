@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.42';
+  var APP_VERSION = '0.80.43';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -988,6 +988,9 @@
         else if (k === 'up' || k === 'left') t.f.zone = 'photo';
         return;
       }
+      /* Metro's row of cards: Left and Right browse too (0.80.43). */
+      if (metroOn() && k === 'left' && t.i > 0) { previewWallpaper(t, t.i - 1, false); return; }
+      if (metroOn() && k === 'right' && t.i < WALLS.length - 1 && !t.failedId) { previewWallpaper(t, t.i + 1, false); return; }
       if (k === 'left' || k === 'up' && t.i === 0) { t.f.zone = 'back'; t.applyPending = null; }
       else if (k === 'up' && t.i > 0) previewWallpaper(t, t.i - 1, false);
       else if (k === 'down' && t.i < WALLS.length - 1) previewWallpaper(t, t.i + 1, false);
@@ -1273,6 +1276,7 @@
     }
     if (metroOn() && t.id === 'editor') cur = 'editor';
     else if (metroOn() && t.id === 'appearance') cur = t.group === 'focus' ? 'typography' : t.group;
+    else if (metroOn() && t.id === 'wallpaper') cur = 'background';
     if (!cur) { pivotHead.className = 'pivot-head'; pivotHead._key = ''; return; }
     list = pivotOf(cur); key = list.join('|') + '|' + S.c.lang;
     strip = pivotHead.lastChild;
@@ -6782,8 +6786,20 @@
     if (a === 'clockPos') return box('<i class="cm-dot cm-at-' + v + '"></i>');
     if (a === 'bg') return v === 'photo' ? '<img class="cm-photo" src="' + esc(wallAsset(S.c.wall, 'thumb')) + '" alt="">' : box('', 'is-dark');
     if (a === 'layoutView') return box(v === 'tiles' ? '<i class="cm-tiles"></i>' : '<i class="cm-dock' + (v === 'modern' ? ' is-float' : '') + '"></i>');
-    if (a === 'apps') return box('<i class="cm-apps is-' + v + '"></i>');
     if (a === 'settingsLook') return box('<i class="cm-look is-' + v + '"></i>');
+    /* 0.80.43: the Home pieces themselves, shown as the choice would show them. */
+    if (a === 'controls') return '<span class="cm-bar">' + [['wifiqr', T('Wi‑Fi QR')], ['apps', T('All apps')], ['settings', T('Settings')]].map(function (x) {
+      return '<span class="cm-ctl">' + (v !== 'text' ? icon(x[0]) : '') + (v !== 'icons' ? '<b>' + esc(x[1]) + '</b>' : '') + '</span>'; }).join('') + '</span>';
+    if (a === 'switchStyle') return '<span class="cm-bar">' + [['lamp', T('Lamp')], ['fan', T('Fan')]].map(function (x) {
+      return '<span class="cm-ctl cm-switch">' + (v !== 'text' ? icon(x[0]) : '') + (v !== 'icons' ? '<b>' + esc(x[1]) + '</b>' : '') + '</span>'; }).join('') + '</span>';
+    if (a === 'apps') return '<span class="cm-bar">' + S.c.home.slice(0, 3).map(function (id) { var x = app(id); return x ? '<span class="cm-ctl cm-app">' + (v !== 'text' ? smallMark(x) : '') + (v !== 'icons' ? '<b>' + esc(x.name) + '</b>' : '') + '</span>' : ''; }).join('') + '</span>';
+    if (a === 'iconStyle') return '<span class="cm-bar">' + ['#e5484d', '#3ecf7a', '#4f8cff'].map(function (c) { return '<i class="cm-ic" style="' + (v === 'color' ? 'background:' + c : 'box-shadow:inset 0 0 0 2px #f6f1e7') + '"></i>'; }).join('') + '</span>';
+    if (a === 'homeLayout') return box(v === 'custom' ? '<i class="cm-cell" style="left:8px;top:8px;width:54px;height:28px"></i><i class="cm-cell" style="left:68px;top:8px;width:56px;height:28px"></i><i class="cm-cell" style="left:8px;top:40px;width:116px;height:14px"></i>'
+      : '<i class="cm-dot cm-at-center" style="top:18px"></i><i class="cm-cell" style="left:30px;top:40px;width:72px;height:10px"></i>');
+    if (a === 'focus') return v === 'glass' ? '<span class="cm-focus is-glass">Aa</span>' : '<span class="cm-focus is-type">Aa</span>';
+    if (a === 'material') return box('<i class="cm-pane is-' + v + '"></i>');
+    if (a === 'weather') return '<span class="cm-clock cm-stack">18:17' + (v === 'off' ? '' : '<small>' + (v === 'day' ? '12° · 15°/7°' : '12°') + '</small>') + '</span>';
+    if (a === 'wifiSec') return '<span class="cm-icon">' + icon(v === 'nopass' ? 'wifi' : 'lock') + '</span>';
     return '<span class="cm-icon">' + icon(SVG[ROW_ICONS[a]] ? ROW_ICONS[a] : 'settings') + '</span>';
   }
   function choiceCardsHtml(t) {
@@ -6798,10 +6814,13 @@
   }
   /* More cards than fit: the row moves so the focused one shows, and fades where more is out of sight. */
   function placeChoiceCards(t) {
-    var row, f, view, x = 0, cls = 'choice-area' + (PREVIEW_GROUPS[t.group] ? ' is-under' : ' is-beside');
     setHTML(appearanceChoices, metroOn() && t.drop ? choiceCardsHtml(t) : '');
+    placeCardRow('choice-area' + (PREVIEW_GROUPS[t.group] ? ' is-under' : ' is-beside'));
+  }
+  function placeCardRow(cls) {
+    var row, f, view, x = 0;
     appearanceChoices.className = cls;
-    row = appearanceChoices.firstChild; f = row && row.querySelector('.choice-card.is-focus');
+    row = appearanceChoices.firstChild; f = row && (row.querySelector('.choice-card.is-focus') || row.querySelector('.choice-card.is-applied'));
     if (!row || !f) return;
     view = appearanceChoices.clientWidth || 900;
     if (row.scrollWidth > view + 1) x = clamp(f.offsetLeft + f.offsetWidth / 2 - view / 2, 0, row.scrollWidth - view);
@@ -6898,8 +6917,36 @@
     setHTML(el.hint, T(t.f.id === 'lang' ? 'Switch the language' : 'Open selected group'));
     void R;
   }
+  /* Metro (0.80.43): the wallpapers are a row of cards under the Home preview, like the other choices; the
+     Background page stays on the left. ◀ ▶ (or ▲ ▼) browse, OK applies, Back returns. */
+  function renderWallpaperMetro(t) {
+    var shown = wall(S.wallShown) || wall(S.c.wall), candidate = WALLS[t.i], note, status, hint, page = { id: 'appearance', group: 'background', f: { action: 'background.wallpaper' } };
+    appearanceEl.className = 'appearance settings-v2 detail-wallpaper is-metro';
+    appearanceTitle.textContent = T('Wallpaper');
+    appearanceRows.className = 'appearance-rows';
+    setHTML(appearanceBack, '<button type="button" tabindex="-1" class="setting-choice setting-back' + (t.f.zone === 'back' ? ' is-focus' : '') + '" data-z="wall-back" data-action="wallpaper.back">' + icon('left') + '<span>' + T('Background') + '</span></button>');
+    setHTML(appearanceRows, detailCardsHtml(page, function (item, inner, cls) { return '<div class="setting-choice ' + (cls || '') + (item.action === 'background.wallpaper' ? ' is-open-row' : '') + '">' + inner + '</div>'; }));
+    if (appearanceDetail) setHTML(appearanceDetail, '');
+    setHTML(appearanceChoices, '<div class="choice-cards wall-cards" role="radiogroup" aria-label="' + esc(T('Wallpaper')) + '">' + WALLS.map(function (w, i) {
+      var applied = w.id === S.c.wall, near = Math.abs(i - t.i) <= 7;
+      return '<button type="button" tabindex="-1" class="choice-card wall-card' + (t.f.zone === 'photo' && i === t.i ? ' is-focus' : '') + (applied ? ' is-applied' : '') + '" role="radio" aria-checked="' + applied + '" aria-busy="' + (t.previewDue === w.id || S.wallPending === w.id) + '"'
+        + ' data-z="wall-choice" data-i="' + i + '" data-action="wallpaper.choose.' + w.id + '"><span class="cc-mini">' + (near ? '<img class="cm-photo" src="' + esc(wallAsset(w.id, 'thumb')) + '" alt="">' : '') + '</span><span class="cc-name">' + esc(T(w.name)) + '</span>'
+        + (applied ? '<span class="cc-now">' + icon('check') + esc(T('Current')) + '</span>' : '') + '</button>';
+    }).join('') + '</div>');
+    placeCardRow('choice-area is-under');
+    note = t.previewDue ? T('Preparing {0}…', T(candidate.name)) : S.wallPending ? T(t.applyPending ? 'Applying {0}…' : 'Loading {0}…', T(candidate.name)) : T(shown.id === S.c.wall ? 'Applied' : 'Preview');
+    if (t.failedId) note = T(S.err ? 'Couldn’t save {0}.' : 'Couldn’t load {0}.', T(wall(t.failedId).name));
+    status = '<p class="wallpaper-preview-name"><span>' + esc(T(shown.name)) + '</span><span class="wallpaper-count">' + T('{0} of {1}', wallIndex(shown.id) + 1, WALLS.length) + '</span></p><p class="wallpaper-preview-state' + (t.failedId ? ' setting-error' : '') + '">' + esc(note) + '</p>';
+    if (t.failedId) status += '<button type="button" tabindex="-1" class="setting-choice setting-retry' + (t.f.zone === 'retry' ? ' is-focus' : '') + '" data-z="wall-retry" data-action="wallpaper.retry">' + T('Try again') + '</button>';
+    setHTML(appearanceStatus, status);
+    hint = t.f.zone === 'back' ? T('Return to {0}', T('Background')) : T(t.f.zone === 'retry' ? 'Retry this photo' : 'Apply selected photo');
+    if (t.f.zone === 'photo' && candidate.id === S.c.wall && !S.pending && !t.failedId) hint = '';
+    setHTML(appearanceDesc, (hint ? '<span class="remote-key">OK</span><span>' + hint + '</span>' : '') + '<span class="remote-key pivot-key">◀ ▶</span><span>' + esc(T('Wallpapers')) + '</span>');
+  }
   function renderWallpaper(t) {
     V.wallpaper.norm(t);
+    if (metroOn()) { renderWallpaperMetro(t); return; }
+    if (appearanceChoices) { setHTML(appearanceChoices, ''); appearanceChoices.className = 'choice-area'; }
     appearanceEl.className = 'appearance detail-wallpaper';
     appearanceTitle.textContent = T('Wallpaper');
     appearanceRows.className = 'appearance-rows wallpaper-picker';

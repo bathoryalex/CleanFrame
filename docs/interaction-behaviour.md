@@ -785,6 +785,18 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.43
+
+- **A row's name at the middle of its icon.** In Metro the icons of the Settings rows sat lower than the names: a row's name stood at the top of the two lines the row has room for. It stands at the middle of the icon now; a description, when the row shows one (beside the Home preview), goes under it.
+- **Wallpapers as cards too.** In Metro, Background → *Wallpaper* no longer opens a page of its own with a list: the pictures are a row of cards under the Home preview, like the other choices, and the Background page stays on the left with its Wallpaper row marked. ◀ ▶ (or ▲ ▼) browse and show each picture in the preview, OK applies, Back returns to the page; the name, *4 of 17* and *Preview*/*Applied* stand under the rows. The Original look keeps its list.
+- **Pictures that say what a choice does.** The cards of the Layout and Style choices show the thing itself:
+  - *Wi‑Fi, All apps and Settings*: the three controls as words, as icons, or both;
+  - *Alexa switches*: a lamp and a fan the same three ways;
+  - *App display*: the first three apps on Home, with their icons, names or both;
+  - *Icon style*: coloured or outlined icons; *Arrangement*: the clock and the dock, or panels in cells;
+  - *Focus style*: a framed or a bare, bold *Aa*; *Material*: the three panels; *Weather*: the clock with nothing, the temperature, or the day's highs and lows; Wi‑Fi *Security*: a lock or an open network.
+- Checked in the browser. Not checked on the TV or the box.
+
 ## 0.80.42
 
 - **Metro rows start with an icon.** Each row of a Metro Settings page has an icon in a small rounded square at its left: by what the row does (the clock for Clock style, a lock for the Wi-Fi password, a bus for BKK, a keyboard for typing an address…), else by its section, else the page's own. A wallpaper's row shows its picture there instead. The Original look is unchanged.

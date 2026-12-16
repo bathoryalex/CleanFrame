@@ -1243,6 +1243,26 @@ try {
     check('Back closes the cards and changes nothing', !(await cards()).cards.length && (await stored()).clockStyle !== 'led', await stored());
     await nav('ok', 'right', 'ok');
     check('OK on a card applies it and closes the cards', (await stored()).clockStyle === 'thin' && !(await cards()).cards.length, await stored());
+    /* 0.80.43: a row's name at the middle of its icon; telling pictures; the wallpapers as cards too. */
+    const mid = await current.evaluate(() => [...document.querySelectorAll('#appearance .set-row')].map(r => { const i = r.querySelector('.set-ico'), l = r.querySelector('.set-label'); if (!i) return 0; const a = i.getBoundingClientRect(), b = l.getBoundingClientRect(); return Math.round(Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2)); }));
+    check('Each row\'s name stands at the middle of its icon', mid.length > 3 && mid.every(d => d <= 3), mid);
+    await group('layout'); for (let k = 0; k < 8; k++) await nav('up');
+    await nav('down', 'down', 'down', 'down', 'ok');
+    const ctl = await current.evaluate(() => [...document.querySelectorAll('.choice-card')].map(c => c.querySelector('.cc-name').textContent + ':' + c.querySelectorAll('.cm-ctl svg').length + ':' + c.querySelectorAll('.cm-ctl b').length));
+    check('Wi‑Fi, All apps and Settings: each card shows the three controls as Home would, words, icons or both', same(ctl, ['Text:0:3', 'Icons:3:0', 'Icons and text:3:3']), ctl);
+    await nav('back');
+    await group('background'); for (let k = 0; k < 8; k++) await nav('up');
+    await nav('down', 'down', 'ok'); await current.waitForTimeout(300);
+    const wc = () => current.evaluate(() => ({ view: ShoreQA.state().view, cards: document.querySelectorAll('.wall-card').length, focus: [...document.querySelectorAll('.wall-card')].findIndex(c => c.classList.contains('is-focus')), applied: [...document.querySelectorAll('.wall-card')].findIndex(c => c.classList.contains('is-applied')),
+      under: (() => { const a = document.querySelector('.choice-area'), p = document.querySelector('.scene'); return a && p ? a.getBoundingClientRect().top >= p.getBoundingClientRect().bottom - 2 : false; })(), rows: !!document.querySelector('#appearance .set-row.is-open-row'), list: !!document.querySelector('.wallpaper-list') }));
+    let w = await wc();
+    check('Wallpaper opens its pictures as a row of cards under the preview, the Background page on the left', w.view === 'wallpaper' && w.cards > 5 && w.focus === w.applied && w.under && w.rows && !w.list, w);
+    const was = (await stored()).wall;
+    await nav('right'); await current.waitForTimeout(200);
+    w = await wc();
+    check('Right moves to the next picture, and the saved one stays until OK', w.focus === w.applied + 1 && (await stored()).wall === was, w);
+    await nav('back'); await current.waitForTimeout(200);
+    check('Back returns to the Background page', (await state()).settingsGroup === 'background' && (await state()).view !== 'wallpaper', await state());
     await nav('back'); await current.waitForTimeout(200);
     await current.evaluate(() => ShoreQA.activate('settings.group.typography')); await current.waitForTimeout(200); await act('choice.settingsLook.original'); await scene('settings'); await current.waitForTimeout(300);
     check('Original brings back the three columns of cards', await current.evaluate(() => /is-columns/.test(document.querySelector('.settings-grid').className) && !document.querySelector('.metro-tile')));

@@ -2330,3 +2330,28 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .sd-dot.is-down{background:#f0b54a}
 .choice-card.is-focus .cc-mini{background:#20262a}
 .appearance.is-metro .select-pop{display:none!important}
+/* ---------- 0.80.43 ---------- */
+/* A row's name stands at the middle of its icon (a description, when it shows, goes under it). */
+.appearance.is-metro.settings-v2 .set-row:not(.has-desc) .set-label,.appearance.is-metro.settings-v2.no-preview .set-row.has-desc .set-label{grid-row:1 / span 2;align-self:center}
+.appearance.is-metro.settings-v2 .set-row{align-items:center}
+/* Wallpapers as cards under the preview; the Background page stays on the left, its Wallpaper row marked. */
+.look-metro.at-wallpaper .scene{transform:translate3d(936px,218px,0) scale(.47)}
+.appearance.is-metro.detail-wallpaper .set-row.is-open-row{background:rgba(246,241,231,.14)}
+.appearance.is-metro.detail-wallpaper .settings-status{position:absolute;left:132px;top:700px;width:760px}
+.wall-cards .choice-card{flex:0 0 220px}
+.wall-cards .cc-mini{height:112px}
+/* Telling pictures: the controls, switches and apps as Home shows them. */
+.cm-bar{display:flex;align-items:center;justify-content:center;gap:12px;padding:0 8px}
+.cm-ctl{display:flex;flex-direction:column;align-items:center;gap:4px}
+.cm-ctl .ico{width:26px;height:26px}
+.cm-ctl b{font-size:13px;line-height:16px;font-weight:600;white-space:nowrap;max-width:70px;overflow:hidden;text-overflow:ellipsis}
+.cm-app .mark{transform:scale(.62);margin:-8px}
+.cm-ic{width:26px;height:26px;border-radius:8px}
+.cm-cell{background:rgba(246,241,231,.7);border-radius:4px}
+.cm-focus{font-size:40px;line-height:1;font-weight:600}
+.cm-focus.is-glass{padding:8px 20px;border-radius:14px;background:rgba(246,241,231,.85);color:#141618}
+.cm-focus.is-type{font-size:50px;font-weight:800}
+.cm-pane{inset:14px 18px;border-radius:8px}
+.cm-pane.is-soft{background:rgba(255,255,255,.22)}
+.cm-pane.is-frost{background:rgba(255,255,255,.5)}
+.cm-pane.is-tint{background:rgba(159,208,207,.55)}
