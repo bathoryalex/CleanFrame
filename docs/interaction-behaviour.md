@@ -785,6 +785,12 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.38
+
+- **An address typed on the TV.** For when the phone cannot reach the relay: Settings → Live TV → *Type an address on the TV* (also before any playlist) opens the keyboard in its address mode: it starts with *https://*, has no space, and a row of keys for *https://*, */*, *.*, *.m3u* and *.m3u8*; the field shows the end of a long address. *Add* checks it as one sent from the phone (a playlist joins the others, a stream is checked and kept, more than one needs the review list), and a note says what came of it.
+  - **TV keyboard** puts a real text field over the address and focuses it, so the TV (or the box) opens its own keyboard; while it is open, a phone app that types into the TV (Samsung's SmartThings remote, the Google TV app) can type or paste into it. Enter, Done, Cancel or Back closes it and keeps what it holds; HomeDeck's own keys are left alone meanwhile.
+- Checked in the browser. Not checked on the TV or with the phone apps.
+
 ## 0.80.37
 
 - **The TV asks the relay less often.** While a QR code screen is open (a playlist, the calendar, Spotify, a backup…), the TV asked ntfy.sh for the phone's message every 4 s, a little more than the one request every 5 s that ntfy.sh allows an address after a burst; left open long, or on the TV and the box at once, it could use up the home address's allowance, and then the phone's message on the same Wi-Fi was refused too. It asks every 6 s now (still 15 s after a refusal). A single address sent from the phone was refused that way on the TV (*Could not reach the relay*), though which refusal it was is not known: the phone page names it from 0.80.36 on, once `main` is published.

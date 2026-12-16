@@ -1689,7 +1689,15 @@ try {
     await kbType('http:');
     await act('kb.quick.1'); await act('kb.quick.1');
     await kbType('two'); await act('kb.quick.2'); await kbType('example'); await act('kb.quick.1'); await kbType('list'); await act('kb.quick.4');
+    await current.waitForTimeout(150); await current.screenshot({ path: out + 'type-address.png' });
     check('…typed with letters and those keys', await current.evaluate(() => document.querySelector('.kb-text').textContent) === 'http://two.example/list.m3u8');
+    /* The TV's own keyboard: a real text field, filled by typing (or by a phone app), Enter closes it. */
+    await act('kb.native');
+    check('TV keyboard puts a real text field over the address, focused, with what was typed', await current.evaluate(() => document.activeElement && document.activeElement.id === 'kbNative' && document.activeElement.value === 'http://two.example/list.m3u8'));
+    await current.keyboard.press('End'); await current.keyboard.type('?x=1');
+    await current.keyboard.press('Enter');
+    check('What it holds comes back to the keyboard when it closes', await current.evaluate(() => document.activeElement.id !== 'kbNative' && document.querySelector('.kb-text').textContent === 'http://two.example/list.m3u8?x=1' && ShoreQA.where().view === 'wifitype'));
+    for (let i = 0; i < 4; i++) await act('kb.del');
     await act('kb.ok');
     await current.waitForFunction(() => FrameIPTV.lists().length === 2, null, { timeout: 15000 });
     check('Add checks it and keeps it beside the first, as one sent from the phone', same((await st()).lists, ['iptv.example:2*', 'two.example:3']));

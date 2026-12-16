@@ -5039,6 +5039,8 @@
     if (symLayer && (lower || upper)) bottom.push({ kind: 'layer', label: st.layer === 'sym' ? 'ABC' : '?123', w: 1.5 });
     if (has(' ')) bottom.push({ kind: 'space', label: T('Space'), w: 3 });
     bottom.push({ kind: 'del', label: '⌫', w: 1.5 }, { kind: 'clear', label: T('Clear all'), w: 2 });
+    /* The TV's own keyboard (0.80.38): a real text field, which phone apps that type into the TV fill too. */
+    if (st.native) bottom.push({ kind: 'native', label: T('TV keyboard'), w: 2.5 });
     if (ok) bottom.push({ kind: 'ok', label: ok, w: 2 });
     rows.push(bottom);
     return rows;
@@ -5065,6 +5067,7 @@
     if (key.kind === 'del') return { text: text.slice(0, -1) };
     if (key.kind === 'clear') return { text: '' };
     if (key.kind === 'ok') return { text: text, ok: true };
+    if (key.kind === 'native') return { text: text, native: true };
     if (max && text.length >= max) return { text: text };
     if (key.kind === 'space') return { text: text + ' ' };
     if (key.kind === 'quick') return { text: (text + key.ch).slice(0, max || 1000) };
@@ -5091,7 +5094,7 @@
     sheet: true,
     norm: function (t) {
       t.draft = typeof t.draft === 'string' ? t.draft : '';
-      if (!t.kb) t.kb = kbNew(t.chars || WIFI_CHARS, t.draft, t.field !== 'pass' && t.field !== 'bkpass' && t.field !== 'ssid' && t.field !== 'lturl', t.quick);
+      if (!t.kb) { t.kb = kbNew(t.chars || WIFI_CHARS, t.draft, t.field !== 'pass' && t.field !== 'bkpass' && t.field !== 'ssid' && t.field !== 'lturl', t.quick); t.kb.native = t.field === 'lturl'; }
     },
     key: function (t, k) {
       var rows, r;
@@ -5102,6 +5105,7 @@
       if (k !== 'ok') return;
       r = kbPress(t.kb, rows, t.draft, t.max || (t.field === 'pass' ? 63 : t.field === 'ssid' ? 32 : 0));
       t.draft = r.text;
+      if (r.native) { kbNativeOpen(t); return; }
       if (r.ok) wifiSave(t);
     },
     point: function (t, z, i) {
@@ -5110,6 +5114,41 @@
       this.key(t, 'ok');
     }
   };
+  /* The TV's own keyboard: a real text field over the typed one, focused so the TV (or the box) opens its
+     keyboard; while it is open, the SmartThings app (or the Google TV app) can type or paste into it. Done,
+     OK or Back closes it and keeps what it holds. */
+  var kbNativeEl = null, kbNativeFor = null;
+  function kbNativeOpen(t) {
+    var box = document.querySelector('.kb-field'), r, el;
+    if (!box) return;
+    r = box.getBoundingClientRect();
+    el = kbNativeEl;
+    if (!el) {
+      el = kbNativeEl = document.createElement('input');
+      el.id = 'kbNative'; el.type = 'url'; el.setAttribute('autocomplete', 'off'); el.setAttribute('autocapitalize', 'off'); el.setAttribute('spellcheck', 'false');
+      el.addEventListener('input', function () { var tt = kbNativeFor; if (!tt) return; tt.draft = String(el.value).replace(/\s+/g, '').slice(0, tt.max || 400); render(); });
+      el.addEventListener('blur', function () { kbNativeClose(); });
+      document.body.appendChild(el);
+    }
+    kbNativeFor = t;
+    el.value = t.draft || '';
+    el.style.cssText = 'position:fixed;z-index:9999;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;box-sizing:border-box;padding:0 ' + Math.round(r.height * 0.36) + 'px;'
+      + 'border:2px solid #f6f1e7;border-radius:' + Math.round(r.height / 2) + 'px;background:#1c1b19;color:#f6f1e7;font:600 ' + Math.round(r.height * 0.42) + 'px Manrope,sans-serif;outline:none';
+    try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch (e) { /* focused all the same */ }
+  }
+  function kbNativeClose() {
+    var el = kbNativeEl;
+    if (!el || !kbNativeFor) return;
+    kbNativeFor.draft = String(el.value).replace(/\s+/g, '').slice(0, kbNativeFor.max || 400);
+    kbNativeFor = null;
+    el.style.display = 'none';
+    try { el.blur(); } catch (e) { /* gone */ }
+    render();
+  }
+  function kbNativeOn() {
+    if (kbNativeFor && top() !== kbNativeFor) { kbNativeClose(); return false; }
+    return !!kbNativeFor && document.activeElement === kbNativeEl;
+  }
   /* The keyboard's action key: what this field does with the text. */
   function wifiOk(t) { return T(t.field === 'lturl' ? 'Add' : 'Save'); }
   function wifiSave(t) {
@@ -7458,6 +7497,9 @@
   var heldKeys = {};
   document.addEventListener('keydown', function (ev) {
     var code = ev.keyCode, k = KEYS[code];
+    /* The TV's own keyboard has the keys while its field is focused: Enter, Done (65376), Cancel (65385)
+       and Back close it. */
+    if (kbNativeOn()) { if (code === 13 || code === 65376 || code === 65385 || k === 'back') { ev.preventDefault(); kbNativeClose(); } return; }
     if (code === 9) { ev.preventDefault(); return; }
     if (!k || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     ev.preventDefault();

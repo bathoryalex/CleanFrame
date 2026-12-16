@@ -943,6 +943,7 @@ window.CleanFrameI18n = {
     'Search': 'Keresés',
     'Playlists': 'Playlistek',
     'Type an address on the TV': 'Cím beírása a tévén',
+    'TV keyboard': 'Tévé billentyűzete',
     'Without the phone: a playlist or a channel, typed with the remote.': 'Telefon nélkül: playlist vagy csatorna címe, a távirányítóval beírva.',
     'Playlist or channel address': 'Playlist vagy csatorna címe',
     'Add': 'Hozzáadás',
