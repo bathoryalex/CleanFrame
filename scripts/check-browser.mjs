@@ -2330,6 +2330,52 @@ try {
     check('Right from the buttons goes back to the first group', /ltv-(recbtn|tab)/.test(l.focus), l);
   });
 
+  await run('Live TV: every channel is asked in the background; one that does not answer leaves every group, Favourites too, until it answers again', async () => {
+    await page({ upCheck: true });
+    const H = { 'Access-Control-Allow-Origin': '*' }, lines = ['#EXTM3U'], far = 'http://sweep.example/live/25/index.m3u8', fav = 'http://sweep.example/live/28/index.m3u8';
+    for (let i = 1; i <= 30; i++) lines.push('#EXTINF:-1,Channel ' + i, 'http://sweep.example/live/' + i + '/index.m3u8');
+    let farUp = false;
+    current.__expectedFailures.push('sweep.example/live/25/', 'sweep.example/live/28/');
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: 'window.webapis = { avplay: { open() {}, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener() {}, setStreamingProperty() {}, setBufferingParam() {}, play() {}, pause() {}, stop() {}, close() {} } };' }));
+    await current.route('http://sweep.example/**', route => { const u = route.request().url();
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: lines.join('\n') + '\n' });
+      if (/\/live\/(25|28)\//.test(u) && !farUp) return route.fulfill({ status: 404, headers: H, body: 'gone' });
+      if (/\.ts$/.test(u)) return route.fulfill({ headers: H, contentType: 'video/mp2t', body: Buffer.alloc(188 * 4, 0x47) });
+      return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\np1.ts\n' }); });
+    await current.evaluate(fav => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://sweep.example/list.m3u8', last: '', fav: [fav] })); localStorage.removeItem('cleanframe.iptv.nocheck.v1'); localStorage.removeItem('cleanframe.iptv.up.v1');
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); }, fav);
+    await current.reload(); await ready();
+    await current.evaluate(() => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 405, bubbles: true })); });
+    await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
+    const tabs = () => current.evaluate(() => [...document.querySelectorAll('.ltv-tab')].map(t => t.querySelector('.ltv-name').textContent + ':' + t.querySelector('.ltv-count').textContent));
+    check('Favourites holds the favourite at first (Channel 28; it is on the screen, Channel 25 is not)', (await tabs()).includes('Favourites:1') && !(await current.evaluate(() => /Channel 25\b/.test(document.querySelector('.ltv-chans').textContent))), await tabs());
+    await current.waitForFunction(f => !!FrameIPTV.down(f) && Object.keys(FrameIPTV._up()).filter(k => FrameIPTV._up()[k].c).length >= 29, far, { timeout: 30000 }).catch(() => {});
+    const asked = await current.evaluate(() => ({ n: Object.keys(FrameIPTV._up()).filter(k => FrameIPTV._up()[k].c).length, keys: Object.keys(FrameIPTV._up()).slice(0, 3), t: performance.now() }));
+    check('Every channel is asked in the background, also those not on the screen (Channel 25 does not answer)', !!(await current.evaluate(f => FrameIPTV.down(f), far)) && asked.n >= 29, asked);
+    await current.waitForFunction(f => !!FrameIPTV.down(f), fav, { timeout: 15000 }).catch(() => {});
+    await nav('up', 'right', 'down', 'ok'); await current.waitForFunction(() => !document.querySelector('.ltv.has-panel'));
+    check('Channel 1 is tuned from All channels', await current.evaluate(() => /^Channel 1$/.test((document.querySelector('.ltv-banner b') || {}).textContent || '')), await current.evaluate(() => (document.querySelector('.ltv-banner') || {}).textContent));
+    await nav('ok'); await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
+    let t = await tabs();
+    check('Opened again: they have left All channels and Favourites, and wait under Not answering', !t.some(x => /^Favourites/.test(x)) && t.includes('All channels:28') && t.includes('Not answering:2'), t);
+    /* It answers again: a later check (the background one, called at once here) brings it back. */
+    farUp = true;
+    await current.evaluate(([a, b]) => { FrameIPTV._up()[a].c.at -= 3 * 60000; FrameIPTV._up()[b].c.at -= 3 * 60000; FrameIPTV.sweep(''); }, [far, fav]);
+    await current.waitForFunction(([a, b]) => !FrameIPTV.down(a) && !FrameIPTV.down(b), [far, fav], { timeout: 15000 }).catch(() => {});
+    await nav('back'); await nav('ok'); await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
+    t = await tabs();
+    check('Once they answer, they are back in All channels and Favourites the next time the list opens', t.includes('Favourites:1') && t.includes('All channels:30') && !t.some(x => /^Not answering/.test(x)), t);
+    /* No set time brings a channel back: only an answer. */
+    const rule = await current.evaluate(() => { const u = FrameIPTV._up(), h = 3600000, now = Date.now();
+      u['http://rule.example/a'] = { c: { ok: false, at: now - 5 * h, why: 'HTTP 404' } };
+      u['http://rule.example/b'] = { p: { ok: false, at: now - 5 * h, why: 'x' } };
+      u['http://rule.example/c'] = { p: { ok: false, at: now - 5 * h, why: 'x' }, c: { ok: true, at: now - 5 * h + 10 * 60000 } };
+      u['http://rule.example/d'] = { p: { ok: false, at: now - 5 * h, why: 'x' }, c: { ok: true, at: now - 4 * h } };
+      u['http://rule.example/e'] = { c: { ok: false, at: now - 5 * h, why: 'HTTP 404' }, p: { ok: true, at: now - 4 * h } };
+      return ['a', 'b', 'c', 'd', 'e'].map(k => !!FrameIPTV.down('http://rule.example/' + k)); });
+    check('A mark does not run out: a failed check or play stays until an answer (a play, or for a play failure a check at least 30 minutes later)', same(rule, [true, true, true, false, false]), rule);
+  });
+
   await run('Live TV: a channel whose server does not answer gets a ! in the channel list and the guide, and says so at once', async () => {
     await page({ upCheck: true });
     /* A stand-in AVPlay: Glitch One never plays (its server answers, the player gives up); Dead One only
@@ -2399,9 +2445,9 @@ try {
     await nav('back'); await nav('back'); await nav('back'); await current.waitForTimeout(300);
     /* Off in Settings: nothing is asked. */
     await group('connections'); await act('conn.livetv'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
-    check('Settings → Live TV can turn the check off', /Check the channels on the screen: on/.test(await current.evaluate(() => document.querySelector('[data-action="livetv.check"]').textContent)));
+    check('Settings → Live TV can turn the check off', /Check the channels: on/.test(await current.evaluate(() => document.querySelector('[data-action="livetv.check"]').textContent)));
     await act('livetv.check');
-    check('…and keeps it', /Check the channels on the screen: off/.test(await current.evaluate(() => document.querySelector('[data-action="livetv.check"]').textContent)) && await current.evaluate(() => localStorage.getItem('cleanframe.iptv.nocheck.v1') === '1'));
+    check('…and keeps it', /Check the channels: off/.test(await current.evaluate(() => document.querySelector('[data-action="livetv.check"]').textContent)) && await current.evaluate(() => localStorage.getItem('cleanframe.iptv.nocheck.v1') === '1'));
     await current.evaluate(() => { const u = FrameIPTV._up(); Object.keys(u).forEach(k => { delete u[k]; }); });
     asked.length = 0;
     await nav('back'); await nav('back'); await current.waitForTimeout(300);

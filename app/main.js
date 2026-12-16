@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.39';
+  var APP_VERSION = '0.80.40';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2596,7 +2596,7 @@
         window.FrameUsbProbe ? { action: 'livetv.usbprobe', label: T(TB('USB timeshift test', 'Timeshift storage test')), description: T(TB('Whether this TV can record Live TV to a USB drive and play it back. Takes about a minute.', 'Whether this box can record Live TV to a USB drive or its own storage and play it back. Takes about a minute.')) } : null,
         { action: 'livetv.sort', ok: 'Change', label: T('Channel order: {0}', ltSortName()), description: T('In every group.') },
         powerItem(), alexaOn() ? powerAlexaItem() : null,
-        { action: 'livetv.check', ok: 'Change', label: T(FI.checking() ? 'Check the channels on the screen: on' : 'Check the channels on the screen: off'), description: T('In the channel list and the guide, the channels you see are asked one by one whether their server answers; ! marks one that does not. Turn it off if your provider allows only one connection at a time.') },
+        { action: 'livetv.check', ok: 'Change', label: T(FI.checking() ? 'Check the channels: on' : 'Check the channels: off'), description: T('While Live TV is open, every channel is asked in turn whether its server answers, the ones on the screen first; one that does not gets a ! and waits under Not answering until it answers again. Turn it off if your provider allows only one connection at a time.') },
         FR ? { action: 'livetv.ratings', label: T(FR.connected() ? 'Film ratings in the guide: on' : 'Film ratings in the guide: off'), description: ratingsLine() } : null,
         livetvTabsItem()].filter(Boolean),
         reason: T('CH + and CH − change the channel, OK opens the channel list and Back returns to Home. A remote button can open Live TV: Connections → Remote buttons.') },
@@ -2692,7 +2692,8 @@
     var gs, out, fav = [], hid = [], shown = [], tabs, mine = [], down = [], keep;
     if (ltCache.at !== FI.loadedAt() || ltCache.lang !== S.c.lang || ltCache.marks !== FI.marksAt() || ltCache.down !== ltDownVer) {
       gs = FI.groups();
-      FI.channels().forEach(function (c) { if (FI.isHidden(c.n)) hid.push(c.n); else { if (ltDown[c.url]) down.push(c.n); else shown.push(c.n); if (FI.isFav(c.n)) fav.push(c.n); } });
+      /* A channel that does not answer leaves every group, Favourites too, until it answers (0.80.40). */
+      FI.channels().forEach(function (c) { if (FI.isHidden(c.n)) hid.push(c.n); else if (ltDown[c.url]) down.push(c.n); else { shown.push(c.n); if (FI.isFav(c.n)) fav.push(c.n); } });
       keep = function (n) { var c = FI.channel(n); return !FI.isHidden(n) && !(c && ltDown[c.url]); };
       out = fav.length ? [{ key: 'fav', name: T('Favourites'), list: fav }] : [];
       out.push({ key: 'all', name: T('All channels'), list: shown });
@@ -2768,6 +2769,8 @@
     var last = FI.lastIndex();
     lt.st = 'list';
     setTimeout(ltRemindTick, 1200);
+    /* The others are asked in the background a little after the first channel starts. */
+    setTimeout(function () { if (top().id === 'livetv') ltSweep(); }, 4000);
     if (lt.wantRecs) { lt.wantRecs = false; if (recOn()) { ltOpenRecs(); lt.recsFrom = 'home'; return; } }
     if (last >= 0) ltTune(last, FI.isFav(last) && ltGroupAt('fav') >= 0 ? ltGroupAt('fav') : FI.isHidden(last) ? Math.max(0, ltGroupAt('hidden')) : ltAll());
     else ltOpenPanel();
@@ -3283,6 +3286,7 @@
   function ltPausedFor() { return ltMinSec(Math.floor((Date.now() - lt.paused) / 1000)); }
   function ltPausedTick() { ltShiftTick(); }
   function ltZap(d) {
+    ltDownSnap();
     var list = (ltGroups()[lt.pg] || ltGroups()[0]).list, at = ltPos(list, lt.now);
     if (!list.length) return;
     ltTune(list[at < 0 ? 0 : (at + d + list.length) % list.length], lt.pg);
@@ -3294,7 +3298,7 @@
   }
   function ltOpenPanel() {
     var gs, at;
-    ltDownSnap(); gs = ltGroups();
+    ltDownSnap(); gs = ltGroups(); ltSweep();
     lt.panel = true; lt.col = 'channels'; lt.menu = null;
     lt.g = lt.now >= 0 && gs[lt.pg] ? lt.pg : 0;
     at = lt.now >= 0 ? ltPos(gs[lt.g].list, lt.now) : -1;
@@ -3754,6 +3758,10 @@
     render();
   }
   setInterval(ltRemindTick, 15000);
+  /* While Live TV is open, every channel is asked in turn whether it answers (0.80.40), so the marks
+     and the Not answering group are up to date before one is tuned. */
+  function ltSweep() { var c = lt.now >= 0 && FI.channel(lt.now); if (FI && FI.sweep && FI.checking()) FI.sweep(c ? c.url : ''); }
+  setInterval(function () { if (top().id === 'livetv') ltSweep(); }, 60000);
   function ltAlertKey(k) {
     var a = lt.alert, gs, g;
     lt.alert = null;

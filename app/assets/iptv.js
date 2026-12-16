@@ -867,9 +867,11 @@
      the player gave up), and what a short check found. The check asks for the channel's list (a master
      list is followed to its first stream) and for the newest part it names, only until the part's answer
      starts: nothing is downloaded. The channel list and the guide mark a channel that did not answer;
-     a channel the player gave up on stays marked until it plays (or for 3 hours), since its server can
-     answer while the stream still does not play. */
-  var UP_KEY = 'cleanframe.iptv.up.v1', up = {}, upQueue = [], upBusy = 0, upHear = null, upSaveT = null;
+     from 0.80.40 the mark stays until the channel answers again (no longer for a set time): a check
+     that answers, or a play. A channel the player gave up on stays marked until it plays, or until a
+     check at least 30 minutes later finds its server answering, since a server can answer while the
+     stream still does not play. While Live TV is open, every channel is asked in turn (sweep). */
+  var UP_KEY = 'cleanframe.iptv.up.v1', up = {}, upQueue = [], upBack = [], upBusy = 0, upHear = null, upSaveT = null;
   /* Turned off in Settings (for providers that allow one connection at a time): kept apart from the
      playlist, so forgetting it, or having none yet, keeps the choice. */
   var OFF_KEY = 'cleanframe.iptv.nocheck.v1', upOff = false;
@@ -882,7 +884,8 @@
     clearTimeout(upSaveT);
     upSaveT = setTimeout(function () {
       var now = Date.now(), keys = Object.keys(up);
-      keys.forEach(function (k) { var u = up[k], t = Math.max(u.p ? u.p.at : 0, u.c ? u.c.at : 0); if (now - t > 12 * 3600000) delete up[k]; });
+      /* Old answers go; a channel still marked is kept until it answers. */
+      keys.forEach(function (k) { var u = up[k], t = Math.max(u.p ? u.p.at : 0, u.c ? u.c.at : 0); if (now - t > 12 * 3600000 && !down(k)) delete up[k]; });
       keys = Object.keys(up);
       if (keys.length > 400) keys.sort(function (a, b) { return Math.max(up[a].p ? up[a].p.at : 0, up[a].c ? up[a].c.at : 0) - Math.max(up[b].p ? up[b].p.at : 0, up[b].c ? up[b].c.at : 0); })
         .slice(0, keys.length - 400).forEach(function (k) { delete up[k]; });
@@ -900,10 +903,10 @@
   }
   /* -> null, or { why, at, by } when the channel did not answer. */
   function down(url) {
-    var u = up[url], now = Date.now(), p = u && u.p, c = u && u.c;
+    var u = up[url], p = u && u.p, c = u && u.c;
     if (!u) return null;
-    if (p && !p.ok && now - p.at < 3 * 3600000) return { why: p.why, at: p.at, by: 'play' };
-    if (c && !c.ok && now - c.at < 30 * 60000 && !(p && p.ok && p.at > c.at)) return { why: c.why, at: c.at, by: 'check' };
+    if (p && !p.ok && !(c && c.ok && c.at - p.at >= 30 * 60000)) return { why: p.why, at: p.at, by: 'play' };
+    if (c && !c.ok && !(p && p.ok && p.at > c.at)) return { why: c.why, at: c.at, by: 'check' };
     return null;
   }
   /* The answer of an address only, until it starts: { status }. */
@@ -941,11 +944,12 @@
       done(false, t.trim() ? 'format' : 'empty');
     });
   }
-  function upFresh(url) { var c = up[url] && up[url].c; return !!c && Date.now() - c.at < (c.ok ? 15 : 3) * 60000; }
+  /* An answer holds for 10 minutes, a failure for 2 (0.80.40: 15 and 3 before). */
+  function upFresh(url) { var c = up[url] && up[url].c; return !!c && Date.now() - c.at < (c.ok ? 10 : 2) * 60000; }
   function upNext() {
     var url;
-    while (upBusy < 1 && upQueue.length) {
-      url = upQueue.shift();
+    while (upBusy < 1 && (upQueue.length || upBack.length)) {
+      url = upQueue.length ? upQueue.shift() : upBack.shift();
       if (upFresh(url)) continue;
       upBusy++;
       (function (u) { answers(u, 0, function (ok, why) { upBusy--; upMark(u, ok, why, 'check'); upNext(); }); }(url));
@@ -955,6 +959,17 @@
   function checkUp(urls) {
     var add = (urls || []).filter(function (u) { return u && !upFresh(u); });
     upQueue = add.concat(upQueue.filter(function (u) { return add.indexOf(u) < 0; })).slice(0, 60);
+    upNext();
+  }
+  /* Every channel of the playlists, in the background after the ones on the screen: those asked longest
+     ago (or never) first; the one playing (skip) is left alone. Called again and again while Live TV is
+     open, it asks only what is no longer fresh. */
+  function sweep(skip) {
+    var seen = {}, out = [];
+    if (upOff) { upBack = []; return; }
+    (list ? list.channels : []).forEach(function (c) { if (c.url && c.url !== skip && !seen[c.url] && !upFresh(c.url) && upQueue.indexOf(c.url) < 0) { seen[c.url] = 1; out.push(c.url); } });
+    out.sort(function (a, b) { return (up[a] && up[a].c ? up[a].c.at : 0) - (up[b] && up[b].c ? up[b].c.at : 0); });
+    upBack = out;
     upNext();
   }
   /* The channel being tuned, now: done(ok, why) (the result is kept too). */
@@ -1086,8 +1101,8 @@
     slowCount: function () { return state.buf ? 0 : Object.keys(state.slow).length; },
     isSlow: function (url) { return !state.buf && !!state.slow[url]; },
     shape: function (n) { var c = channel(n); return c ? shapeOf(c.url) : 'fit'; }, shapes: shapes, setShape: setShape, useShape: useShape,
-    checking: function () { return !upOff; }, setChecking: function (on) { upOff = !on; try { if (upOff) localStorage.setItem(OFF_KEY, '1'); else localStorage.removeItem(OFF_KEY); } catch (e) { /* this session only */ } },
-    down: down, upMark: upMark, checkUp: checkUp, checkNow: checkNow, onUp: function (fn) { upHear = fn; }, _up: function () { return up; },
+    checking: function () { return !upOff; }, setChecking: function (on) { upOff = !on; if (upOff) { upQueue = []; upBack = []; } try { if (upOff) localStorage.setItem(OFF_KEY, '1'); else localStorage.removeItem(OFF_KEY); } catch (e) { /* this session only */ } },
+    down: down, upMark: upMark, checkUp: checkUp, checkNow: checkNow, sweep: sweep, onUp: function (fn) { upHear = fn; }, _up: function () { return up; },
     /* By hand, from the channel's options: play it from the recording (or no longer). */
     setSlow: function (url, on) { if (on) state.slow[url] = '1'; else delete state.slow[url]; trimSlow(); persist(); return !!state.slow[url]; },
     /* How often the play time fell behind the clock while the player said it was playing. */
