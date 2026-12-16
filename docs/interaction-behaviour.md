@@ -785,6 +785,13 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.35
+
+- **More than one playlist.** A playlist sent from the phone while there is one already joins it instead of replacing it, up to five in all; the same address sent again is read again. They are read side by side (when Live TV opens, every six hours, and with *Read the playlist again*), and their channels show together: the first playlist's, then each other's in turn, a channel whose address is there already left out, and groups of the same name one tab. The guide files of all of them are read. One that cannot be read keeps what it gave last; the others still play.
+  - Settings → Live TV → *Playlists* (with more than one) lists them, the first marked, each with its channels or what went wrong. OK on one asks *OK again removes it and its channels*; removing the first moves the next one up. The Live TV row says *+ 1 more playlists*. Favourites, names and other marks are kept by stream address, as before.
+  - The phone's review list says of a playlist *added beside the others*, *already added: read again* or *no room: 5 playlists at most*.
+- Checked in the browser. Not checked on the TV.
+
 ## 0.80.34
 
 - **Recordings moves from an empty category again.** Since 0.80.21 a check meant for Search's empty results swallowed every key in a list with nothing in it, Recordings' categories too: on an empty category ◀ and ▶ did nothing, so Recordings seemed stuck. The check is gone.

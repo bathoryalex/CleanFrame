@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.34';
+  var APP_VERSION = '0.80.35';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -1436,6 +1436,7 @@
     else if (item.action === 'livetv.sort') { FI.nextSort(); ltCache.at = -1; render(); }
     else if (item.action === 'livetv.tabs') { FI.setTabs(null); ltCache.at = -1; render(); }
     else if (item.action === 'livetv.forget') openMessage('livetvOut');
+    else if (/^livetv\.list\.\d+$/.test(item.action)) livetvListKey(+item.action.slice(12));
     else if (item.action === 'conn.alexa') openAppearance('alexa');
     else if (item.action === 'region.dateinfo') openAppearance('dateinfo');
     else if (item.action === 'calendar.connect') openPair('calendar');
@@ -2558,9 +2559,18 @@
     return err === 'format' ? T('This address does not give an M3U playlist; it gave {0}.', livetvWhat()) : err === 'empty' ? T('The playlist has no channels.')
       : err === 'offline' ? T('Can’t reach the playlist. Check the connection.') : T('The playlist could not be read ({0}).', err);
   }
+  /* Removing a playlist takes OK twice within six seconds. */
+  function livetvListKey(i) {
+    var l = FI.lists()[i];
+    if (!l) return;
+    if (lt.listDrop && lt.listDrop.url === l.url && Date.now() - lt.listDrop.at < 6000) { lt.listDrop = null; FI.removeList(l.url); ltCache.at = -1; showToast(T('Playlist removed: {0}', l.name || l.host)); }
+    else { lt.listDrop = { url: l.url, at: Date.now() }; setTimeout(function () { if (lt.listDrop && Date.now() - lt.listDrop.at >= 6000) { lt.listDrop = null; render(); } }, 6100); }
+    render();
+  }
   function livetvLine() {
     var n = FI.channels().length, g = FI.guide();
-    return (n ? T('{0} channels', n) + ' · ' : '') + FI.host() + (n ? ' · ' + livetvGuideText(g) : '');
+    var more = FI.lists().length - 1;
+    return (n ? T('{0} channels', n) + ' · ' : '') + FI.host() + (more > 0 ? ' ' + T('+ {0} more playlists', more) : '') + (n ? ' · ' + livetvGuideText(g) : '');
   }
   /* The programme guide's state in a few words: the files named in the playlist's first line. */
   function livetvGuideText(g) {
@@ -2578,7 +2588,7 @@
         FI.hasPlaylist() ? { action: 'livetv.refresh', ok: 'Read it now', label: T('Read the playlist again'), description: FI.loading() ? T('Reading…') : FI.readAt() ? T('Read at {0}', fmtHM(FI.readAt())) : FI.error() ? livetvErrText(FI.error()) : T('When Live TV opens') } : null,
         FI.buffer() ? { action: 'livetv.buffer', ok: 'Change', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later.') }
           : { action: 'livetv.buffer', ok: 'Change', label: T('Load ahead: automatic'), description: !SHIFT ? T('Channels start after 6 seconds.') : T('Channels start after 6 seconds; one whose server keeps sending late plays from the timeshift recording, about 30 seconds behind live ({0} so far).', FI.slowCount()) },
-        { action: 'livetv.connect', label: T('Add from the phone'), description: T('A new playlist, or single channels. The TV checks them first.') },
+        { action: 'livetv.connect', label: T('Add from the phone'), description: T('Another playlist (up to {0}), or single channels. The TV checks them first.', FI.maxLists) },
         SHIFT && SHIFT.supported() ? { action: 'livetv.shift', ok: 'Change', label: T(TB('Timeshift to a USB drive: {0}', 'Timeshift: {0}'), shiftName()), description: shiftLine() } : null,
         recOn() ? { action: 'livetv.reclate', ok: 'Change', label: T('Recordings go on after the end: {0} min', REC.late()), description: T('Programmes often run later than the guide says: 3, 15, 30 or 60 minutes. It applies to what records now too.') } : null,
         window.FrameUsbProbe ? { action: 'livetv.usbprobe', label: T(TB('USB timeshift test', 'Timeshift storage test')), description: T(TB('Whether this TV can record Live TV to a USB drive and play it back. Takes about a minute.', 'Whether this box can record Live TV to a USB drive or its own storage and play it back. Takes about a minute.')) } : null,
@@ -2588,8 +2598,12 @@
         FR ? { action: 'livetv.ratings', label: T(FR.connected() ? 'Film ratings in the guide: on' : 'Film ratings in the guide: off'), description: ratingsLine() } : null,
         livetvTabsItem()].filter(Boolean),
         reason: T('CH + and CH − change the channel, OK opens the channel list and Back returns to Home. A remote button can open Live TV: Connections → Remote buttons.') },
+      FI.lists().length > 1 ? { id: 'livetv-lists', title: T('Playlists'), items: FI.lists().map(function (l, i) {
+        var arming = lt.listDrop && lt.listDrop.url === l.url && Date.now() - lt.listDrop.at < 6000;
+        return { action: 'livetv.list.' + i, ok: 'Remove', label: (l.name || l.host) + (l.first ? ' · ' + T('the first') : ''), description: arming ? T('OK again removes it and its channels') : (l.count ? T('{0} channels', l.count) : '') + (l.err ? (l.count ? ' · ' : '') + livetvErrText(l.err) : '') };
+      }), reason: T('Their channels show together; groups of the same name are one tab. Each is read again on its own.') } : null,
       { id: 'livetv-account', title: T('Address'), items: [FR && FR.connected() ? { action: 'livetv.ratingsForget', ok: 'Forget it', label: T('Forget the OMDb key'), description: T('The guide then shows no ratings') } : null, { action: 'livetv.forget', label: T(FI.hasPlaylist() ? 'Forget the playlist' : 'Forget my channels'), description: FI.ownCount() ? T('HomeDeck forgets the address and your {0} own channels', FI.ownCount()) : T('HomeDeck forgets the address') }].filter(Boolean) }
-    ];
+    ].filter(Boolean);
   }
   /* What the ratings row says: how to turn them on, or how they are doing. */
   function ratingsLine() {
@@ -4752,7 +4766,10 @@
   }
   function ltReviewValue(it) {
     var where;
-    if (it.kind === 'list') return T('Playlist, {0} channels', it.count) + (FI.hasPlaylist() ? ' · ' + T('replaces the current one') : '');
+    if (it.kind === 'list') {
+      var ls = FI.lists(), known = ls.some(function (x) { return x.url === it.url; });
+      return T('Playlist, {0} channels', it.count) + (!ls.length ? '' : known ? ' · ' + T('already added: read again') : ls.length >= FI.maxLists ? ' · ' + T('no room: {0} playlists at most', FI.maxLists) : ' · ' + T('added beside the others'));
+    }
     where = it.same ? (it.sameBy === 'url' ? T('already in the list as {0}', it.same.name) : it.same.own ? T('already among your channels: {0}', it.same.name) : T('already in the playlist: {0}', it.same.name)) : '';
     return (it.ok ? T('On air') : T('Not on air now ({0})', ltReviewWhy(it.why))) + (where ? ' · ' + where : '');
   }
