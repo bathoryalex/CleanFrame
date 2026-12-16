@@ -2203,3 +2203,4 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .lrs-key{display:inline-block;width:12px;height:12px;border-radius:50%}
 .lrs-key.is-rec{background:#e5484d}
 .lrs-key.is-other{background:rgba(246,241,231,.55)}
+.lrv-space.is-none{font-size:20px;opacity:.6;max-width:460px;white-space:normal;text-align:right}

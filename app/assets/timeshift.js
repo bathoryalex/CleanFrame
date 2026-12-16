@@ -900,28 +900,36 @@
        (remove), the drive (drive), and playing a finished one (playFrom, length). */
     begin: begin, finish: finish, drop: drop, remove: remove, summary: summary, length: length, playFrom: playFrom,
     drive: function (done) { findDrive(function (why) { done(why, drive.root); }); },
-    /* How full the recordings' drive is (0.80.31): done({ free, total } in bytes) or done(null). On Android
+    /* How full the recordings' drive is (0.80.31): done({ free, total } in bytes) or done({ why }). On Android
        the box's storage list says it for the drive itself; Tizen says it for its removable storage, so with
        more than one drive plugged in it is the largest. */
     space: function (done) {
       findDrive(function (why) {
         var fs = fsys(), si = window.tizen && tizen.systeminfo;
-        if (why || !drive.root) { done(null); return; }
+        if (why || !drive.root) { done({ why: why || 'no drive' }); return; }
         if (window.HomeDeckAndroid && fs) {
           fs.listStorages(function (list) {
             var s = (list || []).filter(function (x) { return x.label === drive.root; })[0];
-            done(s && s.total > 0 ? { free: +s.free || 0, total: +s.total } : null);
-          }, function () { done(null); });
+            done(s && s.total > 0 ? { free: +s.free || 0, total: +s.total } : { why: 'not in the storage list' });
+          }, function (e) { done({ why: errText(e) }); });
           return;
         }
-        if (!si || !si.getPropertyValueArray) { done(null); return; }
+        /* Tizen gives a list of storages each with its units, or the units themselves; a removable one, or one
+           of a USB or memory card type, is the drive (0.80.32). Without an answer: done({ why }). */
+        if (!si) { done({ why: 'no system info' }); return; }
+        function pick(list) {
+          var units = [], best = null;
+          (list || []).forEach(function (x) { if (x && x.units && x.units.length) units = units.concat(x.units); else if (x) units.push(x); });
+          units.forEach(function (u) {
+            var removable = u.isRemovable === true || /USB|MMC|EXTERNAL|REMOVABLE/i.test(String(u.type || ''));
+            if (removable && +u.capacity > 0 && (!best || +u.capacity > +best.capacity)) best = u;
+          });
+          return best ? { free: +best.availableCapacity || 0, total: +best.capacity } : { why: units.length ? 'no removable storage among ' + units.map(function (u) { return u.type; }).join(', ') : 'no storage listed' };
+        }
         try {
-          si.getPropertyValueArray('STORAGE', function (units) {
-            var best = null;
-            (units || []).forEach(function (u) { if (u.isRemovable && u.capacity > 0 && (!best || u.capacity > best.capacity)) best = u; });
-            done(best ? { free: +best.availableCapacity || 0, total: +best.capacity } : null);
-          }, function () { done(null); });
-        } catch (e) { done(null); }
+          if (si.getPropertyValueArray) si.getPropertyValueArray('STORAGE', function (list) { done(pick(list)); }, function (e) { done({ why: errText(e) }); });
+          else si.getPropertyValue('STORAGE', function (v) { done(pick([v])); }, function (e) { done({ why: errText(e) }); });
+        } catch (e) { done({ why: errText(e) }); }
       });
     },
     io: function (dir) { var x = window.FrameUsbIo ? window.FrameUsbIo(dir) : null; if (x) { x.how = io.how; x.chunk = io.chunk; } return x; },

@@ -943,6 +943,7 @@ window.CleanFrameI18n = {
     'Search': 'Keresés',
     '{0} free of {1}': '{0} szabad, összesen {1}',
     'Recordings {0}': 'Felvételek {0}',
+    'Free space unknown ({0})': 'A szabad hely nem ismert ({0})',
     'Other {0}': 'Egyéb {0}',
     'not HLS': 'nem HLS',
     'Keyboard': 'Billentyűzet',

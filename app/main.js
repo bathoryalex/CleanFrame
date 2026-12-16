@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.31';
+  var APP_VERSION = '0.80.32';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3149,7 +3149,7 @@
     if (!SHIFT || !SHIFT.minutes()) return '';
     st = SHIFT.status();
     why = { noapi: 'no USB access', nodrive: 'no USB drive', nopart: 'USB not writable', nothls: 'not HLS', audio: 'separate sound', key: 'encrypted', format: 'format not recorded', server: 'server not answering', write: 'write failed' }[st.why];
-    if (why) return '<span class="ltv-q is-warn">' + esc(T('Timeshift: {0}', T(why))) + '</span>';
+    if (why) return '<span class="ltv-q is-warn">' + esc(T('Timeshift: {0}', T(why)) + (st.why === 'write' && st.detail ? ' (' + String(st.detail).slice(0, 48) + ')' : '')) + '</span>';
     /* How much is recorded matters only to go back in it: paused, or playing from it. */
     if (!lt.paused && !lt.shifted) return '';
     sec = Math.round(st.seconds);
@@ -4091,6 +4091,7 @@
   function ltSpaceSize(b) { var n = function (x) { return ltNumText(x, x < 10 ? 1 : 0); }; return b >= 1e12 ? n(b / 1e12) + ' TB' : b >= 1e9 ? n(b / 1e9) + ' GB' : Math.round(b / 1e6) + ' MB'; }
   function ltSpaceHtml(recBytes) {
     var sp = ltSpace, used, rec, other, r = 34, c = 2 * Math.PI * r, a, b;
+    if (sp && sp.why) return '<div class="lrv-space is-none"><span>' + esc(T('Free space unknown ({0})', sp.why)) + '</span></div>';
     if (!sp || !sp.total) return '';
     used = Math.max(0, Math.min(sp.total, sp.total - sp.free)); rec = Math.min(used, recBytes || 0); other = used - rec;
     a = c * rec / sp.total; b = c * other / sp.total;

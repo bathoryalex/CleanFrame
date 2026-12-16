@@ -4107,6 +4107,14 @@ try {
     const space = await current.evaluate(() => ({ text: document.querySelector('.lrv-space').textContent, rec: !!document.querySelector('.lrv-space .lrs-rec, .lrv-space .lrs-other') }));
     check('Recordings’ head shows how full the drive is: a ring with the share used, the free space and the whole', /40%/.test(space.text) && /300 GB free of 500 GB/.test(space.text) && /Recordings/.test(space.text) && /Other 200 GB/.test(space.text) && space.rec, space);
     await current.screenshot({ path: out + 'recordings-space.png' });
+    const shapes = await current.evaluate(() => new Promise(res => {
+      const si = tizen.systeminfo, keep = si.getPropertyValueArray, out = [];
+      si.getPropertyValueArray = (k, ok) => setTimeout(() => ok([{ units: [{ type: 'INTERNAL', capacity: 8e9, availableCapacity: 1e9 }, { type: 'USB_HOST', capacity: 1e12, availableCapacity: 1e11 }] }]), 1);
+      FrameShift.space(a => { out.push(a);
+        si.getPropertyValueArray = (k, ok) => setTimeout(() => ok([{ type: 'INTERNAL', isRemovable: false, capacity: 8e9, availableCapacity: 1e9 }]), 1);
+        FrameShift.space(b => { out.push(b); si.getPropertyValueArray = keep; res(out); }); });
+    }));
+    check('Tizen’s list of storages with their units counts too; without a drive among them it says why', shapes[0].total === 1e12 && shapes[0].free === 1e11 && /no removable storage among INTERNAL/.test(shapes[1].why), shapes);
     check('The card beside it tells about the chosen one: the channel, how much is recorded so far', /Recording now/.test(v.card) && /Quiz TV/.test(v.card) && /Recorded so far/.test(v.card), v.card);
     await nav('right');
     v = await rv();

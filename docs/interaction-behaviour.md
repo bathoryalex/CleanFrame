@@ -785,6 +785,12 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.32
+
+- **The ring on the Samsung TV.** On the TV Recordings showed no ring. Tizen can give its storages as a list of storages each holding its units, or as the units themselves; now both count, and a unit counts as the drive when Tizen calls it removable or its type is USB, memory card or external. Without an answer, the place of the ring says why (*Free space unknown (…)*), so a photo tells what the TV gave.
+- **Why timeshift could not write.** *Timeshift: write failed* now carries the TV's own words for it (a full drive, a refused write…), cut to 48 characters.
+- Checked in the browser. Not checked on the TV.
+
 ## 0.80.31
 
 - **How full the drive is, in Recordings.** Right of the category tabs a ring shows the drive the recordings go to: the recordings in red, the rest of what is used grey, the free part empty, with the share used in its middle (*40%*); beside it *300 GB free of 500 GB*, *Recordings 12 GB*, *Other 200 GB*. On Android the box's storage list gives it for that drive itself (a USB drive or the box's storage); on the Samsung TV, Tizen gives it for its removable storage, so with more than one drive plugged in it is the largest. It is asked for when Recordings opens and every half minute while it is open; without an answer there is no ring.
