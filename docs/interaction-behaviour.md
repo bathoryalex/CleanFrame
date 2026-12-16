@@ -785,6 +785,13 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.39
+
+- **Channels that do not answer get a group of their own.** The channels marked with a ! (their server does not answer, or the player gave up on them) leave *All channels* and the playlist's groups and wait under *Not answering* (with a ! on its tab), the last group but Hidden. Favourites keep them. The list is set as the channel list (or the programme table) opens, so nothing jumps while it is on the screen; the channel playing stays where it is. It is back in its groups the next time the list opens after its ! goes: when it plays (it can be tuned from *Not answering*), when its server answers a later check, or by itself after half an hour (a server that did not answer) or three hours (a channel that did not play). The programme table shows the group it was opened from, so these channels are in it only from their own group.
+- **Search and Recordings at the left.** The row at the top starts with the round Search button and Recordings, then a thin line and the groups, as far as the right of the panel. ◀ from the first group goes to Recordings, then Search; ▶ from them comes back to the first group.
+- **The group row shows there is more.** Where tabs are out of sight, the row fades out at that end under a ‹ or › (a fade of the tabs themselves, so the picture behind shows through), and the focused tab is kept clear of the faded ends.
+- Checked in the browser. Not checked on the TV or the box.
+
 ## 0.80.38
 
 - **An address typed on the TV.** For when the phone cannot reach the relay: Settings → Live TV → *Type an address on the TV* (also before any playlist) opens the keyboard in its address mode: it starts with *https://*, has no space, and a row of keys for *https://*, */*, *.*, *.m3u* and *.m3u8*; the field shows the end of a long address. *Add* checks it as one sent from the phone (a playlist joins the others, a stream is checked and kept, more than one needs the review list), and a note says what came of it.

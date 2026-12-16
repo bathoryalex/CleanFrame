@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.38';
+  var APP_VERSION = '0.80.39';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2673,29 +2673,46 @@
   /* Favourites first (when there are any), then All channels and the playlist's groups without the
      hidden channels, and the hidden ones last, where they can be shown again. The playlist's groups (and
      My channels) come in the order, with the names, one gave them; hidden groups leave the tabs only. */
+  /* Channels that do not answer get a tab of their own (0.80.39), out of the others but Favourites. What
+     counts is taken when the list or the guide opens, so channels do not jump while one looks at them; the
+     channel playing stays where it is. */
+  var ltDown = {}, ltDownVer = 0;
+  function ltDownSnap() {
+    var now = {}, key = '';
+    if (!FI || !FI.down) return;
+    FI.channels().forEach(function (c) { if (c.n !== lt.now && FI.down(c.url)) { now[c.url] = 1; key += c.n + ','; } });
+    if (key === ltDown._key) return;
+    var gs = ltCache.groups || [], kp = (gs[lt.pg] || {}).key, kg = (gs[lt.g] || {}).key, n = (gs[lt.g] || { list: [] }).list[lt.i];
+    now._key = key; ltDown = now; ltDownVer++;
+    /* The group watched and the one shown follow by key; the focus stays on its channel where it can. */
+    if (kp) { lt.pg = ltGroupAt(kp); if (lt.pg < 0) lt.pg = ltAll(); }
+    if (kg) { lt.g = ltGroupAt(kg); if (lt.g < 0) lt.g = ltAll(); lt.i = Math.max(0, ltPos(ltGroups()[lt.g].list, n)); }
+  }
   function ltGroups() {
-    var gs, out, fav = [], hid = [], shown = [], tabs, mine = [];
-    if (ltCache.at !== FI.loadedAt() || ltCache.lang !== S.c.lang || ltCache.marks !== FI.marksAt()) {
+    var gs, out, fav = [], hid = [], shown = [], tabs, mine = [], down = [], keep;
+    if (ltCache.at !== FI.loadedAt() || ltCache.lang !== S.c.lang || ltCache.marks !== FI.marksAt() || ltCache.down !== ltDownVer) {
       gs = FI.groups();
-      FI.channels().forEach(function (c) { if (FI.isHidden(c.n)) hid.push(c.n); else { shown.push(c.n); if (FI.isFav(c.n)) fav.push(c.n); } });
+      FI.channels().forEach(function (c) { if (FI.isHidden(c.n)) hid.push(c.n); else { if (ltDown[c.url]) down.push(c.n); else shown.push(c.n); if (FI.isFav(c.n)) fav.push(c.n); } });
+      keep = function (n) { var c = FI.channel(n); return !FI.isHidden(n) && !(c && ltDown[c.url]); };
       out = fav.length ? [{ key: 'fav', name: T('Favourites'), list: fav }] : [];
       out.push({ key: 'all', name: T('All channels'), list: shown });
       tabs = FI.tabs();
       /* Groups of one's own first, before the playlist's. */
       FI.sets().forEach(function (x, at) {
-        var list = hid.length ? x.list.filter(function (n) { return !FI.isHidden(n); }) : x.list, key = 'set:' + x.id;
+        var list = hid.length || down.length ? x.list.filter(keep) : x.list, key = 'set:' + x.id;
         if (list.length && tabs.hidden.indexOf(key) < 0) mine.push({ key: key, name: x.name, base: x.name, list: list, custom: true, set: x.id, at: at - 1000, rank: tabs.order.indexOf(key) });
       });
       if (gs.length > 1 || mine.length) gs.forEach(function (g, at) {
-        var list = hid.length ? g.list.filter(function (n) { return !FI.isHidden(n); }) : g.list, key = g.own ? 'own' : 'g:' + g.name, base = g.own ? T('My channels') : g.name || T('Other');
+        var list = hid.length || down.length ? g.list.filter(keep) : g.list, key = g.own ? 'own' : 'g:' + g.name, base = g.own ? T('My channels') : g.name || T('Other');
         if (list.length && tabs.hidden.indexOf(key) < 0) mine.push({ key: key, name: tabs.names[key] || base, base: base, list: list, custom: true, at: at, rank: tabs.order.indexOf(key) });
       });
       /* Arranged ones by their place; new groups of the playlist after them, as the playlist has them. */
       mine.sort(function (a, b) { return (a.rank < 0) - (b.rank < 0) || (a.rank >= 0 ? a.rank - b.rank : a.at - b.at); });
       out = out.concat(mine);
+      if (down.length) out.push({ key: 'down', name: T('Not answering'), list: down });
       if (hid.length) out.push({ key: 'hidden', name: T('Hidden'), list: hid });
       if (FI.sort() !== 'list') out.forEach(function (g) { g.list = ltSorted(g.list); });
-      ltCache = { at: FI.loadedAt(), lang: S.c.lang, marks: FI.marksAt(), groups: out };
+      ltCache = { at: FI.loadedAt(), lang: S.c.lang, marks: FI.marksAt(), down: ltDownVer, groups: out };
     }
     return ltCache.groups;
   }
@@ -3276,7 +3293,8 @@
     lt.bannerTimer = setTimeout(function () { lt.bannerTimer = null; if (top().id === 'livetv') render(); }, 5100);
   }
   function ltOpenPanel() {
-    var gs = ltGroups(), at;
+    var gs, at;
+    ltDownSnap(); gs = ltGroups();
     lt.panel = true; lt.col = 'channels'; lt.menu = null;
     lt.g = lt.now >= 0 && gs[lt.pg] ? lt.pg : 0;
     at = lt.now >= 0 ? ltPos(gs[lt.g].list, lt.now) : -1;
@@ -3368,24 +3386,24 @@
       if (lt.moving) { ltMoveKey(k); return; }
       if (k === 'back') { if (lt.now >= 0) lt.panel = false; else ltLeave(); return; }
       /* The groups are tabs above the channels: Left and Right (or CH ±) change the group at once. */
-      /* Recordings has a button of its own, right of the group tabs. */
+      /* Search and Recordings at the left end of the row, then the groups (0.80.39). */
       if (lt.col === 'recbtn') {
         if (!recOn()) lt.col = 'channels';
         else if (k === 'ok') ltOpenRecs(null, null, true);
         else if (k === 'left') lt.col = 'findbtn';
+        else if (k === 'right') { lt.col = 'tabs'; lt.g = 0; lt.i = Math.max(0, ltPos(gs[0].list, lt.now)); }
         else if (k === 'down' && list.length) lt.col = 'channels';
         return;
       }
-      /* Search, between the tabs and Recordings (0.80.21). */
       if (lt.col === 'findbtn') {
         if (k === 'ok') ltFind();
-        else if (k === 'right' && recOn()) lt.col = 'recbtn';
-        else if (k === 'left') lt.col = gs.length > 1 ? 'tabs' : 'channels';
+        else if (k === 'right') { if (recOn()) lt.col = 'recbtn'; else { lt.col = 'tabs'; lt.g = 0; lt.i = Math.max(0, ltPos(gs[0].list, lt.now)); } }
         else if (k === 'down' && list.length) lt.col = 'channels';
         return;
       }
       if (lt.col === 'tabs') {
-        if (k === 'right' && lt.g === gs.length - 1) { lt.col = 'findbtn'; return; }
+        if (k === 'left' && lt.g === 0) { lt.col = recOn() ? 'recbtn' : 'findbtn'; return; }
+        if (k === 'right' && lt.g === gs.length - 1) return;
         if (k === 'left' || k === 'right' || k === 'chup' || k === 'chdown') { lt.g = clamp(lt.g + (k === 'left' || k === 'chdown' ? -1 : 1), 0, gs.length - 1); lt.i = Math.max(0, ltPos(gs[lt.g].list, lt.now)); }
         else if (k === 'ok') lt.menu = { i: 0, tab: true };
         else if (k === 'down' || k === 'ok') { if (gs[lt.g].list.length) lt.col = 'channels'; }
@@ -3667,6 +3685,7 @@
   function ltGridList() { var gs = ltGroups(); return (gs[lt.panel ? lt.g : lt.pg] || gs[0]).list; }
   function ltFloor(t) { var d = new Date(t); d.setMinutes(d.getMinutes() < 30 ? 0 : 30, 0, 0); return d.getTime(); }
   function ltOpenGrid() {
+    ltDownSnap();
     var list = ltGridList(), now = Date.now(), at = lt.panel ? lt.i : ltPos(list, lt.now);
     if (!list.length) return;
     lt.grid = { row: Math.max(0, at), t: now, start: ltFloor(now), group: lt.panel ? lt.g : lt.pg, cells: {} };
@@ -3761,7 +3780,7 @@
     el.className = 'ltv-alert is-on';
   }
   /* ---------- search (0.80.21) ----------
-     The Search button, right of the group tabs (and of Recordings), opens the on-screen keyboard. The
+     The Search button, at the left end of the row before Recordings and the group tabs, opens the on-screen keyboard. The
      text is looked for in the channels' names and in the programme guide's titles from now on, without
      regard to accents or capitals; channels come first, then programmes by their start. OK on a channel
      or a programme on now watches it; on one to come it offers a reminder and recording (or sets the
@@ -3857,7 +3876,7 @@
       + (f.opts.length ? '<div class="ltf-list">' + rows + '</div>' : '<p class="ltf-empty">' + esc(T(!f.q ? 'Type a channel’s name or a programme’s title.' : FI.guide().state === 'loading' ? 'Nothing found yet: the programme guide is still being read.' : 'No channel or programme with this in its name.')) + '</p>') + '</div>');
     if (!el._on) { el._on = true; el.className = 'ltv-find is-on'; }
   }
-  /* The Search button: a round one right of the group tabs, before Recordings. */
+  /* The Search button: a round one at the left end of the row, before Recordings and the groups. */
   var ltFindBtnEl = null;
   function ltFindButton() {
     if (!ltFindBtnEl) { ltFindBtnEl = document.createElement('span'); ltFindBtnEl.setAttribute('data-z', 'ltfindbtn'); ltFindBtnEl.setAttribute('data-action', 'livetv.search'); ltPanel.appendChild(ltFindBtnEl); }
@@ -5448,9 +5467,9 @@
       if (lt.col === 'recbtn' && !recOn()) lt.col = 'channels';
       ltPanel.className = 'ltv-panel' + (groupsCol ? ' has-groups' : '') + (recOn() ? ' has-recbtn' : '') + ' at-' + lt.col + (lt.menu ? ' has-menu' : '');
       ltGroupsEl.hidden = !groupsCol;
-      if (groupsCol) ltTabs(gs);
       ltRecButton();
       ltFindButton();
+      if (groupsCol) ltTabs(gs);
       chans = ltColumn(ltChansEl);
       setHTML(chans.head, esc(g.name) + '<span>' + esc(g.list.length ? T('{0} of {1}', lt.i + 1, g.list.length) : '') + '</span>');
       shown = []; recUrls = ltRecUrls();
@@ -5493,8 +5512,8 @@
     ltFitHints(hint);
     if (ltNoteEl) { setHTML(ltNoteEl, esc(lt.note || '')); ltNoteEl.className = 'ltv-note' + (lt.note ? ' is-on' : ''); }
   }
-  /* Recordings' own button, right of the group tabs (◀ ▶ from the last tab, ▲ from the first channel
-     when there are no tabs). */
+  /* Recordings' own button, after Search at the left end of the row (◀ from the first tab, ▶ from
+     Search). */
   function ltRecButton() {
     var n = recOn() ? REC.count() : 0, live = recOn() && REC.list().some(function (o) { return o.kind === 'rec'; });
     if (!recOn()) { if (ltRecBtnEl) ltRecBtnEl.className = 'ltv-recbtn'; return; }
@@ -5505,17 +5524,25 @@
   /* Beside the focused channel row. */
   /* The group tabs in one row; the row slides so the chosen tab stays in view. */
   function ltTabs(gs) {
-    var row, sel, x, w, view;
-    setHTML(ltGroupsEl, '<div class="ltv-tabrow">' + gs.map(function (g, i) {
+    var row, sel, x, w, view, x0 = recOn() && ltRecBtnEl && ltRecBtnEl.offsetWidth ? ltRecBtnEl.offsetLeft + ltRecBtnEl.offsetWidth + 22 : 96 + 60 + 22;
+    /* The groups start after Search and Recordings and reach the panel's right edge. */
+    ltGroupsEl.style.marginLeft = (x0 - 96) + 'px'; ltGroupsEl.style.width = (1500 - x0) + 'px';
+    setHTML(ltGroupsEl, '<div class="ltv-tabview"><div class="ltv-tabrow">' + gs.map(function (g, i) {
       return '<span class="ltv-tab' + (i === lt.g ? ' is-sel' : '') + (i === lt.g && lt.col === 'tabs' ? ' is-focus' : '') + (i === lt.pg && lt.now >= 0 ? ' is-now' : '') + (g.key === 'fav' ? ' is-fav' : '') + (i === lt.g && lt.moving ? ' is-moving' : '') + '" data-z="ltgroup" data-i="' + i + '" data-action="livetv.group.' + i + '">'
-        + (g.key === 'fav' ? LT_ICON.star : g.key === 'hidden' ? LT_ICON.hidden : '') + (i === lt.g && lt.moving ? '<span class="ltv-arrow">◀</span>' : '') + '<b class="ltv-name">' + esc(g.name) + '</b><i class="ltv-count">' + g.list.length + '</i>' + (i === lt.g && lt.moving ? '<span class="ltv-arrow">▶</span>' : '') + '</span>';
-    }).join('') + '</div>');
-    row = ltGroupsEl.firstChild; sel = row && row.children[lt.g];
+        + (g.key === 'fav' ? LT_ICON.star : g.key === 'hidden' ? LT_ICON.hidden : g.key === 'down' ? '<span class="ltv-mark is-down">!</span>' : '') + (i === lt.g && lt.moving ? '<span class="ltv-arrow">◀</span>' : '') + '<b class="ltv-name">' + esc(g.name) + '</b><i class="ltv-count">' + g.list.length + '</i>' + (i === lt.g && lt.moving ? '<span class="ltv-arrow">▶</span>' : '') + '</span>';
+    }).join('') + '</div></div>');
+    row = ltTabRow(); sel = row && row.children[lt.g];
     if (!sel) return;
-    x = sel.offsetLeft; w = sel.offsetWidth; view = ltGroupsEl.clientWidth || 1400;
-    lt.tabX = clamp(lt.tabX || 0, Math.max(0, x + w - view + 40), Math.max(0, x - 40));
+    /* Positions inside the row; the focused tab keeps clear of the faded edges (130 px), and the row
+       stops where its ends are. */
+    x = sel.offsetLeft; w = sel.offsetWidth; view = row.parentNode.clientWidth || 1100;
+    lt.tabX = clamp(lt.tabX || 0, Math.max(0, x + w - view + 130), Math.max(0, x - 130));
+    lt.tabX = clamp(lt.tabX, 0, Math.max(0, row.scrollWidth - view));
     row.style.transform = 'translate3d(' + (-lt.tabX) + 'px,0,0)';
+    /* More tabs out of sight: the edge fades and an arrow says which way (0.80.39). */
+    ltGroupsEl.className = 'ltv-tabs' + (lt.tabX > 0 ? ' has-before' : '') + (row.scrollWidth - lt.tabX > view + 1 ? ' has-after' : '');
   }
+  function ltTabRow() { var v = ltGroupsEl && ltGroupsEl.firstChild; return v && v.firstChild; }
   function ltRenderMenu(gs, groupsCol) {
     var g, n, first, items;
     if (!ltMenuEl) return;
@@ -5523,9 +5550,9 @@
     g = gs[lt.g]; n = g.list[lt.i];
     if (lt.menu.tab) {
       items = ltTabItems();
-      first = ltGroupsEl.firstChild && ltGroupsEl.firstChild.children[lt.g];
+      first = ltTabRow() && ltTabRow().children[lt.g];
       ltMenuEl.style.top = (56 + 60 + 14) + 'px';
-      ltMenuEl.style.left = clamp(96 + (first ? first.offsetLeft : 0) - (lt.tabX || 0), 96, 1920 - 96 - 640) + 'px';
+      ltMenuEl.style.left = clamp(ltGroupsEl.offsetLeft + ltGroupsEl.firstChild.offsetLeft + (first ? first.offsetLeft : 0) - (lt.tabX || 0), 96, 1920 - 96 - 640) + 'px';
     } else {
     first = clamp(lt.i - Math.floor(LT_ROWS / 2), 0, Math.max(0, g.list.length - LT_ROWS));
     items = ltMenuItems(n);

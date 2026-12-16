@@ -1821,8 +1821,7 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-tab.is-fav .ltv-ico{color:#f3c64d}
 .ltv-tab.is-sel{opacity:1;background:rgba(246,241,231,.2)}
 .ltv-tab.is-focus{opacity:1;background:var(--lt-focus);box-shadow:var(--lt-focus-edge)}
-.ltv-panel.has-recbtn .ltv-tabs{width:1060px}
-.ltv-recbtn{display:none;position:absolute;left:1240px;top:56px;align-items:center;gap:12px;height:60px;padding:0 24px;box-sizing:border-box;border-radius:30px;background:rgba(229,72,77,.14);box-shadow:inset 0 0 0 1.5px rgba(229,72,77,.45);font-size:26px;white-space:nowrap}
+.ltv-recbtn{display:none;position:absolute;left:168px;top:56px;align-items:center;gap:12px;height:60px;padding:0 24px;box-sizing:border-box;border-radius:30px;background:rgba(229,72,77,.14);box-shadow:inset 0 0 0 1.5px rgba(229,72,77,.45);font-size:26px;white-space:nowrap}
 .ltv-recbtn.is-on{display:flex}
 .ltv-recbtn .ltv-ico{width:24px;height:24px;margin:0;color:#f0575c}
 .ltv-recbtn .ltv-name{font-weight:600}
@@ -2128,8 +2127,7 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-q.is-sleep .ltv-ico{width:20px;height:20px;color:#c9c2ff}
 .ltv-sleep .lta-copy p .ltv-ico{color:#c9c2ff}
 /* Search (0.80.21): a round button right of the group tabs, before Recordings, and its results. */
-.ltv-findbtn{display:flex;position:absolute;left:1240px;top:56px;width:60px;height:60px;align-items:center;justify-content:center;border-radius:30px;background:rgba(246,241,231,.08);box-sizing:border-box}
-.ltv-panel.has-recbtn .ltv-findbtn{left:1168px}
+.ltv-findbtn{display:flex;position:absolute;left:96px;top:56px;width:60px;height:60px;align-items:center;justify-content:center;border-radius:30px;background:rgba(246,241,231,.08);box-sizing:border-box}
 .ltv-findbtn .ltv-ico{width:28px;height:28px;margin:0}
 .ltv-findbtn.is-focus{background:var(--lt-focus);box-shadow:var(--lt-focus-edge)}
 .ltp-findico{display:flex;align-items:center;justify-content:center}
@@ -2204,3 +2202,15 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .lrs-key.is-rec{background:#e5484d}
 .lrs-key.is-other{background:rgba(246,241,231,.55)}
 .lrv-space.is-none{font-size:20px;opacity:.6;max-width:460px;white-space:normal;text-align:right}
+/* The row of groups after Search and Recordings (0.80.39): a thin line before it, and where tabs are out of
+   sight the row fades out (a mask, so the video behind the panel shows through) under an arrow. */
+.ltv-tabs{box-sizing:border-box;padding-left:20px;border-left:2px solid rgba(246,241,231,.16)}
+.ltv-tabview{position:relative;height:60px;overflow:hidden}
+.ltv-tabs.has-before .ltv-tabview{-webkit-mask-image:linear-gradient(90deg,transparent 0,transparent 24px,#000 130px);mask-image:linear-gradient(90deg,transparent 0,transparent 24px,#000 130px)}
+.ltv-tabs.has-after .ltv-tabview{-webkit-mask-image:linear-gradient(270deg,transparent 0,transparent 24px,#000 130px);mask-image:linear-gradient(270deg,transparent 0,transparent 24px,#000 130px)}
+.ltv-tabs.has-before.has-after .ltv-tabview{-webkit-mask-image:linear-gradient(90deg,transparent 0,transparent 24px,#000 130px,#000 calc(100% - 130px),transparent calc(100% - 24px));mask-image:linear-gradient(90deg,transparent 0,transparent 24px,#000 130px,#000 calc(100% - 130px),transparent calc(100% - 24px))}
+.ltv-tabs::before,.ltv-tabs::after{position:absolute;top:0;width:30px;height:60px;z-index:1;display:none;align-items:center;justify-content:center;font-size:44px;line-height:1;color:#f6f1e7;opacity:.85;pointer-events:none}
+.ltv-tabs::before{content:'\2039';left:18px}
+.ltv-tabs::after{content:'\203A';right:-2px}
+.ltv-tabs.has-before::before,.ltv-tabs.has-after::after{display:flex}
+.ltv-tab .ltv-mark.is-down{width:22px;height:22px;font-size:15px;margin:0}

@@ -2284,6 +2284,42 @@ try {
     await act('livetv.sort');
     check('…and change it', (await saved()).sort === 'list' && await current.evaluate(() => /Channel order: As in the playlist/.test(document.querySelector('[data-action="livetv.sort"]').textContent)));
   });
+  await run('Live TV: Search and Recordings at the left, then the groups; a row longer than the screen shows there is more', async () => {
+    await page();
+    const H = { 'Access-Control-Allow-Origin': '*' }, lines = ['#EXTM3U'];
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: 'window.webapis = { avplay: { open() {}, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener() {}, setStreamingProperty() {}, setBufferingParam() {}, play() {}, pause() {}, stop() {}, close() {} } };' }));
+    for (let i = 1; i <= 16; i++) lines.push('#EXTINF:-1 group-title="Sample group ' + i + '",Channel ' + i, 'http://many.example/live/' + i + '.m3u8');
+    await current.route('http://many.example/**', route => route.request().url().endsWith('/list.m3u8') ? route.fulfill({ headers: H, contentType: 'text/plain', body: lines.join('\n') + '\n' })
+      : route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\ns.ts\n' }));
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://many.example/list.m3u8', last: '' }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    await current.evaluate(() => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 405, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 405, bubbles: true })); });
+    await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
+    const look = () => current.evaluate(() => { const v = document.querySelector('.ltv-tabs'), r = v.getBoundingClientRect(), f = document.querySelector('.ltv-findbtn').getBoundingClientRect(), b = document.querySelector('.ltv-recbtn.is-on'), t = document.querySelector('.ltv-tab.is-focus') || document.querySelector('.ltv-tab.is-sel'), tr = t.getBoundingClientRect();
+      return { before: v.classList.contains('has-before'), after: v.classList.contains('has-after'), left: r.left, right: r.right, find: f.right, rec: b ? b.getBoundingClientRect().right : 0, tab: t.textContent, last: t === [...document.querySelectorAll('.ltv-tab')].pop(), tabIn: tr.left >= r.left - 1 && tr.right <= r.right + 1, focus: (document.querySelector('.ltv-tab.is-focus,.ltv-findbtn.is-focus,.ltv-recbtn.is-focus') || {}).className || '' }; });
+    let l = await look();
+    check('The groups start after the Search (and Recordings) button, and reach the right of the panel', l.left > l.find && l.left > l.rec && l.right > 1400, l);
+    check('At the start of a long row it shows only that more is to the right', !l.before && l.after, l);
+    await current.waitForTimeout(400); await current.screenshot({ path: out + 'livetv-tabs-start.png' });
+    await nav('up');
+    for (let i = 0; i < 8; i++) await nav('right');
+    await current.waitForTimeout(400);
+    await current.screenshot({ path: out + 'livetv-tabs-middle.png' });
+    check('In the middle it shows both ways', (await look()).before && (await look()).after && (await look()).tabIn, await look());
+    for (let i = 0; i < 12; i++) await nav('right');
+    await current.waitForTimeout(400);
+    l = await look();
+    check('At the end of the row it shows that more is to the left, the focused tab whole on screen', l.before && !l.after && l.last && l.tabIn, l);
+    await current.screenshot({ path: out + 'livetv-tabs-more.png' });
+    for (let i = 0; i < 30 && !/ltv-findbtn/.test((await look()).focus); i++) await nav('left');
+    l = await look();
+    check('Left along the row reaches Recordings (when there is one) and Search at the left end', /ltv-findbtn/.test(l.focus) && !l.before, l);
+    await nav('right');
+    l = await look();
+    check('Right from the buttons goes back to the first group', /ltv-(recbtn|tab)/.test(l.focus), l);
+  });
+
   await run('Live TV: a channel whose server does not answer gets a ! in the channel list and the guide, and says so at once', async () => {
     await page({ upCheck: true });
     /* A stand-in AVPlay: Glitch One never plays (its server answers, the player gives up); Dead One only
@@ -2329,12 +2365,24 @@ try {
     await nav('ok'); await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-row.is-focus'));
     r = await rows();
     check('A channel the player gave up on gets a ! too, with when, though its server answers', by('Glitch One').down && /^Did not play at \d?\d:\d\d \(InvalidAccessError\)$/.test(by('Glitch One').line), r);
+    /* Opened again, the channels that do not answer have a group of their own at the end, out of the others;
+       the one playing stays where it is. */
+    const tabs = () => current.evaluate(() => [...document.querySelectorAll('.ltv-tab')].map(t => t.querySelector('.ltv-name').textContent + ':' + ((t.querySelector('.ltv-count') || {}).textContent || '') + (t.querySelector('.ltv-mark.is-down') ? '!' : '')));
+    let tb = await tabs();
+    check('The channels that do not answer get a Not answering group of their own, with a !', tb.some(x => /^Not answering:2!$/.test(x)) && /^Not answering/.test(tb[tb.length - 1]), tb);
+    check('All channels no longer lists them; the one playing stays', same(r.map(x => x.name), ['Good One', 'Glitch One']), r);
+    await nav('up', 'right');
+    await current.waitForFunction(() => /Not answering/.test((document.querySelector('.ltv-tab.is-focus') || {}).textContent || ''));
+    r = await rows();
+    check('The Not answering group holds them, each with its !', same(r.map(x => x.name + (x.down ? ' !' : '')), ['Dead One !', 'Broken One !']), r);
+    await current.screenshot({ path: out + 'livetv-down-group.png' });
+    await nav('left');
     /* The guide marks them too, and names it beside the focused channel. */
     await nav('back'); await current.waitForTimeout(300);
     await key(458);
     await current.waitForFunction(() => document.querySelector('.ltv-grid .ltg-row'));
     const g = await current.evaluate(() => [...document.querySelectorAll('.ltg-row')].map(x => x.querySelector('.ltg-ch .ltv-name').textContent + (x.querySelector('.ltg-ch .ltv-mark.is-down') ? ' !' : '')));
-    check('The guide marks the same channels with a !', same(g, ['Good One', 'Dead One !', 'Broken One !', 'Glitch One !']), g);
+    check('The guide shows the group playing from: the one playing is marked with a !, the ones that do not answer are in their own group', same(g, ['Good One', 'Glitch One !']), g);
     await current.waitForFunction(() => /Did not play at|Not answering at/.test((document.querySelector('.ltg-info .ltg-live.is-down') || {}).textContent || ''));
     check('Beside the focused channel the guide says when it did not play', /^Did not play at \d?\d:\d\d/.test(await current.evaluate(() => document.querySelector('.ltg-info .ltg-live.is-down').textContent)));
     await current.screenshot({ path: out + 'livetv-down-guide.png' });
@@ -2380,13 +2428,13 @@ try {
     await current.waitForFunction(() => FrameIPTV.guide().state === 'ready', null, { timeout: 15000 });
     /* Search: over Live TV, with its own keyboard; the channel plays on behind it. */
     await nav('up');
-    for (let i = 0; i < 4 && !(await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus'))); i++) await nav('right');
-    check('A round Search button sits right of the group tabs, with its hint', await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus .ltv-ico') && /Search channels and programmes/.test(document.querySelector('.ltv-hint').textContent)));
+    for (let i = 0; i < 40 && !(await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus'))); i++) await nav('left');
+    check('A round Search button sits at the left end, before Recordings and the group tabs, with its hint', await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus .ltv-ico') && /Search channels and programmes/.test(document.querySelector('.ltv-hint').textContent)));
     const type = async text => { for (const c of text) await act(c === ' ' ? 'kb.space' : 'kb.char.' + c.charCodeAt(0)); };
     const rows = () => current.evaluate(() => [...document.querySelectorAll('.ltv-find .ltf-row')].map(r => ({ name: r.querySelector('b').textContent, note: (r.querySelector('i') || {}).textContent || '', chan: r.classList.contains('is-chan'), focus: r.classList.contains('is-focus') })));
     const openFind = async () => {
       if (!(await current.evaluate(() => !!document.querySelector('.ltv.has-panel')))) await nav('ok');
-      for (let i = 0; i < 6 && !(await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus'))); i++) await nav('up');
+      for (let i = 0; i < 40 && !(await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus'))); i++) await nav(i ? 'left' : 'up');
       await nav('ok');
       await current.waitForFunction(() => document.querySelector('.ltv-find.is-on'));
       await act('kb.clear');
@@ -3670,7 +3718,7 @@ try {
     await nav('up'); await current.waitForTimeout(600);
     await nav('ok'); await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-row.is-focus'));
     await nav('up');
-    for (let i = 0; i < 8 && !(await current.evaluate(() => !!document.querySelector('.ltv-recbtn.is-focus'))); i++) await nav('right');
+    for (let i = 0; i < 40 && !(await current.evaluate(() => !!document.querySelector('.ltv-recbtn.is-focus'))); i++) await nav('left');
     await nav('ok');
     await current.waitForFunction(() => document.querySelector('.lrv'));
     await nav('ok'); await nav('ok');
@@ -4232,14 +4280,14 @@ try {
     check('The TV is asked to start HomeDeck 90 seconds before the episode to come, saying why (none for the one under way)', alarms.length === 1 && alarms[0].at === Math.floor(tomorrow / 1000) * 1000 - 90000 && alarms[0].id === 'AlexFrmH01.FrameHome'
       && alarms[0].data[0].key === 'homedeck.record', alarms);
     await nav('back');
-    /* Recordings has its own button in the channel list, right of the group tabs; not in a channel's options. */
+    /* Recordings has its own button at the left end of the row, after Search; not in a channel's options. */
     await nav('ok', 'right');
     const items = await current.evaluate(() => [...document.querySelectorAll('.ltv-menu.is-on .ltv-mi')].map(m => m.textContent));
     check('A channel’s options start with recording what is on, and do not hold Recordings', !items.some(x => /Recordings/.test(x)) && /^(Record: (Morning Show|Talk Hour|Quiz Night)|Stop recording)$/.test(items[0]), items);
     const recIcon = await current.evaluate(() => { const m = document.querySelector('.ltv-menu.is-on .ltv-mi'); return m ? !!m.querySelector('svg.ltv-rec') : false; });
     check('The record row shows the red record dot, not the hidden-channel eye', recIcon);
     await nav('left', 'left');
-    for (let i = 0; i < 8 && !(await current.evaluate(() => !!document.querySelector('.ltv-recbtn.is-focus'))); i++) await nav('right');
+    for (let i = 0; i < 40 && !(await current.evaluate(() => !!document.querySelector('.ltv-recbtn.is-focus'))); i++) await nav('left');
     const btn = await current.evaluate(() => ({ text: (document.querySelector('.ltv-recbtn.is-on.is-focus') || {}).textContent, hint: document.querySelector('.ltv-hint').textContent, live: !!document.querySelector('.ltv-recbtn.is-live') }));
     check('▶ from the last group tab reaches Recordings’ own button, with how many and a live dot while one records', btn.text === 'Recordings2' && btn.live && /OKOpen Recordings/.test(btn.hint), btn);
     await current.screenshot({ path: root + '.local/qa/recordings-button.png' });
