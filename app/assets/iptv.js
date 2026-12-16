@@ -1058,6 +1058,8 @@
     connected: function () { return !!(state.url || state.own.length); },
     hasPlaylist: function () { return !!state.url; },
     lists: lists, removeList: removeList, maxLists: MAX_LISTS,
+    /* An address typed on the TV (0.80.38): checked and kept as one sent from the phone. */
+    addText: function (text, onCode, done, more) { return received(String(text || ''), onCode || function () {}, done || function () {}, more || {}); },
     ownCount: function () { return state.own.length; },
     removeOwn: removeOwn,
     host: host, pair: pair, forget: forget, load: load,

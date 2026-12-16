@@ -1681,6 +1681,18 @@ try {
     await act('livetv.list.1');
     s = await st();
     check('OK again removes the playlist and its channels; the first keeps its own', same(s.lists, ['iptv.example:2*']) && same(s.names, ['Harbour News', 'City 24']) && !(s.saved.more || []).length, s);
+    /* Typed on the TV (0.80.38): the keyboard in its address mode, then the same checks. */
+    await act('livetv.type');
+    const kb = await current.evaluate(() => ({ view: ShoreQA.where().view, text: document.querySelector('.kb-text').textContent, quick: [...document.querySelectorAll('.kb-quick')].map(e => e.textContent), space: !!document.querySelector('.kb-space') }));
+    check('Type an address opens the keyboard in its address mode: https:// to begin with, its pieces on keys of their own, no space', kb.view === 'wifitype' && kb.text === 'https://' && same(kb.quick, ['https://', '/', '.', '.m3u', '.m3u8']) && !kb.space, kb);
+    await act('kb.clear');
+    await kbType('http:');
+    await act('kb.quick.1'); await act('kb.quick.1');
+    await kbType('two'); await act('kb.quick.2'); await kbType('example'); await act('kb.quick.1'); await kbType('list'); await act('kb.quick.4');
+    check('…typed with letters and those keys', await current.evaluate(() => document.querySelector('.kb-text').textContent) === 'http://two.example/list.m3u8');
+    await act('kb.ok');
+    await current.waitForFunction(() => FrameIPTV.lists().length === 2, null, { timeout: 15000 });
+    check('Add checks it and keeps it beside the first, as one sent from the phone', same((await st()).lists, ['iptv.example:2*', 'two.example:3']));
   });
   await run('Live TV: several addresses from the phone are checked; only the chosen ones are kept, beside the playlist', async () => {
     await page();

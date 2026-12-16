@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.37';
+  var APP_VERSION = '0.80.38';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -1422,6 +1422,7 @@
     else if (item.action === 'conn.bkk') openAppearance('bkk');
     else if (item.action === 'conn.livetv') openAppearance('livetv');
     else if (item.action === 'livetv.connect') openPair('livetv');
+    else if (item.action === 'livetv.type') livetvType();
     else if (item.action === 'livetv.open') openLiveTv();
     else if (item.action === 'livetv.refresh') livetvRefresh();
     else if (item.action === 'livetv.buffer') { FI.nextBuffer(); render(); }
@@ -2580,7 +2581,7 @@
     return T('No programme guide in the playlist');
   }
   function livetvSections() {
-    if (!liveOn()) return [{ id: 'livetv-connect', title: T('Live TV'), items: [{ action: 'livetv.connect', label: T('Add a playlist'), description: T('On your phone: the M3U address from your TV provider') }],
+    if (!liveOn()) return [{ id: 'livetv-connect', title: T('Live TV'), items: [{ action: 'livetv.connect', label: T('Add a playlist'), description: T('On your phone: the M3U address from your TV provider') }, livetvTypeItem()],
       reason: T('Watch the channels of an M3U playlist full screen. Use only playlists you are entitled to; HomeDeck brings no channels of its own.') }];
     return [
       { id: 'livetv-list', title: T('Playlist'), items: [
@@ -2589,6 +2590,7 @@
         FI.buffer() ? { action: 'livetv.buffer', ok: 'Change', label: T('Load ahead: {0} seconds', FI.buffer()), description: T('More rides out a slow server, but channels start later.') }
           : { action: 'livetv.buffer', ok: 'Change', label: T('Load ahead: automatic'), description: !SHIFT ? T('Channels start after 6 seconds.') : T('Channels start after 6 seconds; one whose server keeps sending late plays from the timeshift recording, about 30 seconds behind live ({0} so far).', FI.slowCount()) },
         { action: 'livetv.connect', label: T('Add from the phone'), description: T('Another playlist (up to {0}), or single channels. The TV checks them first.', FI.maxLists) },
+        livetvTypeItem(),
         SHIFT && SHIFT.supported() ? { action: 'livetv.shift', ok: 'Change', label: T(TB('Timeshift to a USB drive: {0}', 'Timeshift: {0}'), shiftName()), description: shiftLine() } : null,
         recOn() ? { action: 'livetv.reclate', ok: 'Change', label: T('Recordings go on after the end: {0} min', REC.late()), description: T('Programmes often run later than the guide says: 3, 15, 30 or 60 minutes. It applies to what records now too.') } : null,
         window.FrameUsbProbe ? { action: 'livetv.usbprobe', label: T(TB('USB timeshift test', 'Timeshift storage test')), description: T(TB('Whether this TV can record Live TV to a USB drive and play it back. Takes about a minute.', 'Whether this box can record Live TV to a USB drive or its own storage and play it back. Takes about a minute.')) } : null,
@@ -2634,6 +2636,23 @@
   if (SHIFT) SHIFT.onChange(function () { if (top().id === 'settings' || top().id === 'appearance' || (top().id === 'livetv' && (Date.now() < lt.banner || lt.paused))) render(); });
   function livetvRefresh() { FI.load(true, function () { render(); }); render(); }
   /* A new playlist puts the tile on Home (at the end), when there is room. */
+  /* ---------- an address typed on the TV (0.80.38) ----------
+     Without the phone and the relay: the keyboard in its address mode (no space; https://, /, . and
+     .m3u on keys of their own), then the same checks as an address sent from the phone. */
+  var URL_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/.?=&-_~%#+@!$*,;';
+  function livetvTypeItem() { return { action: 'livetv.type', label: T('Type an address on the TV'), description: T('Without the phone: a playlist or a channel, typed with the remote.') }; }
+  function livetvType() { push({ id: 'wifitype', field: 'lturl', draft: 'https://', chars: URL_CHARS, max: 400, quick: ['https://', '/', '.', '.m3u', '.m3u8'], f: {} }); }
+  function livetvTyped(t) {
+    var text = String(t.draft || '').trim();
+    if (!/^https?:\/\/[^\s\/.]+\.[^\s]+$/i.test(text)) { showToast(T('This does not look like an address: it starts with http:// or https://')); return; }
+    pop();
+    showToast(T('Checking the address…'));
+    FI.addText(text, function () {}, function (err) {
+      if (err === 'cancelled') return;
+      if (err) { showToast(T('Not added: {0}', livetvErrShort(err))); return; }
+      livetvAdded(); showToast(T('Added. Open Live TV to see the channels.'));
+    }, { review: function (r) { push({ id: 'ltreview', r: r, top: 0, f: { zone: 'list', i: 0, a: 0 } }); render(); } });
+  }
   function livetvAdded() {
     var c;
     ltCache.at = -1;
@@ -4996,9 +5015,9 @@
      saved, the action itself. Only the characters a field takes have keys. Up and Down go to the key
      nearest above or below. */
   var KB_ROWS = ['qwertzuiop', 'asdfghjkl', 'yxcvbnm'], KB_ACC = 'öüóőúéáűí';
-  function kbNew(chars, draft, cap) {
+  function kbNew(chars, draft, cap, quick) {
     var set = String(chars), up = /[A-Z]/.test(set);
-    return { chars: set, layer: 'abc', shift: !!(cap && up && !draft), once: !!(cap && up && !draft), r: 0, c: 0 };
+    return { chars: set, layer: 'abc', shift: !!(cap && up && !draft), once: !!(cap && up && !draft), r: 0, c: 0, quick: quick || null };
   }
   /* -> rows of keys: { kind: 'ch'|'shift'|'layer'|'space'|'del'|'clear'|'ok', ch, label, w } */
   function kbModel(st, ok) {
@@ -5014,6 +5033,8 @@
       if (digits && !symLayer) rows.push(digits.split('').map(function (ch) { return { kind: 'ch', ch: ch, label: ch, w: 1 }; }));
       KB_ROWS.concat([KB_ACC]).forEach(function (r) { row = r.split('').map(letter).filter(Boolean); if (row.length) rows.push(row); });
     }
+    /* Pieces typed often in this field (an address: https://, /, .), in a row of their own. */
+    if (st.quick && st.quick.length) rows.push(st.quick.map(function (q, i) { return { kind: 'quick', ch: q, label: q, w: q.length > 2 ? 2 : 1, qi: i }; }));
     if (st.layer === 'abc' && upper && lower) bottom.push({ kind: 'shift', label: '⇧', w: 1.5 });
     if (symLayer && (lower || upper)) bottom.push({ kind: 'layer', label: st.layer === 'sym' ? 'ABC' : '?123', w: 1.5 });
     if (has(' ')) bottom.push({ kind: 'space', label: T('Space'), w: 3 });
@@ -5046,6 +5067,7 @@
     if (key.kind === 'ok') return { text: text, ok: true };
     if (max && text.length >= max) return { text: text };
     if (key.kind === 'space') return { text: text + ' ' };
+    if (key.kind === 'quick') return { text: (text + key.ch).slice(0, max || 1000) };
     if (st.once && /[A-Za-zÁÉÍÓÖŐÚÜŰáéíóöőúüű]/.test(key.ch)) { st.shift = false; st.once = false; }
     return { text: text + key.ch };
   }
@@ -5059,7 +5081,7 @@
     st.r = clamp(st.r, 0, rows.length - 1); st.c = clamp(st.c, 0, rows[st.r].length - 1);
     return '<div class="kb">' + rows.map(function (row, r) {
       return '<div class="kb-row">' + row.map(function (k, c) {
-        var w = Math.round(k.w * unit + (k.w - 1) * gap), action = k.kind === 'ch' ? 'kb.char.' + k.ch.charCodeAt(0) : 'kb.' + k.kind;
+        var w = Math.round(k.w * unit + (k.w - 1) * gap), action = k.kind === 'ch' ? 'kb.char.' + k.ch.charCodeAt(0) : k.kind === 'quick' ? 'kb.quick.' + k.qi : 'kb.' + k.kind;
         return '<span class="kb-key kb-' + k.kind + (focus && r === st.r && c === st.c ? ' is-focus' : '') + (k.kind === 'shift' && st.shift ? ' is-on' : '') + '" style="width:' + w + 'px" data-z="kb" data-i="' + (r * 100 + c) + '" data-action="' + action + '"'
           + (k.kind === 'del' ? ' aria-label="' + esc(T('Delete last')) + '"' : k.kind === 'shift' ? ' aria-label="' + esc(T('Capitals')) + '"' : '') + '>' + esc(k.label) + '</span>';
       }).join('') + '</div>';
@@ -5069,7 +5091,7 @@
     sheet: true,
     norm: function (t) {
       t.draft = typeof t.draft === 'string' ? t.draft : '';
-      if (!t.kb) t.kb = kbNew(t.chars || WIFI_CHARS, t.draft, t.field !== 'pass' && t.field !== 'bkpass' && t.field !== 'ssid');
+      if (!t.kb) t.kb = kbNew(t.chars || WIFI_CHARS, t.draft, t.field !== 'pass' && t.field !== 'bkpass' && t.field !== 'ssid' && t.field !== 'lturl', t.quick);
     },
     key: function (t, k) {
       var rows, r;
@@ -5089,7 +5111,7 @@
     }
   };
   /* The keyboard's action key: what this field does with the text. */
-  function wifiOk(t) { return T('Save'); }
+  function wifiOk(t) { return T(t.field === 'lturl' ? 'Add' : 'Save'); }
   function wifiSave(t) {
     if (t.field === 'group') { if (saveGroupName(t) === true) pop(); }
     else if (t.field === 'swname') { if (saveSwitchName(t)) pop(); }
@@ -5098,6 +5120,7 @@
     else if (t.field === 'lttab') { ltSaveTabName(t); pop(); }
     else if (t.field === 'ltset') { if (ltSaveSet(t)) pop(); }
     else if (t.field === 'bkpass') commitBkPass(t);
+    else if (t.field === 'lturl') livetvTyped(t);
     else if (saveWifiDraft(t.field, t.draft)) pop();
   }
 
@@ -5638,6 +5661,7 @@
   }
   function wifiDraftDisplay(t) {
     if (t.field === 'pass' || t.field === 'bkpass') return t.draft ? Array(t.draft.length + 1).join('•') : T(t.field === 'bkpass' ? 'Choose a pass-phrase' : 'No password');
+    if (t.field === 'lturl') return !t.draft ? T('https://…') : t.draft.length > 56 ? '…' + t.draft.slice(-55) : t.draft;
     if (t.field === 'group') return t.draft || T('Group name');
     if (t.field === 'swname') return t.draft || T('Name on Home');
     if (t.field === 'ltname') return t.draft || T('The playlist’s name: {0}', (FI.channel(t.target) || {}).orig || '');
@@ -7194,7 +7218,7 @@
       /* Opened from a callback (the backup's pass-phrase), it can be drawn before its first key. */
       if (!t.kb) V.wifitype.norm(t);
       rows = kbModel(t.kb, wifiOk(t));
-      setHTML(el.title, T(t.field === 'ssid' ? 'Network name' : t.field === 'group' ? 'Group name' : t.field === 'swname' ? 'Name on Home' : t.field === 'calname' ? 'Calendar name' : t.field === 'ltname' ? 'Channel name' : t.field === 'lttab' || t.field === 'ltset' ? 'Group name' : t.field === 'bkpass' ? (t.bkmode === 'import' ? 'Pass-phrase of this backup' : 'Pass-phrase for this backup') : 'Password'));
+      setHTML(el.title, T(t.field === 'ssid' ? 'Network name' : t.field === 'group' ? 'Group name' : t.field === 'swname' ? 'Name on Home' : t.field === 'calname' ? 'Calendar name' : t.field === 'ltname' ? 'Channel name' : t.field === 'lturl' ? 'Playlist or channel address' : t.field === 'lttab' || t.field === 'ltset' ? 'Group name' : t.field === 'bkpass' ? (t.bkmode === 'import' ? 'Pass-phrase of this backup' : 'Pass-phrase for this backup') : 'Password'));
       setHTML(el.value, '<span class="kb-field"><span class="kb-text' + (t.draft ? '' : ' is-hint') + '">' + esc(wifiDraftDisplay(t)) + '</span><span class="kb-caret"></span></span>');
       setHTML(el.chars, kbHtml(t.kb, rows, true, 96, 10));
       setHTML(el.acts, '<span class="kb-hints"><span><span class="remote-key">OK</span>' + esc(T('Type it')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Cancel')) + '</span>'
