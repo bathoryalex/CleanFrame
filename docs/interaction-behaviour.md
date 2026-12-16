@@ -785,6 +785,17 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.41
+
+- **Metro Settings pages use the screen.** The pivot stays; under it:
+  - Pages without the Home preview (Connections, System, Live TV, Alexa…) have a wider list (860 px) and, on the right, a panel about the focused row: its name in large type, its value in a capsule, and its whole description. The rows leave a long description out (it is in the panel), so they are one line each; a section's note stays under its rows.
+  - Pages with the Home preview (Background, Layout, Style, Date and time) have a wider list (760 px), the preview beside it.
+  - A choice shows as a capsule at the right of its row; a short value (*Not connected*, a version) at the right too.
+  - The small values are a soft cream (the colour of the other quiet text) instead of blue, focused a warm grey; the bar under the current page name is cream too, and so is *Add*/*Remove* in a focused row of Apps on Home. Colour is left to states (the green dot of a connection).
+  - A pivot wider than the screen moves so the current page shows, and fades at the end where more is out of sight.
+- **The keyboard is centred.** The title, the field, the keys and the hints are on one centre line. Delete, Clear all and the action key (*Save*, *Add*…) are in a column at the right of the first three rows of keys, the action key light; the bottom row keeps Shift, ?123, Space (and *TV keyboard* for an address). The quick pieces of an address (*https://*, */*, *.m3u8*…) are capsules above the keys, under the field; the focus starts on the first letter. Up and Down go by where the keys are drawn. The small keyboard of Live TV's Search is as it was.
+- Checked in the browser. Not checked on the TV or the box.
+
 ## 0.80.40
 
 - **Favourites too.** A channel that does not answer leaves Favourites as well, like every other group, and waits under *Not answering*.

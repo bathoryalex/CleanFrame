@@ -699,6 +699,15 @@ try {
     await kbType('Nap');
     await current.waitForTimeout(150);
     await current.screenshot({ path: root + '.local/qa/keyboard.png' });
+    /* 0.80.41: centred, with Delete, Clear all and the action key in a column at the right. */
+    const kbl = await current.evaluate(() => { const r = e => e.getBoundingClientRect(), keys = [...document.querySelectorAll('.kb-key')], side = keys.filter(k => k.classList.contains('kb-side')), kb = r(document.querySelector('.kb')), W = document.documentElement.clientWidth;
+      return { side: side.map(k => k.getAttribute('data-action')), apart: Math.min(...side.map(k => r(k).left)) > Math.max(...keys.filter(k => !k.classList.contains('kb-side')).map(k => r(k).right)), centred: Math.abs(kb.left - (W - kb.right)) < 40,
+        bottom: [...document.querySelectorAll('.kb-row:last-child .kb-key')].map(k => k.getAttribute('data-action')) }; });
+    check('The keyboard is centred; Delete, Clear all and Save are in a column at the right, not in the bottom row', same(kbl.side, ['kb.del', 'kb.clear', 'kb.ok']) && kbl.apart && kbl.centred && !kbl.bottom.some(a => /kb\.(del|clear|ok)$/.test(a)), kbl);
+    const kf = () => current.evaluate(() => (document.querySelector('.kb-key.is-focus') || {}).getAttribute('data-action'));
+    const walk = [];
+    for (const k of ['right', 'down', 'down', 'left', 'right', 'up']) { await nav(k); walk.push(await kf()); }
+    check('Right from the last letter of the top row reaches Delete; Down goes down the column; Left goes back to the letters', walk[0] === 'kb.del' && walk[1] === 'kb.clear' && walk[2] === 'kb.ok' && /^kb\.char\./.test(walk[3]) && walk[4] === 'kb.ok' && walk[5] === 'kb.clear', walk);
     await kbType('pali');
     check('After the first letter it types small ones, and the keyboard has Hungarian letters', await current.evaluate(() => !document.querySelector('.kb-shift.is-on') && ['á', 'ő', 'ű'].every(c => !!document.querySelector('[data-action="kb.char.' + c.charCodeAt(0) + '"]'))));
     await act('kb.ok');
@@ -1202,6 +1211,22 @@ try {
     check('Back returns to the overview with the page you ended on focused', (await state()).view === 'settings' && await at() === 'typography', await state());
     await current.evaluate(() => ShoreQA.activate('settings.group.system')); await current.waitForTimeout(200);
     check('The System pivot reads like the tiles: System, then Connections', same(await current.evaluate(() => [...document.querySelectorAll('.pivot-item')].map(e => e.textContent)), ['System', 'Connections']));
+    /* 0.80.41: the pages use the screen; the small values are a soft cream, not blue. */
+    await group('connections'); await current.waitForTimeout(300);
+    const pane = () => current.evaluate(() => { const d = document.getElementById('appearanceDetail'), rows = document.querySelector('#appearance .appearance-rows').getBoundingClientRect(), r = d.getBoundingClientRect(), f = document.querySelector('#appearance .set-row.is-focus');
+      return { title: (d.querySelector('.sd-title') || {}).textContent || '', value: (d.querySelector('.sd-value') || {}).textContent || '', body: (d.querySelector('.sd-body') || {}).textContent || '', shown: getComputedStyle(d).display !== 'none' && r.width > 600,
+        right: r.left > rows.right, rowsW: Math.round(rows.width), focus: f ? f.querySelector('.set-label').textContent : '', bar: getComputedStyle(document.querySelector('.pivot-bar')).backgroundColor,
+        values: [...document.querySelectorAll('#appearance .set-row:not(.is-focus) .set-value')].map(e => getComputedStyle(e).color) }; });
+    let pn = await pane();
+    check('A page without the Home preview: a wider list, and on the right a panel about the focused row', pn.shown && pn.right && pn.rowsW >= 850 && pn.title === pn.focus && pn.title === 'Alexa' && pn.value === 'Not connected', pn);
+    check('The small values are a soft cream, and so is the bar under the page name', pn.values.length > 2 && pn.values.every(c => c === 'rgba(246, 241, 231, 0.62)') && pn.bar === 'rgb(246, 241, 231)', pn);
+    await nav('down');
+    pn = await pane();
+    check('The panel follows the focus', pn.title === 'Spotify', pn);
+    await group('typography'); await current.waitForTimeout(300);
+    const sel = await current.evaluate(() => { const row = document.querySelector('#appearance .set-select'), v = row.querySelector('.set-value'), l = row.querySelector('.set-label');
+      return { pill: v.getBoundingClientRect().left > l.getBoundingClientRect().right && parseFloat(getComputedStyle(v).borderRadius) > 20, panel: getComputedStyle(document.getElementById('appearanceDetail')).display, scene: document.querySelector('.scene').getBoundingClientRect().left > document.querySelector('#appearance .appearance-rows').getBoundingClientRect().right }; });
+    check('Beside the Home preview a choice shows as a capsule at the right of its row, and no panel', sel.pill && sel.panel === 'none' && sel.scene, sel);
     await nav('back'); await current.waitForTimeout(200);
     await current.evaluate(() => ShoreQA.activate('settings.group.typography')); await current.waitForTimeout(200); await act('choice.settingsLook.original'); await scene('settings'); await current.waitForTimeout(300);
     check('Original brings back the three columns of cards', await current.evaluate(() => /is-columns/.test(document.querySelector('.settings-grid').className) && !document.querySelector('.metro-tile')));

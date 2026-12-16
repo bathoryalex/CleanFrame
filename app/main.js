@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.40';
+  var APP_VERSION = '0.80.41';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -1242,7 +1242,7 @@
      it. Above it, on Apps on Home, a SETTINGS label in the place where the Back row is on the other pages. */
   var pivotHead = null;
   function renderPivotHead(t) {
-    var cur = null, list, key, strip, items, bar, el, i;
+    var cur = null, list, key, strip, items, bar, el, i, at = null, view, wide, shift, mask;
     if (!pivotHead) {
       pivotHead = document.createElement('div'); pivotHead.className = 'pivot-head'; pivotHead.setAttribute('aria-hidden', 'true');
       pivotHead.innerHTML = '<span class="pivot-label"></span><span class="pivot-strip"></span>';
@@ -1263,8 +1263,15 @@
     for (i = 0; i < items.length; i++) {
       el = items[i];
       el.className = 'pivot-item' + (el.getAttribute('data-id') === cur ? ' is-current' : '');
-      if (el.getAttribute('data-id') === cur) bar.style.transform = 'translate3d(' + (el.offsetLeft + 4) + 'px,0,0)';
+      if (el.getAttribute('data-id') === cur) { bar.style.transform = 'translate3d(' + (el.offsetLeft + 4) + 'px,0,0)'; at = el; }
     }
+    /* A strip wider than the screen moves so the current page shows, and fades where more is out of sight
+       (0.80.41). */
+    view = 1920 - 132 - 60; wide = strip.scrollWidth; shift = 0;
+    if (at && wide > view) shift = clamp(at.offsetLeft + at.offsetWidth - view + 160, 0, wide - view);
+    strip.style.transform = shift ? 'translate3d(' + (-shift) + 'px,0,0)' : '';
+    mask = wide > view ? 'linear-gradient(90deg,' + (shift > 0 ? 'transparent ' + shift + 'px,#000 ' + (shift + 140) + 'px,' : '#000 0,') + (wide - shift > view + 1 ? '#000 ' + (shift + view - 160) + 'px,transparent ' + (shift + view) + 'px' : '#000 100%') + ')' : '';
+    strip.style.webkitMaskImage = mask; strip.style.maskImage = mask;
     pivotHead.className = 'pivot-head is-on' + (t.id === 'editor' ? ' has-label' : '');
   }
   var DETAIL_NAMES = { editor: 'Apps on Home', calendar: 'Calendar', background: 'Background', layout: 'Layout', typography: 'Style', focus: 'Style', rotation: 'Rotation', region: 'Date and time', wifiqr: 'Wifi QR code settings', alexa: 'Alexa', spotify: 'Spotify', kifli: 'Kifli', bkk: 'BKK departures', livetv: 'Live TV', connections: 'Connections', dateinfo: 'Date details', system: 'System' };
@@ -5061,7 +5068,8 @@
       KB_ROWS.concat([KB_ACC]).forEach(function (r) { row = r.split('').map(letter).filter(Boolean); if (row.length) rows.push(row); });
     }
     /* Pieces typed often in this field (an address: https://, /, .), in a row of their own. */
-    if (st.quick && st.quick.length) rows.push(st.quick.map(function (q, i) { return { kind: 'quick', ch: q, label: q, w: q.length > 2 ? 2 : 1, qi: i }; }));
+    /* With the column at the right they are capsules above the keys, under the field. */
+    if (st.quick && st.quick.length) rows[st.side ? 'unshift' : 'push'](st.quick.map(function (q, i) { return { kind: 'quick', ch: q, label: q, w: q.length > 2 ? 2 : 1, qi: i }; }));
     if (st.layer === 'abc' && upper && lower) bottom.push({ kind: 'shift', label: '⇧', w: 1.5 });
     if (symLayer && (lower || upper)) bottom.push({ kind: 'layer', label: st.layer === 'sym' ? 'ABC' : '?123', w: 1.5 });
     if (has(' ')) bottom.push({ kind: 'space', label: T('Space'), w: 3 });
@@ -5070,9 +5078,25 @@
     if (st.native) bottom.push({ kind: 'native', label: T('TV keyboard'), w: 2.5 });
     if (ok) bottom.push({ kind: 'ok', label: ok, w: 2 });
     rows.push(bottom);
+    if (st.side) kbSide(rows);
     return rows;
   }
-  function kbCentre(row, c) { var x = 0, i; for (i = 0; i < c; i++) x += row[i].w; return x + row[c].w / 2; }
+  /* The full-screen keyboard (0.80.41): Delete, Clear all and the action key leave the bottom row for a
+     column of their own at the right of the first three rows of keys; the rows are centred, and Up and
+     Down go by where the keys are drawn. */
+  function kbSide(rows) {
+    var bottom = rows[rows.length - 1], side = bottom.filter(function (k) { return k.kind === 'del' || k.kind === 'clear' || k.kind === 'ok'; }), at = 0, i, main = 0, w;
+    for (i = 0; i < rows.length - 1 && at < side.length; i++) if (rows[i][0] && rows[i][0].kind === 'ch') { side[at].side = true; side[at].w = 2.6; rows[i].push(side[at]); at++; }
+    rows[rows.length - 1] = bottom.filter(function (k) { return !k.side; });
+    rows.forEach(function (row) { w = 0; row.forEach(function (k) { if (!k.side) w += k.w; }); main = Math.max(main, w); });
+    rows.forEach(function (row) {
+      var x = 0; row.forEach(function (k) { if (!k.side) x += k.w; });
+      x = (main - x) / 2;
+      row.forEach(function (k) { if (k.side) k.x = main + 0.5 + k.w / 2; else { k.x = x + k.w / 2; x += k.w; } });
+    });
+    rows.main = main;
+  }
+  function kbCentre(row, c) { var x = 0, i; if (row[c].x !== undefined) return row[c].x; for (i = 0; i < c; i++) x += row[i].w; return x + row[c].w / 2; }
   /* Moves the focus; -> 'left' or 'right' when it would leave the keyboard there. */
   function kbMove(st, rows, d) {
     var row, x, best = 0, i, dist;
@@ -5108,20 +5132,26 @@
     for (i = 0; i < last.length; i++) if (last[i].kind === 'layer') st.c = i;
   }
   function kbHtml(st, rows, focus, unit, gap) {
+    var px = function (w) { return Math.round(w * unit + (w - 1) * gap); }, sideW = px(2.6);
     st.r = clamp(st.r, 0, rows.length - 1); st.c = clamp(st.c, 0, rows[st.r].length - 1);
-    return '<div class="kb">' + rows.map(function (row, r) {
-      return '<div class="kb-row">' + row.map(function (k, c) {
-        var w = Math.round(k.w * unit + (k.w - 1) * gap), action = k.kind === 'ch' ? 'kb.char.' + k.ch.charCodeAt(0) : k.kind === 'quick' ? 'kb.quick.' + k.qi : 'kb.' + k.kind;
-        return '<span class="kb-key kb-' + k.kind + (focus && r === st.r && c === st.c ? ' is-focus' : '') + (k.kind === 'shift' && st.shift ? ' is-on' : '') + '" style="width:' + w + 'px" data-z="kb" data-i="' + (r * 100 + c) + '" data-action="' + action + '"'
+    return '<div class="kb' + (rows.main ? ' has-side' : '') + '">' + rows.map(function (row, r) {
+      var main = '', side = '';
+      row.forEach(function (k, c) {
+        var action = k.kind === 'ch' ? 'kb.char.' + k.ch.charCodeAt(0) : k.kind === 'quick' ? 'kb.quick.' + k.qi : 'kb.' + k.kind;
+        var html = '<span class="kb-key kb-' + k.kind + (k.side ? ' kb-side' : '') + (focus && r === st.r && c === st.c ? ' is-focus' : '') + (k.kind === 'shift' && st.shift ? ' is-on' : '') + '" style="width:' + px(k.w) + 'px" data-z="kb" data-i="' + (r * 100 + c) + '" data-action="' + action + '"'
           + (k.kind === 'del' ? ' aria-label="' + esc(T('Delete last')) + '"' : k.kind === 'shift' ? ' aria-label="' + esc(T('Capitals')) + '"' : '') + '>' + esc(k.label) + '</span>';
-      }).join('') + '</div>';
+        if (k.side) side += html; else main += html;
+      });
+      /* With the column at the right, each row is its centred keys and the column's key (or its room). */
+      return rows.main ? '<div class="kb-row"><div class="kb-main" style="width:' + px(rows.main) + 'px">' + main + '</div>' + (side || '<span class="kb-room" style="width:' + sideW + 'px"></span>') + '</div>'
+        : '<div class="kb-row">' + main + '</div>';
     }).join('') + '</div>';
   }
   V.wifitype = {
     sheet: true,
     norm: function (t) {
       t.draft = typeof t.draft === 'string' ? t.draft : '';
-      if (!t.kb) { t.kb = kbNew(t.chars || WIFI_CHARS, t.draft, t.field !== 'pass' && t.field !== 'bkpass' && t.field !== 'ssid' && t.field !== 'lturl', t.quick); t.kb.native = t.field === 'lturl'; }
+      if (!t.kb) { t.kb = kbNew(t.chars || WIFI_CHARS, t.draft, t.field !== 'pass' && t.field !== 'bkpass' && t.field !== 'ssid' && t.field !== 'lturl', t.quick); t.kb.native = t.field === 'lturl'; t.kb.side = true; if (t.kb.quick && t.kb.quick.length) t.kb.r = 1; }
     },
     key: function (t, k) {
       var rows, r;
@@ -5210,7 +5240,7 @@
   var dock = $('dock'), shelf = $('shelf'), track = $('track'), plate = $('plate'), matScrim = $('matScrim'), dockEmpty = $('dockEmpty');
   var cueL = $('cueL'), cueR = $('cueR'), dockAction = $('dockAction');
   var focusStatus = $('focusStatus'), sceneEl = $('scene'), appearanceEl = $('appearance'), appearanceRows = $('appearanceRows'), appearanceDesc = $('appearanceDesc');
-  var appearanceBack = $('appearanceBack'), appearanceTitle = $('appearanceTitle'), appearanceStatus = $('appearanceStatus');
+  var appearanceBack = $('appearanceBack'), appearanceTitle = $('appearanceTitle'), appearanceStatus = $('appearanceStatus'), appearanceDetail = $('appearanceDetail');
   var sheetEl = $('sheet'), sheetView = $('sheetView');
   var wifiQrEl = $('wifiQr'), wifiQrCanvas = $('wifiQrCanvas'), wifiQrSsid = $('wifiQrSsid'), wifiQrCard = $('wifiQrCard'), wifiQrTitle = $('wifiQrTitle'), wifiQrBg = $('wifiQrBg');
   var IMG = { photo: $('photo'), mat: $('matImg'), bg: $('sheetBg') };
@@ -6652,7 +6682,28 @@
     if (item.thumbnail) body += '<img class="setting-swatch" src="' + esc(wallAsset(S.c.wall, 'thumb')) + '" alt="">';
     /* A row that changes a value in place (item.ok) has no chevron: nothing opens (0.80.18). */
     body += (value ? '<span class="set-value">' + esc(value) + '</span>' : '') + (item.ok ? '' : icon('right', 'set-chev'));
-    return command(item, body, 'set-row set-link' + (item.ok ? ' is-inplace' : '') + (!titled && value.length > 34 ? ' is-long' : ''));
+    return command(item, body, 'set-row set-link' + (item.ok ? ' is-inplace' : '') + (!titled && value.length > 34 ? ' is-long' : '') + (!titled && value.length > 26 ? ' has-desc' : ''));
+  }
+  /* Metro pages without the Home preview (0.80.41): the right side tells about the focused row: its name,
+     its value and the whole description, which the rows themselves leave out (a section's note stays
+     under its rows). */
+  function detailPanelHtml(t, selected) {
+    var title = '', value = '', body = '', cur;
+    if (!selected || selected.action === 'settings.back' || selected.action === 'settings.retry') return '';
+    if (selected.select) {
+      title = selected.select.title || '';
+      cur = selected.select.items.filter(function (x) { return S.c[x.axis] === x.value; })[0];
+      value = cur ? optionLabel(cur) : '';
+    } else detailCards(t).forEach(function (card) { card.sections.forEach(function (section) {
+      if (isSelect(section) || !section.items.some(function (it) { return it.action === selected.action; })) return;
+      var titled = section.title && section.title !== card.head && (section.items.length === 1 || selected.thumbnail);
+      title = titled ? section.title : selected.label;
+      if (titled) value = selected.label;
+      else if ((selected.description || '').length > 26) body = selected.description;
+      else value = selected.description || '';
+    }); });
+    if (!title) return '';
+    return '<h3 class="sd-title">' + esc(title) + '</h3>' + (value ? '<span class="sd-value">' + esc(value) + '</span>' : '') + (body ? '<p class="sd-body">' + esc(body) + '</p>' : '');
   }
   /* Long pages scroll so the focused row (or an open list) stays in view. */
   function placeDetailRows() {
@@ -6699,6 +6750,7 @@
     setHTML(appearanceBack, command({ action: 'settings.back', label: backLabel(t) }, icon('left') + '<span>' + backLabel(t) + '</span>', 'setting-back'));
     setHTML(appearanceRows, detailCardsHtml(t, command));
     placeDetailRows();
+    if (appearanceDetail) setHTML(appearanceDetail, metroOn() && !PREVIEW_GROUPS[t.group] && !t.drop ? detailPanelHtml(t, selected) : '');
     if (S.pending) status = '<p>' + esc(S.pending.row === 'font' ? T('Loading {0}…', FONTS[S.pending.target.font].name) : T('Loading your choice…')) + '</p><p>' + T('Back cancels this change.') + '</p>';
     else if (error) {
       status = '<p class="setting-error">' + esc(error.type === 'save' ? T('Couldn’t save this change.') : error.type === 'font' ? T('Couldn’t load {0}.', FONTS[error.font].name) : T('Couldn’t load this appearance.')) + ' ' + T('Your current choice is kept.') + '</p>'

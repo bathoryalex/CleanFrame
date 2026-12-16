@@ -1293,7 +1293,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .pivot{display:flex;gap:36px;font-family:'Frame Metro',Manrope,sans-serif;text-transform:lowercase}
 .pivot-item{color:rgba(246,241,231,.28)}
 .pivot-item.is-current{position:relative;color:#f6f1e7}
-.pivot-item.is-current::after{content:"";position:absolute;left:4px;bottom:-6px;width:56px;height:4px;border-radius:2px;background:rgba(157,184,232,.9)}
+.pivot-item.is-current::after{content:"";position:absolute;left:4px;bottom:-6px;width:56px;height:4px;border-radius:2px;background:#f6f1e7}
 .appearance.is-metro.settings-v2 .set-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:auto auto;align-content:center;column-gap:14px;row-gap:0;align-items:center;min-height:74px;padding-top:8px;padding-bottom:9px}
 .appearance.is-metro.settings-v2 .set-label{grid-column:1;grid-row:1;font-family:'Frame Metro',Manrope,sans-serif;font-weight:300;font-size:32px;line-height:40px}
 .appearance.is-metro.settings-v2 .set-value{grid-column:1;grid-row:2;max-width:none;text-align:left;font-size:21px;line-height:26px;font-weight:600;color:#9db8e8}
@@ -1329,7 +1329,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .sheet .er-name,.sheet .eo{background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09);border-radius:18px}
 .sheet .er-name.is-focus,.sheet .eo.is-focus,.sheet .er.is-lifted .er-name{background:#f6f1e7;color:#141618;box-shadow:0 14px 34px rgba(4,8,10,.35)}
 .sheet .er-name.is-focus .er-num,.sheet .er.is-lifted .er-num{color:rgba(20,22,24,.55)}
-.sheet .eo.is-focus .eo-verb{color:#3b5fa8}
+.sheet .eo.is-focus .eo-verb{color:#5d5a53}
 .sheet .er-rm{border-radius:18px}
 .sheet .er-rm.is-focus{background:#f6f1e7;color:#141618}
 .sheet .er-name{font-size:32px}.sheet .eo{font-size:32px}
@@ -1384,7 +1384,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .pivot-strip .pivot-item{position:relative;color:rgba(246,241,231,.28);transition:color 360ms cubic-bezier(.22,1,.28,1)}
 .pivot-strip .pivot-item.is-current{color:#f6f1e7}
 .pivot-strip .pivot-item.is-current::after{content:none}
-.pivot-bar{position:absolute;left:0;bottom:-6px;width:56px;height:4px;border-radius:2px;background:rgba(157,184,232,.9);transition:transform 360ms cubic-bezier(.22,1,.28,1);will-change:transform}
+.pivot-bar{position:absolute;left:0;bottom:-6px;width:56px;height:4px;border-radius:2px;background:#f6f1e7;transition:transform 360ms cubic-bezier(.22,1,.28,1);will-change:transform}
 .pivot-strip.is-fresh .pivot-item,.pivot-strip.is-fresh .pivot-bar{transition:none}
 .appearance.is-metro .settings-title,.look-metro .view.is-metro .editor-title{visibility:hidden}
 /* The page's rows come in softly from the side moved towards: 40 px, from 35 % to full, 300 ms. */
@@ -2214,3 +2214,41 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .ltv-tabs::after{content:'\203A';right:-2px}
 .ltv-tabs.has-before::before,.ltv-tabs.has-after::after{display:flex}
 .ltv-tab .ltv-mark.is-down{width:22px;height:22px;font-size:15px;margin:0}
+/* ---------- 0.80.41: Metro Settings pages use the screen ----------
+   A wider list (beside the Home preview, or alone with a panel about the focused row on the right); each
+   value sits at the right of its row, a choice in a capsule; the small values are a soft cream instead
+   of blue, and colour is left to states. */
+.appearance.is-metro.settings-v2 .appearance-rows{left:132px;width:760px}
+.appearance.is-metro.settings-v2.no-preview .appearance-rows{width:860px}
+.look-metro.at-appearance .scene{transform:translate3d(936px,218px,0) scale(.47)}
+.appearance.is-metro.settings-v2 .set-row{grid-template-columns:minmax(0,1fr) auto auto;column-gap:18px;min-height:78px}
+.appearance.is-metro.settings-v2 .set-value{grid-column:2;grid-row:1 / span 2;max-width:360px;text-align:right;font-size:22px;line-height:28px;font-weight:500;color:rgba(246,241,231,.62);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.appearance.is-metro.settings-v2 .set-row.is-focus .set-value{color:#5d5a53}
+.appearance.is-metro.settings-v2 .set-select .set-value{padding:7px 18px;border-radius:999px;background:rgba(246,241,231,.10);color:#f6f1e7;font-size:21px;font-weight:600}
+.appearance.is-metro.settings-v2 .set-row.is-focus.set-select .set-value,.appearance.is-metro.settings-v2 .set-select-wrap.is-open .set-select .set-value{background:rgba(21,24,26,.10);color:#141618}
+.appearance.is-metro.settings-v2 .set-select-wrap.is-open>.set-row .set-value{background:rgba(246,241,231,.14);color:#f6f1e7}
+.appearance.is-metro.settings-v2 .set-row.has-desc .set-value{grid-column:1;grid-row:2;max-width:none;text-align:left;white-space:normal;overflow:visible;font-size:21px;line-height:27px}
+.appearance.is-metro.settings-v2.no-preview .set-row.has-desc .set-value{display:none}
+.set-detail{display:none}
+.appearance.is-metro.settings-v2.no-preview .set-detail:not(:empty){position:absolute;left:1048px;top:226px;width:740px;max-height:700px;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;gap:24px;padding:44px 48px;box-sizing:border-box;border-radius:32px;
+  background:linear-gradient(160deg,rgba(255,255,255,.11),rgba(255,255,255,.04));box-shadow:inset 0 0 0 1.5px rgba(246,241,231,.10);pointer-events:none}
+.sd-title{margin:0;font-family:'Frame Metro',Manrope,sans-serif;font-weight:300;font-size:54px;line-height:62px;letter-spacing:-1px;color:#f6f1e7}
+.sd-value{padding:9px 22px;border-radius:999px;background:rgba(246,241,231,.10);font-size:24px;line-height:30px;font-weight:600;color:#f6f1e7}
+.sd-body{margin:0;font-size:26px;line-height:38px;color:rgba(246,241,231,.62)}
+/* The full-screen keyboard (0.80.41): the title, the field, the keys and the hints on one centre line; Delete,
+   Clear all and the action key in a column at the right; the quick pieces of an address as capsules. */
+.wifi-field-panel{left:0;right:0;align-items:center}
+.wifi-field-panel .s-title{text-align:center}
+.wifi-field-value{display:flex;justify-content:center;width:100%}
+.wifi-field-value .kb-field{width:1300px;max-width:none}
+.wifi-char-row{display:flex;justify-content:center;width:100%}
+.wifi-field-actions{justify-content:center;width:100%}
+.wifi-field-actions .kb-hints{width:1300px}
+.kb.has-side .kb-row{justify-content:flex-start;gap:20px}
+.kb-main{display:flex;justify-content:center;gap:10px;flex:none}
+.kb-room{flex:none}
+.kb-key.kb-side{background:rgba(246,241,231,.07);font-size:26px;font-weight:600}
+.kb-key.kb-side.kb-ok{background:rgba(246,241,231,.85);color:#141618;font-size:28px}
+.kb-key.kb-side.kb-ok.is-focus{background:var(--solid,#f6f1e7);box-shadow:0 0 0 4px rgba(246,241,231,.35),0 10px 26px rgba(0,0,0,.4)}
+.kb.has-side .kb-key.kb-quick{height:60px;border-radius:30px;font-size:24px;background:rgba(246,241,231,.08)}
+.kb.has-side .kb-key.kb-quick.is-focus{background:var(--solid,#f6f1e7)}
