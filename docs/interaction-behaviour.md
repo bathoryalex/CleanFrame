@@ -785,6 +785,11 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.33
+
+- **A drive that stops taking writes no longer wears the TV down.** On the TV every part failed with *IOError: Error during file write* (the drive itself had 660 GB free), and the recorder went on downloading part after part and failing to save each, which kept the TV busy enough that Recordings no longer moved. Now a failed write is tried again with smaller pieces (64 KB, then 32 and 16 KB, in case the TV takes less at a time); three failures in a row with 16 KB pieces stop the recording's downloads and writes. Every minute a small test file (16 KB) is written beside it: once that goes, the recording goes on, with a gap. *Timeshift: write failed (IOError … · 16 KB)* says the piece size it last tried. A recording that ends while stopped keeps what it had.
+- Checked in the browser, with a drive in memory that refuses every write for a while. Not checked on the TV.
+
 ## 0.80.32
 
 - **The ring on the Samsung TV.** On the TV Recordings showed no ring. Tizen can give its storages as a list of storages each holding its units, or as the units themselves; now both count, and a unit counts as the drive when Tizen calls it removable or its type is USB, memory card or external. Without an answer, the place of the ring says why (*Free space unknown (…)*), so a photo tells what the TV gave.

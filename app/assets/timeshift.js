@@ -296,7 +296,7 @@
   function queued(list) { var n = 0; list.forEach(function (s) { n += s.dur; }); return n; }
   function pump(r) {
     var alone, t, held = 0;
-    if (r.gone) return;
+    if (r.gone || r.halted) return;
     alone = r.tracks.length === 1;
     r.tracks.forEach(function (x) {
       x.got = x.got || [];
@@ -397,7 +397,7 @@
   /* The next part to save: the oldest whose download has ended, at the head of its track. */
   function writeNext(r) {
     var t = null, e, s, name, at, alone = r.tracks.length === 1;
-    if (r.writing || r.gone) return;
+    if (r.writing || r.gone || r.halted) return;
     r.tracks.forEach(function (x) { var h = x.got && x.got[0]; if (h && h.st !== 'wait' && (!t || h.s.at < t.got[0].s.at)) t = x; });
     if (!t) return;
     e = t.got.shift(); s = e.s;
@@ -407,7 +407,17 @@
     (e.file ? function (cb) { r.io.move(r.dir + '/' + e.file, r.dir + '/' + name, cb); } : function (cb) { r.io.write(r.dir, name, [new Uint8Array(e.buf)], cb); })(function (e2) {
       if (r.gone) { r.io.drop(r.dir + '/' + name); return; }
       r.writing = false;
-      if (e2) { if (e.file) r.io.drop(r.dir + '/' + e.file); r.why = 'write'; r.detail = errText(e2); r.tell(); if (alone) gapAfter(t); pump(r); return; }
+      if (e2) {
+        if (e.file) r.io.drop(r.dir + '/' + e.file);
+        r.why = 'write'; r.detail = errText(e2) + ' · ' + Math.round((r.io.chunk || 65536) / 1024) + ' KB'; r.wfails = (r.wfails || 0) + 1;
+        /* Smaller pieces first: a TV that took 64 KB at a time may take less (0.80.33). */
+        if ((r.io.chunk || 65536) > 16384) { r.io.chunk = (r.io.chunk || 65536) / 2; if (r.io === io) io.chunk = r.io.chunk; r.wfails = Math.min(r.wfails, 1); }
+        /* A drive that keeps refusing (0.80.33): three in a row and the recorder stops downloading and
+           writing, instead of failing part after part, and tries the drive again every minute. */
+        if (r.wfails >= 3) { halt(r); return; }
+        r.tell(); if (alone) gapAfter(t); pump(r); return;
+      }
+      r.wfails = 0;
       /* A part the box downloaded into its file counts its size; how fast it was written is not known. */
       if (e.file) r.wrote += e.size; else { r.wrote += e.buf.byteLength; r.wroteMs += now() - at; }
       t.segs.push({ n: t.n++, dur: s.dur, disc: s.disc && t.segs.length > 0, name: name, from: t.from, pdt: s.pdt });
@@ -418,6 +428,23 @@
       r.writing = true;
       list(r, t, function () { t.listed = true; writeMaster(r, function () { r.writing = false; r.tell(); pump(r); }); });
     });
+  }
+  /* Stops a recording that cannot write, and every minute writes a small test file beside it: once that
+     goes, the recording goes on (what came meanwhile is skipped, with a gap). */
+  function halt(r) {
+    r.halted = true; r.tell();
+    clearTimeout(r.haltTimer);
+    r.haltTimer = setTimeout(function again() {
+      if (r.gone) return;
+      r.io.write(r.dir, 'test.bin', [new Uint8Array(16384)], function (e) {
+        if (r.gone) return;
+        if (e) { r.detail = errText(e); r.tell(); r.haltTimer = setTimeout(again, 60000); return; }
+        r.io.drop(r.dir + '/test.bin');
+        r.halted = false; r.wfails = 0; r.why = '';
+        r.tracks.forEach(function (x) { (x.got || []).forEach(function (g) { if (g.file) r.io.drop(r.dir + '/' + g.file); }); x.got = []; if (x.queue.length > 2) x.queue = x.queue.slice(-2); gapAfter(x); });
+        r.tell(); pump(r);
+      });
+    }, 60000);
   }
   /* The part after a lost one starts afresh: the next waiting, or the next one the list brings. */
   function gapAfter(t) {
@@ -469,7 +496,7 @@
   function stopRecording() { var r = rec; rec = null; if (r) drop(r); }
   /* Stops a recording and deletes its files (only its own: the next one may be writing beside them). */
   function drop(r) {
-    r.gone = true; clearTimeout(r.timer);
+    r.gone = true; clearTimeout(r.timer); clearTimeout(r.haltTimer);
     r.tracks.forEach(function (t) { clearTimeout(t.timer); (t.got || []).forEach(function (e) { if (e.file) r.io.drop(r.dir + '/' + e.file); }); });
     if (r.dir) remove(r.io, r.dir, summary(r));
   }
@@ -491,6 +518,8 @@
     if (r.gone) { done(summary(r)); return; }
     r.done = true; r.closed = done; clearTimeout(r.timer);
     r.tracks.forEach(function (t) { clearTimeout(t.timer); t.queue = []; });
+    /* Stopped on a drive that would not write: it ends with what it has. */
+    if (r.halted) { clearTimeout(r.haltTimer); r.busy = false; }
     if (!r.busy) closeLists(r);
   }
   function closeLists(r) {

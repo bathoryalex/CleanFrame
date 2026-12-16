@@ -3167,6 +3167,72 @@ try {
       check('The phone sends the key encrypted, to the TV channel only', posts.length === 1 && posts[0].url === 'https://ntfy.sh/' + topic && posts[0].tags === 'frame-home-ratings' && !/ab12cd34/.test(posts[0].body) && JSON.parse(dec.toString('utf8')).k === 'ab12cd34');
     } finally { await phone.close(); }
   });
+  await run('Live TV: a drive that stops taking writes: smaller pieces, then the recorder stops trying', async () => {
+    await page();
+    /* A drive in memory like the owner's: sda2 refuses every write, sda1 takes them. Non-blocking
+       writes and reads, moves and deletes as Tizen 5.0 has them. */
+    await current.addInitScript(() => {
+      const files = window.__files = {};
+      const stor = p => /^removable_sda2/.test(p);
+      window.tizen.filesystem = {
+        listStorages(ok) { setTimeout(() => ok([{ label: 'removable_sda2', type: 'EXTERNAL', state: 'MOUNTED' }, { label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }]), 5); },
+        pathExists() { return false; },
+        createDirectory(p, mk, ok) { setTimeout(ok, 2); },
+        openFile(p, mode) {
+          if (mode === 'w') files[p] = { chunks: [] };
+          const f = files[p]; if (!f) throw { name: 'NotFoundError', message: p };
+          const all = () => { const n = f.chunks.reduce((a, c) => a + c.length, 0), out = new Uint8Array(n); let at = 0; f.chunks.forEach(c => { out.set(c, at); at += c.length; }); return out; };
+          const put = d => { window.__wtries = (window.__wtries || 0) + 1; if (stor(p) || window.__wall) throw { name: 'IOError', message: 'Error during file write.' }; f.chunks.push(new Uint8Array(d)); };
+          return { writeData: put, writeDataNonBlocking(d, ok, err) { setTimeout(() => { try { put(d); ok(); } catch (e) { err(e); } }, 1); },
+            readDataNonBlocking(ok) { const b = all(); setTimeout(() => ok(b), 3); }, readData() { return all(); }, seek() { return all().length; }, close() {} };
+        },
+        moveFile(a, b, over, ok, err) { setTimeout(() => { if (!files[a]) return err({ name: 'NotFoundError' }); files[b] = files[a]; delete files[a]; ok(); }, 1); },
+        deleteFile(p, ok) { delete files[p]; setTimeout(ok, 1); },
+        toURI(p) { return 'file:///opt/media/USBDriveA1/' + p.split('/').slice(1).join('/'); },
+        deleteDirectory(p, r, ok) { Object.keys(files).forEach(k => { if (k.indexOf(p + '/') === 0) delete files[k]; }); setTimeout(ok, 1); }
+      };
+    });
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '', state: 'idle', opens: 0 };
+      window.webapis = { avplay: { open(u) { __av.url = u; __av.opens++; __av.state = 'open'; }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
+        setStreamingProperty() {}, setBufferingParam() {}, play() { __av.state = 'playing'; }, pause() { __av.state = 'paused'; }, stop() { __av.state = 'stopped'; }, close() { __av.state = 'closed'; } } };` }));
+    /* A live channel: three 2 s parts in its list, one more every 2 s (real parts, so hls.js really
+       plays them), and a second channel the same way. */
+    const parts = [...Array(10).keys()].map(i => readFileSync(root + 'scripts/fixtures/shift/s' + i + '.ts'));
+    const H = { 'Access-Control-Allow-Origin': '*' };
+    let t0 = 0;
+    await current.route('http://shift.example/**', route => { const u = route.request().url();
+      if (u.endsWith('/list.m3u8')) return route.fulfill({ headers: H, contentType: 'text/plain', body: '#EXTM3U\n#EXTINF:-1 group-title="News",Harbour News\nhttp://shift.example/a/index.m3u8\n#EXTINF:-1 group-title="News",Bay Sport\nhttp://shift.example/b/index.m3u8\n' });
+      if (u.endsWith('/index.m3u8')) return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=200000,RESOLUTION=640x360\nlo.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=1280x720\nhi.m3u8\n' });
+      if (u.endsWith('/hi.m3u8')) { if (!t0) t0 = Date.now(); const top = 2 + Math.floor((Date.now() - t0) / 2000), first = Math.max(0, top - 2);
+        return route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:' + (100 + first) + '\n' + [...Array(top - first + 1).keys()].map(i => '#EXTINF:2.000,\nseg' + (100 + first + i) + '.ts').join('\n') + '\n' }); }
+      const m = /\/seg(\d+)\.ts$/.exec(u);
+      if (m) return route.fulfill({ headers: H, contentType: 'video/mp2t', body: parts[(+m[1] - 100) % 10] });
+      return route.fulfill({ status: 404, headers: H }); });
+    current.__expectedFailures.push('lo.m3u8');
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://shift.example/list.m3u8', last: 'http://shift.example/a/index.m3u8' }));
+      localStorage.setItem('cleanframe.shift.v1', JSON.stringify({ minutes: 30 }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    const look = () => current.evaluate(() => { const v = document.querySelector('video.ltv-shift-video'), q = s => (document.querySelector(s) || {}).textContent || '';
+      return { av: __av.state, avUrl: __av.url, video: !!v, t: v ? +v.currentTime.toFixed(1) : -1, paused: v ? v.paused : null, pos: FrameShift.position(), range: FrameShift.range(), st: FrameShift.status(),
+        bar: q('.ltv-shift-time'), pbar: !!document.querySelector('.ltv-banner .ltv-shift.is-paused'), track: !!document.querySelector('.ltv-banner .ltv-shift-bar'), hint: q('.ltv-hint'), status: q('.ltv-status'), files: Object.keys(__files).sort() }; });
+    await key(405);
+    await current.waitForFunction(() => window.__av && /a\/index\.m3u8$/.test(__av.url) && __av.state === 'playing');
+    await current.waitForFunction(() => FrameShift.status().seconds >= 4, null, { timeout: 15000 });
+    await current.evaluate(() => { window.__wall = true; window.__wtries = 0; });
+    await current.waitForFunction(() => FrameShift.status().why === 'write', null, { timeout: 20000 });
+    await current.waitForTimeout(16000);
+    const t1 = await current.evaluate(() => window.__wtries);
+    await current.waitForTimeout(10000);
+    const halted = await current.evaluate(t => ({ tries: window.__wtries - t, why: FrameShift.status().why, detail: FrameShift.status().detail, chip: (document.querySelector('.ltv-q.is-warn') || {}).textContent || '' }), t1);
+    check('Every write refused: smaller pieces are tried, then the recorder stops writing, saying why and with what piece size', halted.tries === 0 && halted.why === 'write' && /IOError.*16 KB/.test(halted.detail), halted);
+    await current.evaluate(() => { window.__wall = false; });
+    await current.waitForFunction(() => FrameShift.status().why === '', null, { timeout: 75000 });
+    const back = await current.evaluate(() => FrameShift.status().seconds);
+    await current.waitForTimeout(6000);
+    check('A minute later a small test file goes, and the recording goes on', (await current.evaluate(() => FrameShift.status().seconds)) > back);
+  });
   await run('Live TV: timeshift records to the USB drive and plays back from it', async () => {
     await page();
     /* A drive in memory like the owner's: sda2 refuses every write, sda1 takes them. Non-blocking
@@ -3182,7 +3248,7 @@ try {
           if (mode === 'w') files[p] = { chunks: [] };
           const f = files[p]; if (!f) throw { name: 'NotFoundError', message: p };
           const all = () => { const n = f.chunks.reduce((a, c) => a + c.length, 0), out = new Uint8Array(n); let at = 0; f.chunks.forEach(c => { out.set(c, at); at += c.length; }); return out; };
-          const put = d => { if (stor(p)) throw { name: 'IOError', message: 'Error during file write.' }; f.chunks.push(new Uint8Array(d)); };
+          const put = d => { window.__wtries = (window.__wtries || 0) + 1; if (stor(p) || window.__wall) throw { name: 'IOError', message: 'Error during file write.' }; f.chunks.push(new Uint8Array(d)); };
           return { writeData: put, writeDataNonBlocking(d, ok, err) { setTimeout(() => { try { put(d); ok(); } catch (e) { err(e); } }, 1); },
             readDataNonBlocking(ok) { const b = all(); setTimeout(() => ok(b), 3); }, readData() { return all(); }, seek() { return all().length; }, close() {} };
         },
