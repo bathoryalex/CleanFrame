@@ -71,7 +71,7 @@
   function system() {
     return [
       { id: 'settings', label: 'Android settings', description: 'Network, sound, apps and more' },
-      { id: 'home', label: 'Home button', description: B.homeButton() ? 'Brings HomeDeck back' : 'Off: OK opens Accessibility, turn on HomeDeck Home button' }
+      { id: 'home', label: 'Home button', status: B.homeButton() ? 'On' : 'Off', description: B.homeButton() ? 'Brings HomeDeck back' : 'Off: OK opens Accessibility, turn on HomeDeck Home button' }
     ];
   }
   function systemAction(id, done) { done(opened(id === 'home' ? B.openAccessibility() : B.openSettings(), id)); }

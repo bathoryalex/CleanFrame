@@ -1741,11 +1741,12 @@
     ];
   }
   /* Rows the device adds to Settings → System (Android: its own settings, the Home button):
-     FrameDevice.system() -> [{ id, label, description }], FrameDevice.systemAction(id, done). */
+     FrameDevice.system() -> [{ id, label, description, status }], FrameDevice.systemAction(id, done).
+     A short status (On, Off) stays at the right of the row where the description goes to the panel. */
   function deviceItems() {
     var list = [];
     try { list = FrameDevice.system ? FrameDevice.system() || [] : []; } catch (e) { list = []; }
-    return list.map(function (x) { return { action: 'system.device.' + x.id, label: T(x.label), description: T(x.description || '') }; });
+    return list.map(function (x) { return { action: 'system.device.' + x.id, label: T(x.label), description: T(x.description || ''), status: x.status ? T(x.status) : '' }; });
   }
   function deviceItem(id) {
     if (FrameDevice.systemAction) perform(T('Settings'), function (done) { FrameDevice.systemAction(id, done); });
@@ -6681,7 +6682,7 @@
     if (item.phone) body += '<span class="setting-swatch setting-phone" aria-hidden="true">' + icon('phone') + '</span>';
     if (item.thumbnail) body += '<img class="setting-swatch" src="' + esc(wallAsset(S.c.wall, 'thumb')) + '" alt="">';
     /* A row that changes a value in place (item.ok) has no chevron: nothing opens (0.80.18). */
-    body += (value ? '<span class="set-value">' + esc(value) + '</span>' : '') + (item.ok ? '' : icon('right', 'set-chev'));
+    body += (value ? '<span class="set-value">' + esc(value) + '</span>' : '') + (item.status ? '<span class="set-status">' + esc(item.status) + '</span>' : '') + (item.ok ? '' : icon('right', 'set-chev'));
     return command(item, body, 'set-row set-link' + (item.ok ? ' is-inplace' : '') + (!titled && value.length > 34 ? ' is-long' : '') + (!titled && value.length > 26 ? ' has-desc' : ''));
   }
   /* Metro pages without the Home preview (0.80.41): the right side tells about the focused row: its name,
@@ -6701,6 +6702,7 @@
       if (titled) value = selected.label;
       else if ((selected.description || '').length > 26) body = selected.description;
       else value = selected.description || '';
+      if (selected.status) value = selected.status;
     }); });
     if (!title) return '';
     return '<h3 class="sd-title">' + esc(title) + '</h3>' + (value ? '<span class="sd-value">' + esc(value) + '</span>' : '') + (body ? '<p class="sd-body">' + esc(body) + '</p>' : '');

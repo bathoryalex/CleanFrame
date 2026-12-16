@@ -2252,3 +2252,6 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .kb-key.kb-side.kb-ok.is-focus{background:var(--solid,#f6f1e7);box-shadow:0 0 0 4px rgba(246,241,231,.35),0 10px 26px rgba(0,0,0,.4)}
 .kb.has-side .kb-key.kb-quick{height:60px;border-radius:30px;font-size:24px;background:rgba(246,241,231,.08)}
 .kb.has-side .kb-key.kb-quick.is-focus{background:var(--solid,#f6f1e7)}
+.set-status{display:none}
+.appearance.is-metro.settings-v2.no-preview .set-row.has-desc .set-status{display:block;grid-column:2;grid-row:1 / span 2;font-size:22px;line-height:28px;font-weight:500;color:rgba(246,241,231,.62)}
+.appearance.is-metro.settings-v2.no-preview .set-row.is-focus .set-status{color:#5d5a53}
