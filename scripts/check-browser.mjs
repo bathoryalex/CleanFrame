@@ -1663,6 +1663,7 @@ try {
     let s = await st();
     check('A second playlist from the phone joins the first instead of replacing it', same(s.lists, ['iptv.example:2*', 'two.example:3']) && s.saved.url === 'http://iptv.example/list.m3u8' && same(s.saved.more.map(m => m.url), ['http://two.example/list.m3u8']), s);
     check('Their channels show together, each once; groups of the same name are one', same(s.names, ['Harbour News', 'City 24', 'Bay News', 'Kids Fun']) && same(s.groups, ['News:3', 'Kids:1']), s);
+    for (let i = 0; i < 50 && !asked.some(u => /two\.example\/epg\/b\.xml/.test(u)); i++) await current.waitForTimeout(200);
     check('The guide files of both are read', asked.some(u => /iptv\.example\/epg\/a\.xml/.test(u)) && asked.some(u => /two\.example\/epg\/b\.xml/.test(u)), asked);
     await nav('back');
     await group('connections'); await act('conn.livetv'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
@@ -1772,8 +1773,8 @@ try {
     current.__tvMsg = enc(k2, 'https://github.com/sample-owner/sample-repo/blob/master/playlists/sample.m3u8');
     await current.waitForFunction(() => /Done|Kész/.test(document.querySelector('.phone-status').textContent), null, { timeout: 15000 });
     current.__tvMsg = null;
-    check('A GitHub file page address reads the file itself from raw.githubusercontent.com', rawAsked === 'https://raw.githubusercontent.com/sample-owner/sample-repo/master/playlists/sample.m3u8'
-      && await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).url === 'https://raw.githubusercontent.com/sample-owner/sample-repo/master/playlists/sample.m3u8'), rawAsked);
+    check('A GitHub file page address reads the file itself from raw.githubusercontent.com (beside a playlist already there, since 0.80.35)', rawAsked === 'https://raw.githubusercontent.com/sample-owner/sample-repo/master/playlists/sample.m3u8'
+      && await current.evaluate(() => { const st = JSON.parse(localStorage.getItem('cleanframe.iptv.v1')), u = 'https://raw.githubusercontent.com/sample-owner/sample-repo/master/playlists/sample.m3u8'; return st.url === u || (st.more || []).some(m => m.url === u); }), rawAsked);
   });
   await run('Live TV: clean channel names, logos on one tile, and what is on now from the programme guide', async () => {
     await page();
@@ -2726,6 +2727,21 @@ try {
       const msg = JSON.parse(posts[0].body), key = Buffer.alloc(32, 9), nonce = Buffer.from(msg.n, 'base64url'), data = Buffer.from(msg.code, 'base64url'), out = Buffer.alloc(data.length);
       for (let i = 0; i < data.length; i++) { const ctr = Buffer.alloc(4); ctr.writeUInt32BE(Math.floor(i / 32)); out[i] = data[i] ^ createHash('sha256').update(Buffer.concat([key, nonce, ctr])).digest()[i % 32]; }
       check('Only the encrypted address goes to the TV channel', posts.length === 1 && posts[0].url === 'https://ntfy.sh/' + topic && posts[0].tags === 'frame-home-livetv' && !/password|iptv/.test(posts[0].body) && out.toString('utf8') === address);
+      /* The relay asks to slow down (HTTP 429) once: the page waits and sends the same message again. */
+      let refuse = 1; posts.length = 0;
+      await phone.unroute('https://ntfy.sh/**');
+      await phone.route('https://ntfy.sh/**', async route => { if (refuse-- > 0) return route.fulfill({ status: 429, headers: { 'Access-Control-Allow-Origin': '*' }, body: '' });
+        posts.push({ body: route.request().postData() }); await route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body: '{}' }); });
+      await phone.fill('#paste', 'http://iptv.example/second.m3u8'); await phone.click('#send');
+      await phone.waitForFunction(() => /slow down|lassítást/.test(document.getElementById('status').textContent), null, { timeout: 3000 });
+      await phone.waitForFunction(() => /Sent|Elküldve/.test(document.getElementById('status').textContent), null, { timeout: 12000 });
+      check('A relay that asks to slow down is waited for, and the message goes', posts.length === 1);
+      refuse = 0;
+      await phone.unroute('https://ntfy.sh/**');
+      await phone.route('https://ntfy.sh/**', route => route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' }, body: '' }));
+      await phone.fill('#paste', 'http://iptv.example/third.m3u8'); await phone.click('#send');
+      await phone.waitForFunction(() => /HTTP 503/.test(document.getElementById('status').textContent), null, { timeout: 5000 });
+      check('Another refusal says its HTTP status', true);
     } finally { await phone.close(); }
   });
   await run('BKK phone page: search a stop, pick routes and send them encrypted', async () => {

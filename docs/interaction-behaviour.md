@@ -785,6 +785,12 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.36
+
+- **Sound tracks again.** 0.80.35 kept the other playlists under a name the sound track list already used for reading a track's details, so no stream showed its sound tracks. Renamed.
+- **The phone page waits for the relay.** A long text (a whole playlist pasted) goes in up to 80 parts, and ntfy.sh takes about one message every five seconds from an address after a burst, answering HTTP 429; the page gave up at the first refusal (*Could not reach the relay*). Now it waits 5.5 s and sends the same part again, up to 24 times for one part, saying *The relay asks to slow down: waiting, then sending 12 of 40…*; any other refusal names its HTTP status (or *no connection*). The page is on GitHub Pages, so this takes effect once `main` is published.
+- Checked in the browser. Not checked on the TV.
+
 ## 0.80.35
 
 - **More than one playlist.** A playlist sent from the phone while there is one already joins it instead of replacing it, up to five in all; the same address sent again is read again. They are read side by side (when Live TV opens, every six hours, and with *Read the playlist again*), and their channels show together: the first playlist's, then each other's in turn, a channel whose address is there already left out, and groups of the same name one tab. The guide files of all of them are read. One that cannot be read keeps what it gave last; the others still play.

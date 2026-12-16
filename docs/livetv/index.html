@@ -71,7 +71,7 @@
 <script>
 (function () {
   'use strict';
-  var EN = { sendingPart: 'Sending {0} of {1}…', bad: 'This does not look like an address. It starts with http:// or https://.', sending: 'Encrypting and sending…', sent: 'Sent. Look at the TV.', failed: 'Could not reach the relay. Try again.', nocrypto: 'This browser cannot encrypt. Open the page in Chrome or Safari.' };
+  var EN = { waiting: 'The relay asks to slow down: waiting, then sending {0} of {1}…', offline: 'no connection', sendingPart: 'Sending {0} of {1}…', bad: 'This does not look like an address. It starts with http:// or https://.', sending: 'Encrypting and sending…', sent: 'Sent. Look at the TV.', failed: 'Could not reach the relay. Try again.', nocrypto: 'This browser cannot encrypt. Open the page in Chrome or Safari.' };
   var TEXT = {
     hu: {
       title: 'Élő TV a HomeDecken', subtitle: 'A HomeDeck egy M3U-lista csatornáit játssza le. A lista címét ez a telefon titkosítja, így csak a TV-d tudja elolvasni.',
@@ -81,6 +81,7 @@
       s1note: 'Úgy kezeld, mint egy jelszót: gyakran benne van a felhasználóneved és a jelszavad. Csak olyan listát használj, amelyhez jogod van; a HomeDeck nem hoz saját csatornát.',
       s2: 'Illeszd be, és küldd el a TV-nek', send: 'Küldés a TV-re', missing: 'Ezt az oldalt a TV-n lévő QR-kód beolvasásával nyisd meg.',
       replace: 'Egyetlen listacím felváltja azt, ami a TV-n van. Minden mást a TV előbb ellenőriz: megmutatja, melyik csatorna ad most adást és melyik van már meg, és csak azt tartja meg, amit kiválasztasz.',
+      waiting: 'A továbbító lassítást kér: várakozás, aztán küldés: {0} / {1}…', offline: 'nincs kapcsolat',
       sendingPart: 'Küldés: {0} / {1}…',
       bad: 'Ez nem úgy néz ki, mint egy cím. http://-vel vagy https://-sel kezdődik.', sending: 'Titkosítás és küldés…', sent: 'Elküldve. Nézd a TV-t.', failed: 'Nem értem el a továbbítót. Próbáld újra.', nocrypto: 'Ez a böngésző nem tud titkosítani. Nyisd meg az oldalt Chrome-ban vagy Safariban.'
     }
@@ -117,8 +118,8 @@
     var x = new XMLHttpRequest();
     x.open('POST', 'https://ntfy.sh/' + frag.t, true);
     x.setRequestHeader('Tags', 'frame-home-livetv');
-    x.onload = function () { done(x.status >= 200 && x.status < 300); };
-    x.onerror = function () { done(false); };
+    x.onload = function () { done(x.status >= 200 && x.status < 300, x.status); };
+    x.onerror = function () { done(false, 0); };
     x.send(JSON.stringify(msg));
   }
   /* A relay message is small: a longer text goes in parts of at most 700 bytes, each encrypted on its
@@ -150,7 +151,15 @@
       if (parts.length > 1) say(t('sendingPart').replace('{0}', i + 1).replace('{1}', parts.length));
       encrypt(parts[i]).then(function (msg) {
         if (parts.length > 1) { msg.p = i; msg.of = parts.length; msg.id = id; }
-        post(msg, function (ok) { if (ok) next(i + 1); else { send.disabled = false; say(t('failed'), 'warn'); } });
+        /* The relay takes about one message every five seconds after a burst (HTTP 429): a long list waits
+           and sends the same part again, up to two minutes for one part, instead of giving up. */
+        (function attempt(tries) {
+          post(msg, function (ok, status) {
+            if (ok) { next(i + 1); return; }
+            if (status === 429 && tries < 24) { say(t('waiting').replace('{0}', i + 1).replace('{1}', parts.length)); setTimeout(function () { attempt(tries + 1); }, 5500); return; }
+            send.disabled = false; say(t('failed') + ' (' + (status ? 'HTTP ' + status : t('offline')) + ')', 'warn');
+          });
+        }(0));
       }, function () { send.disabled = false; say(t('nocrypto'), 'warn'); });
     }(0));
   });

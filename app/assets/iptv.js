@@ -218,7 +218,7 @@
         if (state.more.length >= MAX_LISTS - 1) return false;
         state.more.push({ url: url, name: String(name || '').slice(0, 60) }); persist();
       }
-      if (got && got.channels.length) { extra[url] = { got: got, err: '', at: Date.now() }; compose(); guideFor(list); laterFind(); }
+      if (got && got.channels.length) { others[url] = { got: got, err: '', at: Date.now() }; compose(); guideFor(list); laterFind(); }
       else load(true, function () {});
       return true;
     }
@@ -233,7 +233,7 @@
     var out = [];
     if (!state.url) return out;
     out.push({ url: state.url, name: '', host: hostOf(state.url), count: base ? base.channels.length : 0, err: loadErr, first: true });
-    state.more.forEach(function (m) { var x = extra[m.url] || {}; out.push({ url: m.url, name: m.name, host: hostOf(m.url), count: x.got ? x.got.channels.length : 0, err: x.err || '', first: false }); });
+    state.more.forEach(function (m) { var x = others[m.url] || {}; out.push({ url: m.url, name: m.name, host: hostOf(m.url), count: x.got ? x.got.channels.length : 0, err: x.err || '', first: false }); });
     return out;
   }
   /* Removes a playlist; removing the first moves the next one up. Marks of its channels stay, as with a
@@ -242,12 +242,12 @@
     if (url === state.url) {
       if (!state.more.length) return false;
       state.url = state.more.shift().url;
-      base = extra[state.url] && extra[state.url].got || null; loadErr = ''; loadWhat = null;
+      base = others[state.url] && others[state.url].got || null; loadErr = ''; loadWhat = null;
     } else {
       if (!listOf(url)) return false;
       state.more = state.more.filter(function (m) { return m.url !== url; });
     }
-    delete extra[url];
+    delete others[url];
     marksAt++; persist(); compose(); guideFor(list);
     if (!base) load(true, function () {});
     return true;
@@ -397,7 +397,7 @@
     progress(0, entries.length);
     while (next < Math.min(3, entries.length)) one(next++);
   }
-  function forget() { stop(); extra = {}; state = { url: '', more: [], own: [], fav: [], hide: [], buf: 0, bufv: 2, slow: {}, names: {}, epg: {}, logo: {}, remind: [], tabs: tabsOf(null), sets: [], sort: 'list', found: {}, foundAt: 0, audio: {} }; marksAt++; base = null; list = null; guide.by = null; guide.of = null; guide.state = 'none'; guide.list = []; guide.run++; persist(); }
+  function forget() { stop(); others = {}; state = { url: '', more: [], own: [], fav: [], hide: [], buf: 0, bufv: 2, slow: {}, names: {}, epg: {}, logo: {}, remind: [], tabs: tabsOf(null), sets: [], sort: 'list', found: {}, foundAt: 0, audio: {} }; marksAt++; base = null; list = null; guide.by = null; guide.of = null; guide.state = 'none'; guide.list = []; guide.run++; persist(); }
   /* A name of one's own for channel n; '' (or the playlist's own) goes back to the playlist's. */
   function rename(n, name) {
     var c = channel(n);
@@ -512,7 +512,7 @@
   }
 
   /* ---------- the playlist ---------- */
-  var base = null, list = null, loading = [], loadErr = '', loadWhat = null, extra = {};
+  var base = null, list = null, loading = [], loadErr = '', loadWhat = null, others = {};
   function attr(line, name) {
     var m = new RegExp('(?:^|[\\s,:])' + name + '="([^"]*)"', 'i').exec(line);
     return m ? m[1].trim() : '';
@@ -575,7 +575,7 @@
     out.forEach(function (c) { seen[c.url] = 1; });
     groups.forEach(function (g, i) { at['g' + g.name] = i; });
     state.more.forEach(function (m, k) {
-      var x = extra[m.url];
+      var x = others[m.url];
       if (!x || !x.got) return;
       x.got.channels.forEach(function (c0) {
         var c, g;
@@ -618,7 +618,7 @@
         if (u === first) {
           if (!err) { base = got; loadErr = ''; loadWhat = null; }
           else { loadErr = err; loadWhat = err === 'format' ? what(r) : null; }
-        } else extra[u] = { got: err ? (extra[u] && extra[u].got) || null : got, err: err, at: Date.now() };
+        } else others[u] = { got: err ? (others[u] && others[u].got) || null : got, err: err, at: Date.now() };
         if (!err) any = true;
         if (--left) return;
         waiting = loading; loading = [];
