@@ -3167,7 +3167,7 @@ try {
       check('The phone sends the key encrypted, to the TV channel only', posts.length === 1 && posts[0].url === 'https://ntfy.sh/' + topic && posts[0].tags === 'frame-home-ratings' && !/ab12cd34/.test(posts[0].body) && JSON.parse(dec.toString('utf8')).k === 'ab12cd34');
     } finally { await phone.close(); }
   });
-  await run('Live TV: a drive that stops taking writes: smaller pieces, then the recorder stops trying', async () => {
+  await run('Live TV: a drive that stops taking writes: the recorder stops trying, and goes on when it takes them again', async () => {
     await page();
     /* A drive in memory like the owner's: sda2 refuses every write, sda1 takes them. Non-blocking
        writes and reads, moves and deletes as Tizen 5.0 has them. */
@@ -3226,7 +3226,7 @@ try {
     const t1 = await current.evaluate(() => window.__wtries);
     await current.waitForTimeout(10000);
     const halted = await current.evaluate(t => ({ tries: window.__wtries - t, why: FrameShift.status().why, detail: FrameShift.status().detail, chip: (document.querySelector('.ltv-q.is-warn') || {}).textContent || '' }), t1);
-    check('Every write refused: smaller pieces are tried, then the recorder stops writing, saying why and with what piece size', halted.tries === 0 && halted.why === 'write' && /IOError.*16 KB/.test(halted.detail), halted);
+    check('Every write refused: after three in a row the recorder stops writing, saying why', halted.tries === 0 && halted.why === 'write' && /IOError/.test(halted.detail), halted);
     await current.evaluate(() => { window.__wall = false; });
     await current.waitForFunction(() => FrameShift.status().why === '', null, { timeout: 75000 });
     const back = await current.evaluate(() => FrameShift.status().seconds);
@@ -4181,6 +4181,10 @@ try {
         FrameShift.space(b => { out.push(b); si.getPropertyValueArray = keep; res(out); }); });
     }));
     check('Tizen’s list of storages with their units counts too; without a drive among them it says why', shapes[0].total === 1e12 && shapes[0].free === 1e11 && /no removable storage among INTERNAL/.test(shapes[1].why), shapes);
+    await nav('left');
+    check('◀ goes to Finished, though it is empty', same((await rv()).tabs, ['Finished0*', 'Scheduled2', 'Series1', 'Not recorded0']), (await rv()).tabs);
+    await nav('right');
+    check('…and ▶ from an empty category goes on (0.80.21 held it there)', same((await rv()).tabs, ['Finished0', 'Scheduled2*', 'Series1', 'Not recorded0']), (await rv()).tabs);
     check('The card beside it tells about the chosen one: the channel, how much is recorded so far', /Recording now/.test(v.card) && /Quiz TV/.test(v.card) && /Recorded so far/.test(v.card), v.card);
     await nav('right');
     v = await rv();

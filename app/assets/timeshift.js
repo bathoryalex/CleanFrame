@@ -409,9 +409,7 @@
       r.writing = false;
       if (e2) {
         if (e.file) r.io.drop(r.dir + '/' + e.file);
-        r.why = 'write'; r.detail = errText(e2) + ' · ' + Math.round((r.io.chunk || 65536) / 1024) + ' KB'; r.wfails = (r.wfails || 0) + 1;
-        /* Smaller pieces first: a TV that took 64 KB at a time may take less (0.80.33). */
-        if ((r.io.chunk || 65536) > 16384) { r.io.chunk = (r.io.chunk || 65536) / 2; if (r.io === io) io.chunk = r.io.chunk; r.wfails = Math.min(r.wfails, 1); }
+        r.why = 'write'; r.detail = errText(e2); r.wfails = (r.wfails || 0) + 1;
         /* A drive that keeps refusing (0.80.33): three in a row and the recorder stops downloading and
            writing, instead of failing part after part, and tries the drive again every minute. */
         if (r.wfails >= 3) { halt(r); return; }

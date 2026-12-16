@@ -785,6 +785,12 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.34
+
+- **Recordings moves from an empty category again.** Since 0.80.21 a check meant for Search's empty results swallowed every key in a list with nothing in it, Recordings' categories too: on an empty category ◀ and ▶ did nothing, so Recordings seemed stuck. The check is gone.
+- **No smaller pieces.** The write failures on the TV went away with a restart of the TV, so 0.80.33's smaller pieces were a wrong guess and are gone; the recorder writes 64 KB at a time as before. What stays: three failed writes in a row stop a recording's downloads and writes, and every minute a small test file shows whether the drive takes writes again.
+- Checked in the browser. Not checked on the TV.
+
 ## 0.80.33
 
 - **A drive that stops taking writes no longer wears the TV down.** On the TV every part failed with *IOError: Error during file write* (the drive itself had 660 GB free), and the recorder went on downloading part after part and failing to save each, which kept the TV busy enough that Recordings no longer moved. Now a failed write is tried again with smaller pieces (64 KB, then 32 and 16 KB, in case the TV takes less at a time); three failures in a row with 16 KB pieces stop the recording's downloads and writes. Every minute a small test file (16 KB) is written beside it: once that goes, the recording goes on, with a gap. *Timeshift: write failed (IOError … · 16 KB)* says the piece size it last tried. A recording that ends while stopped keeps what it had.

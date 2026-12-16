@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.33';
+  var APP_VERSION = '0.80.34';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3604,7 +3604,6 @@
       if (lt.find) { if (i === 'watch' && k === 'ok') lt.find = null; else ltFindRun(); }
       return;
     }
-    if (max < 0 && k !== 'back' && k !== 'guide') return;
     if (p.kind === 'recact' && k !== 'up' && k !== 'down') { ltRecActKey(k); return; }
     if (p.kind === 'recs' && k !== 'back' && k !== 'guide') { ltRecsKey(k); return; }
     if (p.kind === 'recs') { ltCloseRecs(); return; }
