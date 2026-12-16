@@ -316,6 +316,14 @@ const stored = () => current.evaluate(key => JSON.parse(localStorage.getItem(key
 const call = (method, ...args) => current.evaluate(([m, a]) => ShoreQA[m](...a), [method, args]);
 const ready = () => current.waitForFunction(() => window.ShoreQA && typeof ShoreQA.ready === 'function' && ShoreQA.ready(), null, { timeout: 15000 });
 const nav = (...keys) => call('nav', keys);
+/* Live TV: from anywhere in the channel list to Search or Recordings at the left of the top row. */
+const ltTop = async which => {
+  const sel = which === 'rec' ? '.ltv-recbtn.is-focus' : '.ltv-findbtn.is-focus';
+  for (let i = 0; i < 80 && !(await current.evaluate(s => !!document.querySelector(s), sel)); i++) {
+    const at = await current.evaluate(() => document.querySelector('.ltv-findbtn.is-focus') ? 'find' : document.querySelector('.ltv-tab.is-focus,.ltv-recbtn.is-focus') ? 'row' : 'list');
+    await nav(at === 'find' ? 'right' : at === 'row' ? 'left' : 'up');
+  }
+};
 /* Up from the apps lands on the weather first (0.54); this goes on to the top row. */
 const upTop = async () => { await nav('up'); for (let i = 0; i < 3 && ['transit', 'calendar', 'weather'].includes((await call('where')).zone); i++) await nav('up'); };
 async function act(action) { const result = await call('activate', action); if (result === null || result === false) throw Error('Action unavailable: ' + action); return result; }
@@ -1601,11 +1609,13 @@ try {
     await current.waitForFunction(() => /x1\.ts$/.test(__av.url));
     check('CH − from the first channel goes round to the last', true);
     await nav('ok');
-    check('OK opens the list on the channel being watched', await current.evaluate(() => { const f = document.querySelector('.ltv-chans .ltv-row.is-focus'); return !!f && /No group/.test(f.textContent) && f.classList.contains('is-now') && !!f.querySelector('.ltv-live') && /19 \/ 19|19 of 19/.test(document.querySelector('.ltv-chans .ltv-head').textContent); }));
+    check('OK opens the list on the channel being watched; All channels holds the 19 but those under Not answering', await current.evaluate(() => { const f = document.querySelector('.ltv-chans .ltv-row.is-focus'); return !!f && /No group/.test(f.textContent) && f.classList.contains('is-now') && !!f.querySelector('.ltv-live') && (() => { const m = /(\d+) of (\d+)/.exec(document.querySelector('.ltv-chans .ltv-head').textContent), d = [...document.querySelectorAll('.ltv-tab')].find(t => /Not answering/.test(t.textContent));
+        return !!m && m[1] === m[2] && +m[1] + (d ? +d.querySelector('.ltv-count').textContent : 0) === 19; })(); }), await current.evaluate(() => ({ head: document.querySelector('.ltv-chans .ltv-head').textContent, focus: (document.querySelector('.ltv-chans .ltv-row.is-focus') || {}).textContent, tabs: [...document.querySelectorAll('.ltv-tab')].map(t => t.textContent) })));
     await nav('left'); await nav('right', 'right');
-    check('Left goes to the group tabs; moving along them shows that group’s channels', await current.evaluate(() => document.querySelector('.ltv-panel').classList.contains('at-tabs') && /Sport/.test(document.querySelector('.ltv-tabs .ltv-tab.is-focus').textContent)
+    check('Left goes to the group tabs (after the Search button, which lines up with the list); moving along them shows that group’s channels', await current.evaluate(() => document.querySelector('.ltv-panel').classList.contains('at-tabs') && /Sport/.test(document.querySelector('.ltv-tabs .ltv-tab.is-focus').textContent)
       && document.querySelectorAll('.ltv-chans .ltv-row').length === 11 && /Sport 1$/.test(document.querySelector('.ltv-chans .ltv-row .ltv-name').textContent)
-      && document.querySelector('.ltv-tabs').getBoundingClientRect().bottom <= document.querySelector('.ltv-chans').getBoundingClientRect().top + 1 && Math.abs(document.querySelector('.ltv-chans').getBoundingClientRect().left - document.querySelector('.ltv-tabs').getBoundingClientRect().left) < 2));
+      && document.querySelector('.ltv-tabs').getBoundingClientRect().bottom <= document.querySelector('.ltv-chans').getBoundingClientRect().top + 1 && Math.abs(document.querySelector('.ltv-chans').getBoundingClientRect().left - document.querySelector('.ltv-findbtn').getBoundingClientRect().left) < 2
+      && document.querySelector('.ltv-tabs').getBoundingClientRect().left > document.querySelector('.ltv-findbtn').getBoundingClientRect().right));
     await nav('down');
     await key(428);
     check('CH − in the list turns a page', await current.evaluate(() => /Sport 12/.test(document.querySelector('.ltv-chans .ltv-row.is-focus').textContent) && /Sport 14/.test([...document.querySelectorAll('.ltv-chans .ltv-row')].at(-1).textContent)));
@@ -2371,8 +2381,8 @@ try {
     let tb = await tabs();
     check('The channels that do not answer get a Not answering group of their own, with a !', tb.some(x => /^Not answering:2!$/.test(x)) && /^Not answering/.test(tb[tb.length - 1]), tb);
     check('All channels no longer lists them; the one playing stays', same(r.map(x => x.name), ['Good One', 'Glitch One']), r);
-    await nav('up', 'right');
-    await current.waitForFunction(() => /Not answering/.test((document.querySelector('.ltv-tab.is-focus') || {}).textContent || ''));
+    for (let i = 0; i < 4 && !(await current.evaluate(() => !!document.querySelector('.ltv-tab.is-focus'))); i++) await nav('up');
+    for (let i = 0; i < 4 && !(await current.evaluate(() => /Not answering/.test((document.querySelector('.ltv-tab.is-focus') || {}).textContent || ''))); i++) await nav('right');
     r = await rows();
     check('The Not answering group holds them, each with its !', same(r.map(x => x.name + (x.down ? ' !' : '')), ['Dead One !', 'Broken One !']), r);
     await current.screenshot({ path: out + 'livetv-down-group.png' });
@@ -2427,14 +2437,13 @@ try {
     await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-chans .ltv-row'));
     await current.waitForFunction(() => FrameIPTV.guide().state === 'ready', null, { timeout: 15000 });
     /* Search: over Live TV, with its own keyboard; the channel plays on behind it. */
-    await nav('up');
-    for (let i = 0; i < 40 && !(await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus'))); i++) await nav('left');
+    await ltTop('find');
     check('A round Search button sits at the left end, before Recordings and the group tabs, with its hint', await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus .ltv-ico') && /Search channels and programmes/.test(document.querySelector('.ltv-hint').textContent)));
     const type = async text => { for (const c of text) await act(c === ' ' ? 'kb.space' : 'kb.char.' + c.charCodeAt(0)); };
     const rows = () => current.evaluate(() => [...document.querySelectorAll('.ltv-find .ltf-row')].map(r => ({ name: r.querySelector('b').textContent, note: (r.querySelector('i') || {}).textContent || '', chan: r.classList.contains('is-chan'), focus: r.classList.contains('is-focus') })));
     const openFind = async () => {
       if (!(await current.evaluate(() => !!document.querySelector('.ltv.has-panel')))) await nav('ok');
-      for (let i = 0; i < 40 && !(await current.evaluate(() => !!document.querySelector('.ltv-findbtn.is-focus'))); i++) await nav(i ? 'left' : 'up');
+      await ltTop('find');
       await nav('ok');
       await current.waitForFunction(() => document.querySelector('.ltv-find.is-on'));
       await act('kb.clear');
@@ -3717,8 +3726,7 @@ try {
        tracks, English plays from where it was, and ▶ ❚❚ still pauses. */
     await nav('up'); await current.waitForTimeout(600);
     await nav('ok'); await current.waitForFunction(() => document.querySelector('.ltv.has-panel .ltv-row.is-focus'));
-    await nav('up');
-    for (let i = 0; i < 40 && !(await current.evaluate(() => !!document.querySelector('.ltv-recbtn.is-focus'))); i++) await nav('left');
+    await ltTop('rec');
     await nav('ok');
     await current.waitForFunction(() => document.querySelector('.lrv'));
     await nav('ok'); await nav('ok');
@@ -4287,7 +4295,7 @@ try {
     const recIcon = await current.evaluate(() => { const m = document.querySelector('.ltv-menu.is-on .ltv-mi'); return m ? !!m.querySelector('svg.ltv-rec') : false; });
     check('The record row shows the red record dot, not the hidden-channel eye', recIcon);
     await nav('left', 'left');
-    for (let i = 0; i < 40 && !(await current.evaluate(() => !!document.querySelector('.ltv-recbtn.is-focus'))); i++) await nav('left');
+    await ltTop('rec');
     const btn = await current.evaluate(() => ({ text: (document.querySelector('.ltv-recbtn.is-on.is-focus') || {}).textContent, hint: document.querySelector('.ltv-hint').textContent, live: !!document.querySelector('.ltv-recbtn.is-live') }));
     check('▶ from the last group tab reaches Recordings’ own button, with how many and a live dot while one records', btn.text === 'Recordings2' && btn.live && /OKOpen Recordings/.test(btn.hint), btn);
     await current.screenshot({ path: root + '.local/qa/recordings-button.png' });
