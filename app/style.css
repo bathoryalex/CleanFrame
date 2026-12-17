@@ -2473,3 +2473,14 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .appearance.is-metro.settings-v2 .set-row.is-focus.has-desc .set-value,.appearance.is-metro.settings-v2.no-preview .set-row.is-focus.has-desc .set-value{color:#5d5a53}
 .appearance.is-metro.settings-v2 .select-pop.is-pics .select-opt{flex-basis:138px;padding-left:10px;padding-right:10px}
 .appearance.is-metro.settings-v2.no-preview .select-pop.is-pics .select-opt{flex-basis:196px}
+/* ---------- 0.80.46 ---------- */
+/* "Name: value" rows: the name on the left, the value in a capsule (or a switch) at the right. */
+.set-pill,.set-now{display:none}
+.appearance.is-metro.settings-v2 .set-row.is-split .set-pill{display:block;grid-column:3;grid-row:1 / span 2;padding:9px 20px;border-radius:14px;background:rgba(246,241,231,.10);color:#f6f1e7;font-size:22px;line-height:28px;font-weight:600;white-space:nowrap}
+.appearance.is-metro.settings-v2 .set-row.is-split.is-focus .set-pill{background:rgba(21,24,26,.10);color:#15181a}
+.appearance.is-metro.settings-v2 .set-row.is-split .set-now{display:block;grid-column:3;grid-row:1 / span 2;font-size:22px;color:rgba(246,241,231,.62)}
+.appearance.is-metro.settings-v2 .set-row.is-split.is-focus .set-now{color:#5d5a53}
+.appearance.is-metro.settings-v2 .set-row.is-split .set-switch{grid-column:4}
+/* A connection's page starts with a card of how it stands. */
+.set-hero-card{display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:22px;align-items:center;min-height:140px;margin:0 0 22px;padding:22px 30px;border-radius:26px;background:linear-gradient(120deg,rgba(159,208,207,.20),rgba(255,255,255,.05));box-shadow:inset 0 0 0 1px rgba(246,241,231,.10)}
+.set-hero-card .hero-text b{font-size:30px;line-height:38px}

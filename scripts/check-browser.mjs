@@ -1223,6 +1223,9 @@ try {
     check('Every row starts with an icon', await current.evaluate(() => [...document.querySelectorAll('#appearance .set-row')].every(r => !!r.querySelector('.set-ico svg, .setting-swatch'))));
     const mid = await current.evaluate(() => [...document.querySelectorAll('#appearance .set-row:not(.has-desc)')].map(r => { const i = r.querySelector('.set-ico'), l = r.querySelector('.set-label'); if (!i) return 0; const a = i.getBoundingClientRect(), b = l.getBoundingClientRect(); return Math.round(Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2)); }));
     check('Each row\'s name stands at the middle of its icon', mid.length > 3 && mid.every(d => d <= 3), mid);
+    await group('connections'); await act('conn.alexa'); await current.waitForTimeout(200);
+    const hero = await current.evaluate(() => { const h = document.querySelector('#appearance .set-hero-card'); return h ? h.querySelector('.hero-text').textContent : ''; });
+    check('A connection\'s page starts with a card of how it stands', /^AlexaNot connected$/.test(hero), hero);
     /* An expander: OK opens the choices under the row, in its card; pictures where they say more. */
     await group('typography'); await current.waitForTimeout(300);
     const sel = await current.evaluate(() => { const row = document.querySelector('#appearance .set-select'), v = row.querySelector('.set-value'), l = row.querySelector('.set-label');
@@ -2462,6 +2465,16 @@ try {
     const lp = await current.evaluate(() => { const h = document.querySelector('#appearance .set-hero'); return { focus: (document.querySelector('#appearance .set-row.is-focus') || {}).getAttribute('data-action'), head: h ? h.querySelector('.hero-text b').textContent : '', btn: h ? h.querySelector('.hero-btn').textContent : '', chips: h ? [...h.querySelectorAll('.sd-chip')].map(e => e.textContent) : [], fade: document.querySelector('#appearance .appearance-rows').classList.contains('has-after') }; });
     check('In Metro, Open Live TV is the head card: 30 channels and 1 playlist, how many answer, and its button', lp.focus === 'livetv.open' && lp.head === '30 channels · 1 playlist' && lp.btn === 'Open Live TV' && lp.chips.some(c => /^\d+ answering$/.test(c)), lp);
     check('The Live TV page is longer than the screen: its foot fades', lp.fade, lp);
+    /* 0.80.46: a "Name: value" row shows its value at the right; the channel check is a switch OK flips. */
+    for (let k = 0; k < 20 && (await current.evaluate(() => (document.querySelector('#appearance .set-row.is-focus') || {}).getAttribute('data-action'))) !== 'livetv.check'; k++) await nav('down');
+    const ck = () => current.evaluate(() => { const r = document.querySelector('#appearance .set-row.is-focus'); return { label: r.querySelector('.set-label').textContent, sw: !!r.querySelector('.set-switch'), on: !!r.querySelector('.set-switch.is-on'), checking: FrameIPTV.checking() }; });
+    let c = await ck();
+    check('Check the channels is a switch, named without its value', c.label === 'Check the channels' && c.sw && c.on && c.checking, c);
+    await nav('ok'); c = await ck();
+    check('OK flips it', !c.on && !c.checking, c);
+    await nav('ok');
+    const buf = await current.evaluate(() => { const r = document.querySelector('#appearance [data-action="livetv.buffer"]'); return r ? r.querySelector('.set-label').textContent + '|' + r.querySelector('.set-pill').textContent : ''; });
+    check('Load ahead: the name on the left, the value in a capsule at the right', /^Load ahead\|(Automatic|\d+ seconds)$/.test(buf), buf);
   });
 
   await run('Live TV: a channel whose server does not answer gets a ! in the channel list and the guide, and says so at once', async () => {

@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.45';
+  var APP_VERSION = '0.80.46';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -2637,7 +2637,7 @@
         window.FrameUsbProbe ? { action: 'livetv.usbprobe', label: T(TB('USB timeshift test', 'Timeshift storage test')), description: T(TB('Whether this TV can record Live TV to a USB drive and play it back. Takes about a minute.', 'Whether this box can record Live TV to a USB drive or its own storage and play it back. Takes about a minute.')) } : null,
         { action: 'livetv.sort', ok: 'Change', label: T('Channel order: {0}', ltSortName()), description: T('In every group.') },
         powerItem(), alexaOn() ? powerAlexaItem() : null,
-        { action: 'livetv.check', ok: 'Change', label: T(FI.checking() ? 'Check the channels: on' : 'Check the channels: off'), description: T('While Live TV is open, every channel is asked in turn whether its server answers, the ones on the screen first; one that does not gets a ! and waits under Not answering until it answers again. Turn it off if your provider allows only one connection at a time.') },
+        { action: 'livetv.check', ok: 'Change', toggle: FI.checking(), label: T(FI.checking() ? 'Check the channels: on' : 'Check the channels: off'), description: T('While Live TV is open, every channel is asked in turn whether its server answers, the ones on the screen first; one that does not gets a ! and waits under Not answering until it answers again. Turn it off if your provider allows only one connection at a time.') },
         FR ? { action: 'livetv.ratings', label: T(FR.connected() ? 'Film ratings in the guide: on' : 'Film ratings in the guide: off'), description: ratingsLine() } : null,
         livetvTabsItem()].filter(Boolean),
         reason: T('CH + and CH − change the channel, OK opens the channel list and Back returns to Home. A remote button can open Live TV: Connections → Remote buttons.') },
@@ -6733,13 +6733,42 @@
     });
     return cards;
   }
+  /* Metro (0.80.46): a connection's page starts with a card of how it stands. */
+  function pageHeroHtml(t) {
+    var ico, head, sub = '', chips = [], n;
+    function chip(text, dot) { return '<span class="sd-chip">' + (dot ? '<i class="sd-dot is-' + dot + '"></i>' : '') + esc(text) + '</span>'; }
+    if (t.group === 'alexa' && FA) {
+      ico = 'alexa'; head = T(alexaOn() ? 'Connected' : 'Not connected');
+      if (alexaOn()) {
+        n = alexa.list ? alexa.list.length : 0;
+        if (n) chips.push(chip(T('{0} devices', n)));
+        chips.push(chip(T('{0} values on Home', S.c.alexaReadings.length)), chip(T('{0} switches on Home', S.c.alexaSwitches.length)));
+        if (S.c.alexaGroups.length) chips.push(chip(T('{0} groups', S.c.alexaGroups.length)));
+      }
+    } else if (t.group === 'spotify' && FS) {
+      ico = 'note'; head = T(spotifyOn() ? 'Connected' : 'Not connected');
+      if (spotifyOn()) sub = spot.now ? spot.now.title + (spot.now.artist ? ' · ' + spot.now.artist : '') : T('Nothing playing');
+    } else if (t.group === 'calendar' && FC) {
+      ico = 'calendar'; head = T(FC.connected() ? 'Connected' : 'Not connected');
+      if (FC.connected()) chips.push(chip(T('{0} calendars', FC.list().length)));
+    } else if (t.group === 'bkk' && FT) {
+      ico = 'bus'; head = T(bkkOn() ? 'Connected' : 'Not connected');
+      if (bkkOn()) chips.push(chip(T('{0} departures followed', FT.picks().length)));
+    } else if (t.group === 'kifli' && FK) {
+      ico = 'van'; head = T(kifliOn() ? 'Connected' : 'Not connected');
+      if (kifliOn()) sub = kif.next ? kifliLine(kif.next) : T('No delivery on the way');
+    } else return '';
+    if (head === T('Connected')) chips.unshift(chip(head, 'ok'));
+    return '<div class="set-hero-card"><span class="hero-ico" aria-hidden="true">' + icon(ico) + '</span><span class="hero-text"><b>' + esc(T(DETAIL_NAMES[t.group])) + '</b>'
+      + (sub ? '<span class="hero-sub">' + esc(sub) + '</span>' : head !== T('Connected') ? '<span class="hero-sub">' + esc(head) + '</span>' : '') + (chips.length ? '<span class="sd-chips">' + chips.join('') + '</span>' : '') + '</span></div>';
+  }
   function detailCardsHtml(t, command) {
     var cards = detailCards(t).map(function (c) { return { head: c.head, sections: c.sections, html: '' }; });
     cards.forEach(function (card) { card.sections.forEach(function (section) {
       card.html += isSelect(section) ? selectRowHtml(t, section, command) : section.items.map(function (item) { return linkRowHtml(t, item, command, section, card.head); }).join('')
         + (section.reason ? '<p class="set-note">' + esc(section.reason) + '</p>' : '');
     }); });
-    return '<div class="set-scroll">' + cards.map(function (c) { return '<section class="set-card">' + (c.head ? '<h3 class="set-card-head">' + esc(c.head) + '</h3>' : '') + c.html + '</section>'; }).join('') + '</div>';
+    return '<div class="set-scroll">' + (metroOn() ? pageHeroHtml(t) : '') + cards.map(function (c) { return '<section class="set-card">' + (c.head ? '<h3 class="set-card-head">' + esc(c.head) + '</h3>' : '') + c.html + '</section>'; }).join('') + '</div>';
   }
   /* Metro rows start with an icon (0.80.42): by the row's action, else by its section, else the page's. */
   var ROW_ICONS = {
@@ -6804,6 +6833,15 @@
     /* A one-item section reads as "Title  value": Wallpaper · Misty coast, Rotation · Fixed. */
     var titled = section && section.title && section.title !== head && (section.items.length === 1 || item.thumbnail);
     var label = titled ? section.title : item.label, value = titled ? item.label : item.description || '', body = '';
+    /* Metro (0.80.46): a row that changes in place reads "Name: value"; the name stands on the left and the value
+       in a capsule at the right, or a switch where it is On or Off. */
+    if (metroOn() && item.ok === 'Change' && !titled && label.indexOf(': ') > 0) {
+      var named = label.slice(0, label.indexOf(': ')), now = label.slice(label.indexOf(': ') + 2);
+      now = now.charAt(0).toUpperCase() + now.slice(1);
+      return command(item, rowIcon(t, item.action, section) + '<span class="set-label">' + esc(named) + '</span>' + (value ? '<span class="set-value">' + esc(value) + '</span>' : '')
+        + (item.toggle !== undefined ? '<span class="set-now">' + esc(T(item.toggle ? 'On' : 'Off')) + '</span><span class="set-switch' + (item.toggle ? ' is-on' : '') + '" aria-hidden="true"></span>' : '<span class="set-pill">' + esc(now) + '</span>'),
+        'set-row set-link is-inplace is-split' + (value ? ' has-desc' : ''));
+    }
     /* Metro (0.80.45): Open Live TV is the page's head card: the counts and states, and its button. */
     if (metroOn() && item.action === 'livetv.open') return command(item, '<span class="hero-ico" aria-hidden="true">' + icon('tv') + '</span><span class="hero-text">' + livetvHeroHtml() + '</span><span class="hero-btn">' + esc(T('Open Live TV')) + '</span>', 'set-row set-hero');
     /* A wallpaper's row shows its picture where the icon would be. */

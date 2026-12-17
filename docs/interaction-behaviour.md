@@ -785,6 +785,13 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.46
+
+- **A connection's page starts with a card of how it stands (Metro).** Alexa, Spotify, Calendar, BKK departures and Kifli open with a head card like Live TV's: the name and its icon, *Connected* (with a green dot) or *Not connected*, and what matters there: Alexa's devices, values and switches on Home and groups; what Spotify is playing (or *Nothing playing*); how many calendars; how many departures are followed; Kifli's next delivery. It is not focused; the rows under it are.
+- **"Name: value" rows read as name and value.** The rows that change in place on OK (Live TV's *Load ahead*, *Timeshift to a USB drive*, *Recordings go on after the end*, *Channel order*) show the name on the left and the value in a capsule at the right, as the choices do.
+- **Check the channels is a switch.** OK flips it at once; its row says *On* or *Off* beside it.
+- Checked in the browser. Not checked on the TV or the box.
+
 ## 0.80.45
 
 - **Metro Settings, rebuilt as cards.** The pivot stays; under it the page is set out like current TV and desktop settings:

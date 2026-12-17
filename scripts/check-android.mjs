@@ -208,8 +208,8 @@ try {
   await lp.waitForFunction(() => ShoreQA.actions().includes('conn.livetv'));
   await lp.evaluate(() => ShoreQA.activate('conn.livetv'));
   await lp.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
-  const ltv = await lp.evaluate(() => ({ actions: ShoreQA.actions(), text: document.body.innerText }));
-  check('Settings → Live TV on Android has Timeshift, the recordings’ late margin and the storage test, in the box’s words', ['livetv.shift', 'livetv.reclate', 'livetv.usbprobe'].every(a => ltv.actions.includes(a)) && /Timeshift: 30 minutes/.test(ltv.text) && /Timeshift storage test/.test(ltv.text) && !/USB timeshift test/.test(ltv.text), ltv.actions);
+  const ltv = await lp.evaluate(() => ({ actions: ShoreQA.actions(), text: document.body.innerText, shift: (r => r ? r.textContent : '')(document.querySelector('[data-action="livetv.shift"]')) }));
+  check('Settings → Live TV on Android has Timeshift, the recordings’ late margin and the storage test, in the box’s words', ['livetv.shift', 'livetv.reclate', 'livetv.usbprobe'].every(a => ltv.actions.includes(a)) && /^Timeshift(: )?[\s\S]*30 minutes/.test(ltv.shift) && /Timeshift storage test/.test(ltv.text) && !/USB timeshift test/.test(ltv.text), [ltv.actions, ltv.text.slice(ltv.text.indexOf('Timeshift'), ltv.text.indexOf('Timeshift') + 60)]);
 
   // Live TV: the channel plays on the native player and is recorded to the box's storage.
   await lp.evaluate(() => ShoreQA.activate('livetv.open'));
