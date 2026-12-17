@@ -111,7 +111,7 @@ try {
   await page.waitForTimeout(300);
   const before = s.focus;
   /* Where the list is scrolled to, in stage pixels: the first row drawn and how far it is pushed up. */
-  const ly = () => page.evaluate(() => { const r = document.querySelector('.ltv-chans .ltv-row'); return +r.getAttribute('data-i') * 74 - parseFloat(r.style.marginTop || 0); });
+  const ly = () => page.evaluate(() => { const sl = document.querySelector('.ltv-chans .ltv-slide'), m = /translate3d\(0(?:px)?,\s*(-?[\d.]+)px/.exec(sl.style.transform); return +sl.firstChild.getAttribute('data-i') * 74 - (m ? +m[1] : 0); });
   const k = 412 / 1080;
   const [lx, lcy] = await center('#ltvChans');
   const y0 = await ly();
@@ -173,7 +173,7 @@ try {
   check('Settings fill the phone’s wider screen: the stage as wide as it, the rows across it', wide.stage > 2300 && wide.rows > wide.screen * 0.8, wide);
   const gs = await page.evaluate(() => [...document.querySelectorAll('#appearance [data-action^="livetv.guide"]')].map(e => e.getAttribute('data-action') + ':' + e.textContent));
   check('Live TV’s settings have the programme guide: the public guide (on, in use) and adding an address', gs.some(x => /^livetv\.guide\.auto:.*In use: epg_ripper_HU1\.xml\.gz/.test(x)) && gs.some(x => /^livetv\.guide\.add:/.test(x)), gs);
-  const tf = () => page.evaluate(() => { const el = document.querySelector('#appearance .set-scroll'); return { y: (/translate3d\(0px?,\s*(-?[\d.]+)px/.exec(el.style.transform) || [0, '0'])[1] * -1, focus: (document.querySelector('#appearance .set-row.is-focus') || {}).getAttribute('data-action') }; });
+  const tf = () => page.evaluate(() => { const el = document.querySelector('#appearance .set-scroll'); return { y: (/translate3d\(0px?,\s*(-?[\d.]+)px/.exec(el.style.transform) || [0, '0'])[1] * -1, focus: (document.querySelector('#appearance .set-row.is-focus, #appearance .set-row.is-at') || {}).getAttribute('data-action') }; });
   const sy = await center('#appearance .appearance-rows');
   const p0 = await tf();
   await drag(sy[0], sy[1] + 80, 0, -100);
@@ -209,7 +209,7 @@ try {
   check('The programme table shows what is on', /Sample show \d/.test(cells) && !/No programme guide/.test(cells), cells.slice(0, 300));
   await page.screenshot({ path: root + '.local/qa/mobile-guide.png' });
   const gstate = () => page.evaluate(() => { const r = document.querySelector('.ltg-rows .ltg-row'), c = document.querySelector('.ltg-cell.is-focus');
-    return { first: r ? r.querySelector('.ltv-name').textContent : '', top: r ? parseFloat(r.style.marginTop || 0) : 0, rows: document.querySelectorAll('.ltg-rows .ltg-row').length,
+    return { first: r ? r.querySelector('.ltv-name').textContent : '', top: (() => { const sl = document.querySelector('.ltg-slide'), m = sl && /translate3d\(0(?:px)?,\s*(-?[\d.]+)px/.exec(sl.style.transform); return m ? +m[1] : 0; })(), rows: document.querySelectorAll('.ltg-rows .ltg-row').length,
       lit: [...document.querySelectorAll('.ltg-cell')].filter(e => getComputedStyle(e).boxShadow !== 'none').map(e => e.classList.contains('is-watch') + ':' + e.querySelector('b').textContent),
       info: (document.querySelector('.ltg-info h2') || {}).textContent || '', day: (document.querySelector('.ltg-ticks span') || {}).textContent }; });
   let gs0 = await gstate();
@@ -219,7 +219,7 @@ try {
   await page.waitForTimeout(200); await touch('touchEnd'); await page.waitForTimeout(500);
   let gs1 = await gstate();
   check('Dragging up scrolls the programme table with the finger', gs1.first !== gs0.first || gs1.top < gs0.top - 50, [gs0, gs1]);
-  const cell = await page.evaluate(() => { const c = [...document.querySelectorAll('.ltg-rows .ltg-row:nth-child(2) .ltg-cell')].map(e => e.getBoundingClientRect()).find(r => r.width > 30); return [c.left + c.width / 2, c.top + c.height / 2]; });
+  const cell = await page.evaluate(() => { const v = document.querySelector('.ltg-rows').getBoundingClientRect(), c = [...document.querySelectorAll('.ltg-rows .ltg-cell[data-i]')].map(e => e.getBoundingClientRect()).find(r => r.width > 30 && r.top > v.top + 40 && r.bottom < v.bottom - 10); return [c.left + c.width / 2, c.top + c.height / 2]; });
   await hold(cell[0], cell[1]);
   check('A long press on a programme shows it whole', await page.evaluate(() => !!document.querySelector('.ltg-more')));
   await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); });
@@ -293,6 +293,16 @@ try {
   await page.waitForTimeout(400);
   const uu = await page.evaluate(() => ({ view: HomeDeckLive.state().view, w: document.getElementById('stage').offsetWidth, h: document.getElementById('stage').offsetHeight }));
   check('Unfolded and upright the stage is 1920 across, as on the TV, and taller', uu.view === 'livetv' && uu.w === 1920 && uu.h > 2000, uu);
+  /* Settings there: no row picked out, and a drag up or down never moves a focus (keys) through them. */
+  await page.evaluate(() => HomeDeckLive.settings()); await page.waitForTimeout(500);
+  const sf0 = await page.evaluate(() => ({ lit: document.querySelectorAll('#appearance .set-row.is-focus').length, at: (document.querySelector('#appearance .set-row.is-at') || {}).getAttribute('data-action') }));
+  await page.evaluate(() => { window.__keys.length = 0; });
+  const [sx2, sy2] = await center('#appearance .appearance-rows');
+  await drag(sx2, sy2 + 100, 0, -200); await drag(sx2, sy2 - 100, 0, 200);
+  const sf1 = await page.evaluate(() => ({ lit: document.querySelectorAll('#appearance .set-row.is-focus').length, at: (document.querySelector('#appearance .set-row.is-at') || {}).getAttribute('data-action'), keys: window.__keys.slice() }));
+  check('Settings on the phone pick out no row, and dragging up and down sends no key to move one', sf0.lit === 0 && sf1.lit === 0 && sf1.at === sf0.at && !sf1.keys.some(k => k === 38 || k === 40), [sf0, sf1]);
+  await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); });
+  await page.waitForTimeout(400);
   await page.setViewportSize({ width: 412, height: 915 });
   await page.waitForTimeout(400);
   /* Picture in picture: allowed while Live TV plays alone; in the window only the picture shows. */

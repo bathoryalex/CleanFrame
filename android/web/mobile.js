@@ -189,6 +189,15 @@
   /* A row's drawn height under the finger is a step, so the list keeps up with it. */
   function stepFor(el) { var z = zOf(el), h = z ? z.getBoundingClientRect().height : 0; return h >= 16 && h <= 200 ? h : ROW * scale(); }
   function stopFling() { if (fling) { clearTimeout(fling.t); fling = null; } glide = null; }
+  /* A finger's moves come faster than the screen draws (120 a second on some phones): they are added up
+     and the page, list or table moves once a frame. */
+  var raf = window.requestAnimationFrame || function (f) { return setTimeout(f, 16); }, owed = null;
+  function by(fn, dy) {
+    if (owed && owed.fn !== fn) flush();
+    if (!owed) { owed = { fn: fn, dy: 0 }; raf(flush); }
+    owed.dy += dy;
+  }
+  function flush() { var o = owed; owed = null; if (o && o.dy) o.fn(o.dy); }
   /* A Settings page scrolls with the finger, pixel by pixel, and glides on after a flick, slowing down. */
   var glide = null;
   function glideOn(v, by) {
@@ -199,7 +208,7 @@
       g.at = now;
       if (!g.by(g.v * dt) || Math.abs(g.v) < 0.02) { glide = null; return; }
       g.v *= Math.pow(0.94, dt / 16);
-      (window.requestAnimationFrame || function (f) { return setTimeout(f, 16); })(frame);
+      raf(frame);
     }());
   }
   function flingOn(dir, n) {
@@ -234,7 +243,9 @@
     /* A drag belongs to what it began on, the picture or a list, to its end. */
     if (!moved) {
       hide(); start.picture = bare(live());
-      start.page = live().view === 'appearance' && !!window.HomeDeckLive && window.HomeDeckLive.scroll(0) !== false;
+      /* A Settings page scrolls, or stays put when it all fits: a drag there never moves the focus. */
+      start.settings = live().view === 'appearance';
+      start.page = start.settings && !!window.HomeDeckLive && window.HomeDeckLive.scroll(0) !== false;
       /* The open channel list: up and down scroll it with the finger, sideways is the next group. */
       start.list = !start.picture && inChans(start.target) && !!window.HomeDeckLive && window.HomeDeckLive.listScroll(0) === true;
       /* The programme table: up and down scroll it with the finger, sideways moves its hours. */
@@ -246,9 +257,10 @@
     if (e.cancelable) e.preventDefault();
     s = scale(); onPicture = start.picture; step = start.step;
     start.trail.push([tp.clientY, Date.now()]); if (start.trail.length > 6) start.trail.shift();
-    if (start.page) { window.HomeDeckLive.scroll((start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
-    if (start.list && !start.side) { window.HomeDeckLive.listScroll((start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
-    if (start.grid && !start.side) { window.HomeDeckLive.gridScroll((start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
+    if (start.page) { by(window.HomeDeckLive.scroll, (start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
+    if (start.settings) return;
+    if (start.list && !start.side) { by(window.HomeDeckLive.listScroll, (start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
+    if (start.grid && !start.side) { by(window.HomeDeckLive.gridScroll, (start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
     if (start.grid) {
       while (Math.abs(tp.clientX - start.lx) >= start.hour) { window.HomeDeckLive.gridTime(tp.clientX < start.lx ? 1 : -1); start.lx += tp.clientX < start.lx ? -start.hour : start.hour; }
       return;
@@ -269,7 +281,7 @@
   }
   function onEnd(e) {
     var tr, v, n;
-    clearTimeout(longT);
+    clearTimeout(longT); flush();
     if (moved) {
       quietUntil = Date.now() + 400;
       /* A flick runs on: the faster, the more rows, slowing down as it goes. */
@@ -277,7 +289,7 @@
       if (tr && tr.length > 1 && (start.page || ((start.list || start.grid) && !start.side))) {
         v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);
         if (Math.abs(v) > 0.25 && Date.now() - tr[tr.length - 1][1] < 80) glideOn(-v / scale(), start.page ? window.HomeDeckLive.scroll : start.grid ? window.HomeDeckLive.gridScroll : window.HomeDeckLive.listScroll);
-      } else if (start && (start.grid || start.list)) {
+      } else if (start && (start.grid || start.list || start.settings)) {
         /* Sideways over the table or the list: done as the finger went. */
       } else if (tr && tr.length > 1 && !start.picture) {
         v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);

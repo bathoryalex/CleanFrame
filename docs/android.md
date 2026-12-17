@@ -75,7 +75,7 @@ screen, no Home button service, landscape either way round. The TV app's own ent
 
 **Its own branch.** The phone app lives on the `livetv-mobile` branch, as an app of its own. What Live TV
 gains in the TV app is merged into that branch, so the phone app has it too. Its build number
-(`android/mobile-build`) goes after the shared version: *0.80.46-m6*, version code 804606, so each build
+(`android/mobile-build`) goes after the shared version: *0.80.46-m7*, version code 804607, so each build
 installs over the last.
 
 - **Live TV only** (`window.HomeDeckMode = 'livetv'`, read by `main.js` as `LIVE_ONLY`): it starts in Live TV
@@ -116,6 +116,11 @@ installs over the last.
     down; on the picture it changes the channel once;
   - dragging right on the picture opens the channel list; elsewhere, dragging left or right moves between
     tabs, choices and the programme table's hours;
+  - the list and the table draw the rows in view and ten more each way on a layer of their own that slides
+    (a transform, no new layout), drawn afresh only near its ends; the finger's moves are added up and
+    applied once a frame (`requestAnimationFrame`), so a 120 Hz screen gets no half-drawn steps;
+  - Settings pick out no row (an open choice list still shows; the focused row is marked `is-at`), and a
+    drag there only scrolls the page, or does nothing when it all fits: it never moves a focus;
   - a touch's moves and its end are taken on the row it began on as well, since a list draws its rows afresh
     as it scrolls and a touch whose row has left the page no longer reaches the document;
   - a drag belongs to what it began on, the picture or a list, to its end;

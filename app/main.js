@@ -5554,21 +5554,26 @@
      finger (lt.ly, stage pixels from its top; null: around the focused row, as on the TV). */
   var LT_PITCH = 74;
   function ltViewRows() { return LIVE_ONLY ? Math.max(LT_ROWS, Math.floor((stageH - 56 - 72 - 52 - 60) / LT_PITCH)) : LT_ROWS; }
+  /* The rows in view and ten more each way are drawn on a layer of their own that slides (a transform, no
+     new layout): a move of the finger only slides it, and the rows are drawn afresh only near its ends. */
+  var LT_BUF = 10;
   function ltFreeWindow(el, len, at, rowHtml) {
-    var n = ltViewRows(), view = n * LT_PITCH - 6, first = clamp(at - Math.floor(n / 2), 0, Math.max(0, len - n)), y, html = '', i, total = len * LT_PITCH - 6;
+    var n = ltViewRows(), view = n * LT_PITCH - 6, first = clamp(at - Math.floor(n / 2), 0, Math.max(0, len - n)), y, html = '', i, total = len * LT_PITCH - 6, a, b, rows, j;
     y = clamp(lt.ly === null || lt.ly === undefined ? first * LT_PITCH : lt.ly, 0, Math.max(0, total - view));
-    lt.ly = y; first = Math.floor(y / LT_PITCH);
-    for (i = first; i < Math.min(len, first + n + 1); i++) html += rowHtml(i);
-    setHTML(el.list, html);
+    lt.ly = y; a = Math.max(0, Math.floor(y / LT_PITCH) - LT_BUF); b = Math.min(len, Math.floor(y / LT_PITCH) + n + 1 + LT_BUF);
+    for (i = a; i < b; i++) html += rowHtml(i);
+    setHTML(el.list, '<div class="ltv-slide" style="display:flex;flex-direction:column;gap:6px;will-change:transform">' + html + '</div>');
     el.list.style.height = view + 'px'; el.list.style.overflow = 'hidden';
-    el._first = first; el._len = len;
+    el._first = a; el._end = b; el._len = len;
+    rows = el.list.firstChild ? el.list.firstChild.children : [];
+    for (j = 0; j < rows.length; j++) rows[j].classList.toggle('is-focus', +rows[j].getAttribute('data-i') === lt.i);
     ltFreeShift(el);
   }
-  /* Within the rows drawn, a move of the finger only shifts them. */
+  /* Whether the rows drawn cover the view at lt.ly. */
+  function ltFreeCovers(el) { var top = Math.floor((lt.ly || 0) / LT_PITCH); return top >= el._first && top + ltViewRows() + 1 <= el._end; }
   function ltFreeShift(el) {
-    var y = lt.ly || 0, n = ltViewRows(), total = el._len * LT_PITCH - 6, view = n * LT_PITCH - 6, rows = el.list.children, j;
-    if (rows[0]) rows[0].style.marginTop = -(y - el._first * LT_PITCH) + 'px';
-    for (j = 0; j < rows.length; j++) rows[j].classList.toggle('is-focus', +rows[j].getAttribute('data-i') === lt.i);
+    var y = lt.ly || 0, n = ltViewRows(), total = el._len * LT_PITCH - 6, view = n * LT_PITCH - 6, slide = el.list.firstChild;
+    if (slide) slide.style.transform = 'translate3d(0,' + (-(y - el._first * LT_PITCH)) + 'px,0)';
     el.bar.style.display = total > view ? '' : 'none'; el.bar.style.height = view + 'px';
     if (total > view) { el.thumb.style.height = Math.max(4, view / total * 100) + '%'; el.thumb.style.top = (y / total * 100) + '%'; }
   }
@@ -5905,11 +5910,12 @@
     html = info + '<div class="ltg-head"' + (mob ? ' style="top:' + LTG_MOB_HEAD + 'px"' : '') + '><span class="ltg-day">' + esc(ltDayName(gr.start)) + '</span><div class="ltg-ticks"' + (mob ? ' style="width:' + GRID_W + 'px"' : '') + '>';
     for (x = gr.start; x < end; x += GRID_STEP) html += '<span style="left:' + ltGridX(x, gr.start) + 'px">' + esc(ltClock(x)) + '</span>';
     html += '</div></div><div class="ltg-rows"' + (mob ? ' style="top:' + (LTG_MOB_HEAD + 52) + 'px;height:' + mob.view + 'px;overflow:hidden"' : '') + '>';
-    for (i = first; i < Math.min(list.length, first + (mob ? mob.n + 1 : LTG_ROWS)); i++) {
+    if (mob) { mob.a = Math.max(0, first - LT_BUF); mob.b = Math.min(list.length, first + mob.n + 1 + LT_BUF); html += '<div class="ltg-slide" style="display:flex;flex-direction:column;gap:6px;will-change:transform;transform:translate3d(0,' + (-(gr.ly - mob.a * LTG_PITCH)) + 'px,0)">'; }
+    for (i = mob ? mob.a : first; i < (mob ? mob.b : Math.min(list.length, first + LTG_ROWS)); i++) {
       n = list[i]; ch = FI.channel(n);
       progs = FI.schedule(n, gr.start, end);
       shown.push(n);
-      html += '<div class="ltg-row' + (i === gr.row ? ' is-focus' : '') + (n === lt.now ? ' is-now' : '') + (FI.down(ch.url) ? ' is-down' : '') + '"' + (mob && i === first ? ' style="margin-top:' + (-(gr.ly - first * LTG_PITCH)) + 'px"' : '') + '><div class="ltg-ch"><span class="ltv-num">' + esc(String(ltNum(ch))) + '</span>' + ltLogo(ch) + '<span class="ltv-name">' + esc(ch.name) + '</span>' + ltDownMark(ch) + '</div><div class="ltg-line"' + (mob ? ' style="width:' + GRID_W + 'px"' : '') + '>';
+      html += '<div class="ltg-row' + (i === gr.row ? ' is-focus' : '') + (n === lt.now ? ' is-now' : '') + (FI.down(ch.url) ? ' is-down' : '') + '"><div class="ltg-ch"><span class="ltv-num">' + esc(String(ltNum(ch))) + '</span>' + ltLogo(ch) + '<span class="ltv-name">' + esc(ch.name) + '</span>' + ltDownMark(ch) + '</div><div class="ltg-line"' + (mob ? ' style="width:' + GRID_W + 'px"' : '') + '>';
       if (!progs.length) html += '<div class="ltg-cell is-empty' + (i === gr.row ? ' is-focus' : '') + '" style="left:0;width:' + GRID_W + 'px"><b>' + esc(T(FI.hasGuide(n) ? 'No information' : 'No programme guide')) + '</b></div>';
       progs.forEach(function (p, j) {
         var l = Math.max(0, ltGridX(p.s, gr.start)), r = Math.min(GRID_W, ltGridX(p.e, gr.start)), on = i === gr.row && focus === p;
@@ -5918,7 +5924,7 @@
       });
       html += '</div></div>';
     }
-    html += '</div>' + (now >= gr.start && now < end ? '<div class="ltg-now" style="left:' + (96 + 340 + 16 + ltGridX(now, gr.start)) + 'px' + (mob ? ';top:' + (LTG_MOB_HEAD + 40) + 'px;bottom:auto;height:' + (mob.view + 12) + 'px' : '') + '"></div>' : '');
+    html += (mob ? '</div>' : '') + '</div>' + (now >= gr.start && now < end ? '<div class="ltg-now" style="left:' + (96 + 340 + 16 + ltGridX(now, gr.start)) + 'px' + (mob ? ';top:' + (LTG_MOB_HEAD + 40) + 'px;bottom:auto;height:' + (mob.view + 12) + 'px' : '') + '"></div>' : '');
     if (gr.desc) {
       ch = FI.channel(list[gr.row]);
       html += '<div class="ltg-more"><div class="ltg-more-card"><div class="ltg-more-head">' + ltLogo(ch) + '<div class="ltg-copy"><p class="ltg-when">' + esc(ch.name) + (focus ? ' · ' + esc(ltDayName(focus.s)) + ' ' + esc(ltClock(focus.s) + '–' + ltClock(focus.e)) : '')
@@ -5926,7 +5932,7 @@
         + '<div class="ltg-more-text" id="ltgMoreText">' + (focus && focus.d ? esc(focus.d) : '<span class="ltg-more-none">' + esc(T('The guide has no description of this programme.')) + '</span>') + '</div></div></div>';
     }
     setHTML(ltGridEl, html);
-    ltGridEl._first = first; ltGridEl._len = list.length;
+    ltGridEl._first = mob ? mob.a : first; ltGridEl._end = mob ? mob.b : first + LTG_ROWS; ltGridEl._len = list.length;
     ltCheckShown(shown, list[gr.row]);
     /* Scrolled as far as the text goes; the shade at the bottom says there is more. */
     if (gr.desc) {
@@ -7076,7 +7082,7 @@
       el.style.transform = box._scroll ? 'translate3d(0,' + (-Math.round(box._scroll)) + 'px,0)' : '';
       void el.offsetHeight; el.style.transition = '';
     }
-    f = el.querySelector('.set-select-wrap.is-open') || el.querySelector('.set-row.is-focus');
+    f = el.querySelector('.set-select-wrap.is-open') || el.querySelector('.set-row.is-focus') || el.querySelector('.set-row.is-at');
     /* Scrolled by touch (the phone app): it stays where the finger left it, within the page, until a key. */
     if (box._free) {
       y = Math.max(0, Math.min(box._scroll || 0, Math.max(0, el.offsetHeight - max)));
@@ -7122,6 +7128,9 @@
     setHTML(appearanceBack, command({ action: 'settings.back', label: backLabel(t) }, icon('left') + '<span>' + backLabel(t) + '</span>', 'setting-back'));
     setHTML(appearanceRows, detailCardsHtml(t, command));
     placeDetailRows();
+    /* The phone app is worked by touch: no row is picked out (an open choice list still shows). The
+       focused row keeps a mark of its own (is-at) for scrolling to it. */
+    if (LIVE_ONLY) Array.prototype.forEach.call(appearanceRows.querySelectorAll('.set-row.is-focus'), function (r) { if (!r.closest || !r.closest('.set-select-wrap.is-open')) { r.classList.remove('is-focus'); r.classList.add('is-at'); } });
     /* An inline list on top of this page (0.80.44) takes the panel; the page stays behind it. */
     live = top() !== t && top().inline ? top() : null;
     if (live) appearanceEl.className += ' is-behind';
@@ -8157,7 +8166,7 @@
       if (!dy) return true;
       before = lt.ly; lt.ly = clamp(lt.ly + dy, 0, Math.max(0, el._len * LT_PITCH - 6 - (ltViewRows() * LT_PITCH - 6)));
       if (lt.ly === before) return false;
-      if (Math.floor(lt.ly / LT_PITCH) === el._first) ltFreeShift(el); else renderLiveTv(top());
+      if (ltFreeCovers(el)) ltFreeShift(el); else renderLiveTv(top());
       return true;
     },
     /* Touch scrolling of the programme table: up and down by dy stage pixels, as listScroll. */
@@ -8168,8 +8177,8 @@
       before = gr.ly; max = Math.max(0, ltGridEl._len * LTG_PITCH - 6 - (ltGridRows() * LTG_PITCH - 6));
       gr.ly = clamp(gr.ly + dy, 0, max);
       if (gr.ly === before) return false;
-      rows = ltGridEl.querySelector('.ltg-rows');
-      if (rows && rows.firstChild && Math.floor(gr.ly / LTG_PITCH) === ltGridEl._first) rows.firstChild.style.marginTop = -(gr.ly - ltGridEl._first * LTG_PITCH) + 'px';
+      rows = ltGridEl.querySelector('.ltg-slide');
+      if (rows && Math.floor(gr.ly / LTG_PITCH) >= ltGridEl._first && Math.floor(gr.ly / LTG_PITCH) + ltGridRows() + 1 <= ltGridEl._end) rows.style.transform = 'translate3d(0,' + (-(gr.ly - ltGridEl._first * LTG_PITCH)) + 'px,0)';
       else ltRenderGrid();
       return true;
     },
