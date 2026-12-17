@@ -15,6 +15,7 @@
     "export:public": "python3 scripts/export-public.py",
     "check:public": "python3 scripts/check-public.py",
     "check:android": "node scripts/check-android.mjs",
+    "check:mobile": "node scripts/check-mobile.mjs",
     "build:android": "python3 scripts/build-android.py"
   },
   "devDependencies": {

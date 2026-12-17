@@ -34,6 +34,7 @@ PP*.woff2
 
 # Android build output; the web files are copied in by scripts/build-android.py
 /android/app/src/main/assets/
+/android/app/src/mobile/assets/
 /android/.gradle/
 /android/build/
 /android/app/build/

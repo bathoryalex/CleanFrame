@@ -15,6 +15,13 @@ android {
         versionCode Integer.parseInt(prop('hdVersionCode', '1'))
         versionName prop('hdVersionName', '0.0.0')
     }
+    /* Two apps from the same code: tv, HomeDeck for Android TV / Google TV (a home screen); mobile, HomeDeck
+       Live TV for phones and tablets (only Live TV and its settings, by touch), installed beside it. */
+    flavorDimensions 'app'
+    productFlavors {
+        tv { dimension 'app' }
+        mobile { dimension 'app'; applicationId 'app.homedeck.livetv' }
+    }
     signingConfigs {
         release {
             if (project.hasProperty('hdKeystore')) {

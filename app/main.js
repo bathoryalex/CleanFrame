@@ -69,6 +69,10 @@
   }
   // The slot joins the gallery before preferences are read, so a saved choice of it survives.
   (function () { try { var saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (FCW && saved && saved.customAt) addCustomWall(saved.customTone); } catch (e) { /* none saved */ } }());
+  /* HomeDeck Live TV (android/web/mobile.js sets it): the phone and tablet app has only Live TV and its
+     settings. It starts in Live TV (or on its settings while there is no playlist), its settings have
+     the Live TV page alone, and leaving Live TV puts the app in the background. */
+  var LIVE_ONLY = window.HomeDeckMode === 'livetv', liveOnlyArmed = false;
   var QA = window.ShoreQA = { minuteMs: window.ShoreQA && window.ShoreQA.minuteMs || 60000, instantSheets: !!(window.ShoreQA && window.ShoreQA.instantSheets) };
   var FONTS = {
     manrope: { name: 'Manrope', family: 'Manrope', display: 600, ui: 500, clock: 500 },
@@ -1248,7 +1252,7 @@
   function pivotName(id) { return T(PIVOT_NAMES[id] || DETAIL_NAMES[id]); }
   var METRO_PIVOTS = [['background', 'layout', 'typography'], ['editor', 'wifiqr', 'region'], ['system', 'connections'], ['alexa', 'spotify', 'calendar', 'kifli', 'bkk', 'livetv']];
   function pivotAvailable(id) { return id === 'connections' ? !!(FA || FS || FC || FK || FT || FI) : id === 'livetv' ? !!FI : id === 'kifli' ? !!FK : id === 'bkk' ? !!FT : id === 'alexa' ? !!FA : id === 'spotify' ? !!FS : id === 'calendar' ? !!FC : true; }
-  function pivotOf(group) { var g = group === 'focus' ? 'typography' : group, out = [g]; METRO_PIVOTS.forEach(function (p) { if (p.indexOf(g) >= 0) out = p.filter(pivotAvailable); }); return out; }
+  function pivotOf(group) { var g = group === 'focus' ? 'typography' : group, out = [g]; if (LIVE_ONLY) return out; METRO_PIVOTS.forEach(function (p) { if (p.indexOf(g) >= 0) out = p.filter(pivotAvailable); }); return out; }
   function pivotTo(t, dir) {
     var here = t.id === 'editor' ? 'editor' : t.group === 'focus' ? 'typography' : t.group, list = pivotOf(here), to = list[list.indexOf(here) + dir], below;
     if (!to) return false;
@@ -1303,7 +1307,7 @@
   }
   var DETAIL_NAMES = { editor: 'Apps on Home', calendar: 'Calendar', background: 'Background', layout: 'Layout', typography: 'Style', focus: 'Style', rotation: 'Rotation', region: 'Date and time', wifiqr: 'Wifi QR code settings', alexa: 'Alexa', spotify: 'Spotify', kifli: 'Kifli', bkk: 'BKK departures', livetv: 'Live TV', connections: 'Connections', dateinfo: 'Date details', system: 'System' };
   var PARENT = { rotation: 'background', alexa: 'connections', spotify: 'connections', kifli: 'connections', bkk: 'connections', livetv: 'connections', calendar: 'connections', dateinfo: 'region' };
-  function backLabel(t) { return T(PARENT[t.group] ? DETAIL_NAMES[PARENT[t.group]] : 'Settings'); }
+  function backLabel(t) { return LIVE_ONLY ? T('Live TV') : T(PARENT[t.group] ? DETAIL_NAMES[PARENT[t.group]] : 'Settings'); }
   function choice(axis, value, disabled) {
     return { action: axis === 'mode' ? 'rotation.' + value : axis === 'wifiSec' ? 'wifi.sec.' + value : 'choice.' + axis + '.' + value, axis: axis, value: value, disabled: !!disabled,
       label: axis === 'font' ? FONTS[value].name : axis === 'mode' ? T(MODES.filter(function (m) { return m.id === value; })[0].name) : axis === 'wifiSec' ? (value === 'nopass' ? T('Open network') : 'WPA/WPA2') : PREF_VALUES[axis] ? T(PREF_NAMES[value]) : value === 'both' ? T('Both') : T(VALUE_NAMES[value]) };
@@ -1357,7 +1361,7 @@
     if (t.group === 'connections') return connectionsSections();
     if (t.group === 'kifli') return kifliSections();
     if (t.group === 'bkk') return bkkSections();
-    if (t.group === 'livetv') return livetvSections();
+    if (t.group === 'livetv') return LIVE_ONLY ? liveOnlySections(livetvSections()) : livetvSections();
     if (t.group === 'dateinfo') return dateinfoSections();
     if (t.group === 'calendar') return calendarSections();
     if (t.group === 'wifiqr') return [
@@ -1457,7 +1461,7 @@
     else if (item.action === 'conn.livetv') openAppearance('livetv');
     else if (item.action === 'livetv.connect') openPair('livetv');
     else if (item.action === 'livetv.type') livetvType();
-    else if (item.action === 'livetv.open') openLiveTv();
+    else if (item.action === 'livetv.open') { if (LIVE_ONLY && inStack('livetv')) { while (top().id !== 'livetv') pop(); } else openLiveTv(); }
     else if (item.action === 'livetv.refresh') livetvRefresh();
     else if (item.action === 'livetv.buffer') { FI.nextBuffer(); render(); }
     else if (item.action === 'livetv.reclate') { REC.nextLate(); render(); }
@@ -2621,6 +2625,13 @@
     if (g.state === 'failed') return T('No programme guide: {0}', g.why === 'no file' ? T('none of its files is for these channels') : g.why === 'no match' ? T('it lists none of these channels') : g.why === 'format' ? T('not XMLTV') : g.why);
     return T('No programme guide in the playlist');
   }
+  /* The phone app leaves out what needs the phone as a second screen (a QR code to scan) or a TV to turn
+     off. */
+  var LIVE_ONLY_OFF = { 'livetv.connect': 1, 'livetv.power': 1, 'livetv.poweralexa': 1 };
+  function liveOnlySections(list) {
+    return list.map(function (sec) { var c = {}, k; for (k in sec) if (sec.hasOwnProperty(k)) c[k] = sec[k]; c.items = (sec.items || []).filter(function (it) { return it && !LIVE_ONLY_OFF[it.action]; }); return c; })
+      .filter(function (sec) { return sec.items.length; });
+  }
   function livetvSections() {
     if (!liveOn()) return [{ id: 'livetv-connect', title: T('Live TV'), items: [{ action: 'livetv.connect', label: T('Add a playlist'), description: T('On your phone: the M3U address from your TV provider') }, livetvTypeItem()],
       reason: T('Watch the channels of an M3U playlist full screen. Use only playlists you are entitled to; HomeDeck brings no channels of its own.') }];
@@ -2681,7 +2692,8 @@
      Without the phone and the relay: the keyboard in its address mode (no space; https://, /, . and
      .m3u on keys of their own), then the same checks as an address sent from the phone. */
   var URL_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/.?=&-_~%#+@!$*,;';
-  function livetvTypeItem() { return { action: 'livetv.type', label: T('Type an address on the TV'), description: T('Without the phone: a playlist or a channel, typed with the remote.') }; }
+  function livetvTypeItem() { return LIVE_ONLY ? { action: 'livetv.type', label: T('Type an address'), description: T('A playlist or a channel: type it, or paste it with the phone keyboard.') }
+    : { action: 'livetv.type', label: T('Type an address on the TV'), description: T('Without the phone: a playlist or a channel, typed with the remote.') }; }
   function livetvType() { push({ id: 'wifitype', field: 'lturl', draft: 'https://', chars: URL_CHARS, max: 400, quick: ['https://', '/', '.', '.m3u', '.m3u8'], f: {} }); }
   function livetvTyped(t) {
     var text = String(t.draft || '').trim();
@@ -3487,7 +3499,7 @@
     out.push({ id: 'sets', label: T('Add to a group…') });
     if (n === lt.now && ltMoreAudio()) out.push({ id: 'audio', label: T('Sound track…') });
     out.push({ id: 'shape', label: T('Picture'), value: ltShapeName(FI.shape(n)) });
-    out.push({ id: 'sleep', label: T('Sleep timer'), value: ltSleepName() });
+    if (!LIVE_ONLY) out.push({ id: 'sleep', label: T('Sleep timer'), value: ltSleepName() });
     /* A channel whose server is late without the TV noticing: from the recording by hand. */
     if (ltSmoothOn() && FI.channel(n)) out.push({ id: 'slow', label: T(FI.isSlow(FI.channel(n).url) ? 'Play live, not from the recording' : 'Play from the recording (late server)') });
     if ((FI.channel(n) || {}).own) out.push({ id: 'remove', label: T('Remove this channel') });
@@ -5154,7 +5166,7 @@
     if (has(' ')) bottom.push({ kind: 'space', label: T('Space'), w: 3 });
     bottom.push({ kind: 'del', label: '⌫', w: 1.5 }, { kind: 'clear', label: T('Clear all'), w: 2 });
     /* The TV's own keyboard (0.80.38): a real text field, which phone apps that type into the TV fill too. */
-    if (st.native) bottom.push({ kind: 'native', label: T('TV keyboard'), w: 2.5 });
+    if (st.native) bottom.push({ kind: 'native', label: T(LIVE_ONLY ? 'Phone keyboard' : 'TV keyboard'), w: 2.5 });
     if (ok) bottom.push({ kind: 'ok', label: ok, w: 2 });
     rows.push(bottom);
     if (st.side) kbSide(rows);
@@ -5351,7 +5363,16 @@
       return ['light', 'mist', 'mist-high', 'dark', 'dark-halo'].indexOf(rung) >= 0 ? ' ink-' + zone + '-' + rung : '';
     }).join('');
   }
+  /* The phone app: Live TV, or its settings while there is no playlist. */
+  function liveOnlyOpen() { if (FI && FI.connected()) openLiveTv(); else openAppearance('livetv'); }
   function render() {
+    /* The phone app has no Home: what would go there puts the app in the background and opens Live TV again. */
+    if (LIVE_ONLY && liveOnlyArmed && top().id === 'home') {
+      liveOnlyArmed = false;
+      /* Live TV opens again when the app comes back (visibilitychange); if it stays in front, at once. */
+      try { if (window.HomeDeckAndroid && HomeDeckAndroid.toBack) HomeDeckAndroid.toBack(); } catch (e) { /* stays in front */ }
+      setTimeout(function () { if (!liveOnlyArmed && !document.hidden && top().id === 'home') { liveOnlyOpen(); liveOnlyArmed = true; render(); } }, window.HomeDeckAndroid ? 1500 : 0);
+    }
     /* An inline list (0.80.44) draws as its Settings page, the list in the page's panel. */
     var t = inlineHost(top()) || top(), sheet = !!V[t.id].sheet, shown = wall(S.shown ? S.shown.wall : S.c.wall), palette = ADAPTIVE_INK[shown.id];
     var adaptive = applyAdaptiveInk(palette), tr = adaptive && palette.tr ? palette.tr.pol : shown.ut.tr, br = adaptive && palette.br ? palette.br.pol : shown.ut.br;
@@ -7909,7 +7930,7 @@
       ltHalt(); pauseRotation(); clearTimeout(clockTimer); stopRelay(); syncVideo(); clearTimeout(alexa.timer); alexa.timer = null; clearTimeout(spot.timer); spot.timer = null; clearTimeout(secondTimer); clearTimeout(cal.timer); clearTimeout(kif.timer); kif.timer = null; clearTimeout(tr.timer); tr.timer = null;
       if (S.hdmiInApp) { S.hdmiInApp = false; if (FrameDevice.hideHdmiView) FrameDevice.hideHdmiView(); }
     }
-    else { goHome(); release(); after(); updateClock(); focusStage(); startRelay(); alexaPoll(true); spotifyPoll(true); kifliPoll(true); transitPoll(true); showLegend(6000, true); dateDetails(); }
+    else { goHome(); if (LIVE_ONLY) { liveOnlyOpen(); liveOnlyArmed = true; } release(); after(); updateClock(); focusStage(); startRelay(); alexaPoll(true); spotifyPoll(true); kifliPoll(true); transitPoll(true); showLegend(6000, true); dateDetails(); }
   });
   /* The remote's Home button (and any return to the app) always lands on the Home screen: every open
      panel is closed the way Back would close it, and focus goes to the apps (the last app stays
@@ -7996,6 +8017,14 @@
     norm(); render(); fit(); focusStage(); updateClock(); syncRotation();
     refreshWeather(function () { render(); syncRotation(); });
     alexaPoll(true); spotifyPoll(true); kifliPoll(true); transitPoll(true); showLegend(6000, true); dateDetails();
+    if (LIVE_ONLY) { liveOnlyOpen(); liveOnlyArmed = true; render(); }
   }
+  /* The phone app's touch layer (android/web/mobile.js) asks these. */
+  if (LIVE_ONLY) window.HomeDeckLive = {
+    state: function () { var t = top(); return { view: t.id, panel: !!lt.panel, grid: !!lt.grid, menu: !!lt.menu, find: !!lt.find, pick: !!lt.pick, playing: lt.now >= 0 }; },
+    settings: function () { if (top().id === 'livetv' && !lt.menu && !lt.find && !lt.pick) { openAppearance('livetv'); render(); } },
+    /* A long press on a channel: its options, as Right on the remote. */
+    options: function (i) { if (top().id !== 'livetv' || !lt.panel) return; lt.col = 'channels'; lt.i = i; lt.menu = { i: 0 }; render(); }
+  };
   if (FCW && S.c.customAt) { FCW.persist(); loadCustom(function () { start(); startRelay(); }); } else { start(); startRelay(); }
 })();

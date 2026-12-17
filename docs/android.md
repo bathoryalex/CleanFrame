@@ -43,7 +43,8 @@ An update installs over the last version when it is signed with the same key, so
 
 ## Building
 
-`python3 scripts/build-android.py` writes `dist/HomeDeck-<version>.apk`. It needs the Android SDK
+`python3 scripts/build-android.py` writes `dist/HomeDeck-<version>.apk` and `dist/HomeDeck-LiveTV-<version>.apk`
+(the phone and tablet app, below; `--only tv` or `--only mobile` builds one). It needs the Android SDK
 (platform 34, build-tools 34) and Gradle 8.9 in `.local/android/sdk` and `.local/android/gradle-8.9`, or
 `ANDROID_HOME` and `GRADLE`, and Java 17 or later. It packs the same files as the widget (private fonts
 from `.local/` included, so the APK is not for publishing), puts `android/web/device.js` in place of
@@ -61,3 +62,34 @@ from `.local/` included, so the APK is not for publishing), puts `android/web/de
 | `…/HomeService.java` | The accessibility service for the Home button |
 | `android/web/android.js` | Keys into the page, `webapis.avplay` over the bridge, `FrameUsbIo` and `HomeDeckWake` for the recorder |
 | `android/web/device.js` | `FrameDevice` for Android: apps, shortcuts, System rows |
+
+## HomeDeck Live TV: the phone and tablet app
+
+A second app from the same code (`android/app/build.gradle`, flavor `mobile`; package `app.homedeck.livetv`,
+named *HomeDeck Live TV*), installed beside HomeDeck. It has only Live TV and its settings, and is worked by
+touch. Its APK is the TV app's files with `android/web/mobile.js` loaded after `android.js`
+(`src/mobile/assets/www/index.html` and `mobile.js` take the place of the main ones); the Java code is the
+same. Its manifest (`src/mobile/AndroidManifest.xml`) makes it a plain phone app: a launcher icon, no home
+screen, no Home button service, landscape either way round. The TV app's own entries are in
+`src/tv/AndroidManifest.xml`.
+
+- **Live TV only** (`window.HomeDeckMode = 'livetv'`, read by `main.js` as `LIVE_ONLY`): it starts in Live TV
+  on the last channel, or on Live TV's settings while there is no playlist. There is no Home: Back where
+  Home would come puts the app in the background, and Live TV opens again when it comes back. The settings
+  are Live TV's page alone (no pivot), whose Back returns to Live TV. Left out: *Add from the phone* (a QR
+  code the phone would have to scan itself), turning the TV off (with Alexa or the TV's service) and the
+  sleep timer. *Type an address* opens the keyboard with *Phone keyboard*, which brings up the phone's own
+  keyboard to type or paste into.
+- **Touch** (`mobile.js`), with the remote's keys underneath, so every screen behaves as on the TV:
+  - a tap on a row, a tab, a key or a button is the app's own;
+  - a tap on the picture opens the channel list; a tap right of the open list closes it;
+  - dragging up or down moves through a list a row a step; on the picture it changes the channel once;
+  - dragging left or right moves between tabs, choices and the programme table's hours;
+  - a long press on a channel opens its options;
+  - a bar at the right edge (in the dark margin beside the 16:9 picture on a phone): the channel list, the
+    programme table and the settings; it hides four seconds after the last touch.
+  - The remote's hints are left out.
+- The screen is the TV's 1920 × 1080 stage, scaled to fit: on a phone the text is small; a tablet suits it
+  better.
+- `node scripts/check-mobile.mjs` checks it in Chromium on a phone-sized landscape screen with real touch
+  events, over a mock of the bridge. Not checked on a phone or a tablet.

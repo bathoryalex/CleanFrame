@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Build HomeDeck for Android TV / Google TV: dist/HomeDeck-<version>.apk.
+"""Build HomeDeck for Android TV / Google TV: dist/HomeDeck-<version>.apk, and HomeDeck Live TV for phones
+and tablets: dist/HomeDeck-LiveTV-<version>.apk (the same app with android/web/mobile.js: only Live TV and
+its settings, by touch). `--only tv` or `--only mobile` builds one of them.
 
 The web app is the same as the Samsung widget's (the files write_widget_archive packs, private
 fonts from .local/ included), with android/web/device.js in place of app/device.js and
@@ -25,6 +27,7 @@ from font_assets import write_widget_archive  # noqa: E402
 LOCAL = ROOT / '.local' / 'android'
 PROJECT = ROOT / 'android'
 WWW = PROJECT / 'app' / 'src' / 'main' / 'assets' / 'www'
+MOBILE_WWW = PROJECT / 'app' / 'src' / 'mobile' / 'assets' / 'www'
 DIST = ROOT / 'dist'
 # A WebView widens the page to fit the 1920 px stage before main.js scales it, and then scales it for
 # that width: the app shows zoomed in and runs off the screen. A fixed scale keeps the viewport the screen's.
@@ -61,6 +64,13 @@ def www():
     if n != 1:
         raise SystemExit('index.html: viewport meta not found once')
     index.write_text(html.replace(tag, '<script src="android.js"></script>\n' + tag))
+    # The phone app: the same files, its own index.html with mobile.js after android.js (it takes the
+    # place of the main one in that APK) and mobile.js.
+    if MOBILE_WWW.exists():
+        shutil.rmtree(MOBILE_WWW)
+    MOBILE_WWW.mkdir(parents=True)
+    shutil.copyfile(PROJECT / 'web' / 'mobile.js', MOBILE_WWW / 'mobile.js')
+    (MOBILE_WWW / 'index.html').write_text(index.read_text().replace('<script src="android.js"></script>', '<script src="android.js"></script>\n<script src="mobile.js"></script>'))
 
 
 def keystore():
@@ -88,21 +98,27 @@ def tools():
     return sdk, gradle
 
 
+APPS = {'tv': 'HomeDeck-', 'mobile': 'HomeDeck-LiveTV-'}
+
+
 def main():
+    only = sys.argv[sys.argv.index('--only') + 1] if '--only' in sys.argv else None
+    flavors = [only] if only else list(APPS)
     v, code = version()
     sdk, gradle = tools()
     www()
     key = keystore()
     env = dict(os.environ, ANDROID_HOME=sdk, ANDROID_SDK_ROOT=sdk)
-    subprocess.run([gradle, '-p', str(PROJECT), '--no-daemon', '-q', 'assembleRelease',
+    subprocess.run([gradle, '-p', str(PROJECT), '--no-daemon', '-q'] + ['assemble' + f.capitalize() + 'Release' for f in flavors] + [
                     '-PhdVersionName=' + v, '-PhdVersionCode=' + str(code),
                     '-PhdKeystore=' + key['store'], '-PhdKeyAlias=' + key['alias'],
                     '-PhdStorePassword=' + key['password'], '-PhdKeyPassword=' + key['password']], check=True, env=env)
-    apk = PROJECT / 'app' / 'build' / 'outputs' / 'apk' / 'release' / 'app-release.apk'
     DIST.mkdir(exist_ok=True)
-    out = DIST / ('HomeDeck-' + v + '.apk')
-    shutil.copyfile(apk, out)
-    print(out.relative_to(ROOT), out.stat().st_size // 1024, 'KB')
+    for f in flavors:
+        apk = PROJECT / 'app' / 'build' / 'outputs' / 'apk' / f / 'release' / ('app-' + f + '-release.apk')
+        out = DIST / (APPS[f] + v + '.apk')
+        shutil.copyfile(apk, out)
+        print(out.relative_to(ROOT), out.stat().st_size // 1024, 'KB')
 
 
 if __name__ == '__main__':
