@@ -35,7 +35,8 @@ try {
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push(String(e)));
   const H = { 'Access-Control-Allow-Origin': '*' };
-  const names = ['Harbour News', 'City 24', 'Weather Now', 'Cinema One', 'Classic Films', 'Sport Plus', 'Motor TV', 'Kids Club'];
+  /* More channels than the list shows at once, so it has somewhere to scroll. */
+  const names = ['Harbour News', 'City 24', 'Weather Now', 'Cinema One', 'Classic Films', 'Sport Plus', 'Motor TV', 'Kids Club'].concat(Array.from({ length: 24 }, (_, i) => 'Sample ' + (i + 9)));
   /* Like iptv-org's lists: ids with the country (M1.hu@SD) and no guide file named. */
   const ids = names.map(n => n.replace(/\s+/g, '') + '.hu@SD');
   const list = '#EXTM3U\n' + names.map((n, i) => '#EXTINF:-1 tvg-id="' + ids[i] + '" group-title="' + (i < 3 ? 'News' : 'Other') + '",' + n + '\nhttp://phone.example/live/' + i + '/index.m3u8').join('\n') + '\n';
@@ -107,18 +108,30 @@ try {
   check('Dragging right on the picture opens the channel list', s.panel, [s, await page.evaluate(() => window.__keys.slice()), await ctl()]);
   await page.waitForTimeout(300);
   const before = s.focus;
-  const [lx, ly] = await center('#ltvChans');
-  await drag(lx, ly + 60, 0, -120);
+  /* Where the list is scrolled to, in stage pixels: the first row drawn and how far it is pushed up. */
+  const ly = () => page.evaluate(() => { const r = document.querySelector('.ltv-chans .ltv-row'); return +r.getAttribute('data-i') * 74 - parseFloat(r.style.marginTop || 0); });
+  const k = 412 / 1080;
+  const [lx, lcy] = await center('#ltvChans');
+  const y0 = await ly();
+  /* Held still before letting go, so it does not glide on. */
+  await touch('touchStart', lx, lcy + 60); for (let i = 1; i <= 8; i++) await touch('touchMove', lx, lcy + 60 - 120 * i / 8);
+  await page.waitForTimeout(200);
+  const y1 = await ly();
+  await touch('touchEnd'); await page.waitForTimeout(550);
   s = await st();
-  check('Dragging up through the list moves down it', s.focus && s.focus !== before, [before, s.focus]);
-  const idx = async () => page.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-row')].findIndex(r => r.classList.contains('is-focus')) + 0);
-  await page.evaluate(() => { const ev = k => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => k }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => k }); document.dispatchEvent(u); }; for (let i = 0; i < 9; i++) ev(38); });
-  await page.waitForTimeout(150);
-  const i0 = await idx();
-  await touch('touchStart', lx, ly + 40); await touch('touchMove', lx, ly + 25); await touch('touchMove', lx, ly + 5); await touch('touchMove', lx, ly - 15); await touch('touchEnd');
+  const lit = await page.evaluate(() => { const r = document.querySelector('.ltv-chans .ltv-row.is-focus'); return r ? getComputedStyle(r).backgroundImage + ' ' + getComputedStyle(r).boxShadow : 'none'; });
+  check('Dragging up scrolls the channel list with the finger itself, no row picked out', Math.abs((y1 - y0) - 120 / k) < 40 && /^none none$|^none$/.test(lit), [y0, y1, before, s.focus, lit]);
+  await touch('touchStart', lx, lcy + 40); await touch('touchMove', lx, lcy + 25); await touch('touchMove', lx, lcy + 5); await touch('touchMove', lx, lcy - 15); await touch('touchEnd');
   await page.waitForTimeout(1600);
-  const i1 = await idx();
-  check('A quick flick runs on past the finger and slows down', i1 - i0 >= 3, [i0, i1]);
+  const y2 = await ly();
+  check('A quick flick glides on past the finger and slows down', y2 - y1 > 55 / k + 60, [y1, y2]);
+  await drag(lx, lcy + 60, 0, 300);
+  check('Dragging down scrolls back up to the top', (await ly()) === 0, await ly());
+  const g0 = await page.evaluate(() => document.querySelector('.ltv-tab.is-sel .ltv-name').textContent);
+  await drag(lx + 80, lcy, -160, 0);
+  const g1 = await page.evaluate(() => document.querySelector('.ltv-tab.is-sel .ltv-name').textContent);
+  check('A swipe sideways over the list shows the next group', g1 !== g0 && (await st()).panel, [g0, g1]);
+  await drag(lx - 80, lcy, 160, 0);
   const row = await center('.ltv-chans .ltv-row:nth-child(3)');
   await hold(row[0], row[1]);
   s = await st();
@@ -143,6 +156,8 @@ try {
 
   await tap(450, 200);
   await page.screenshot({ path: root + '.local/qa/mobile-controls.png' });
+  const bar = await page.evaluate(() => { const b = document.getElementById('ltvBanner'), r = b.getBoundingClientRect(), hit = [...document.querySelectorAll('.mb-ui .mb-btn,.mb-ui .mb-track')].filter(e => { const q = e.getBoundingClientRect(); return q.width && q.bottom > r.top && q.top < r.bottom && q.right > r.left && q.left < r.right; }).map(e => e.getAttribute('data-mobile')); return { on: b.classList.contains('is-on'), hit }; });
+  check('The channel bar shows with the controls, clear of their buttons', bar.on && !bar.hit.length, bar);
   const [gx, gy] = await center('.mb-ui .mb-btn[data-mobile="gear"]');
   await tap(gx, gy);
   s = await st();
@@ -180,6 +195,29 @@ try {
   const cells = await page.evaluate(() => [...document.querySelectorAll('.ltv-grid .ltg-row')].map(r => r.textContent).join(' | '));
   check('The programme table shows what is on', /Sample show \d/.test(cells) && !/No programme guide/.test(cells), cells.slice(0, 300));
   await page.screenshot({ path: root + '.local/qa/mobile-guide.png' });
+  /* Out to the phone's home screen and back: Live TV again, playing, and the app stays in front. */
+  await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => { __calls.length = 0; Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(2000);
+  const back2 = await page.evaluate(() => ({ view: HomeDeckLive.state().view, calls: __calls.map(c => c[0]) }));
+  check('Back from the phone’s home screen: Live TV plays again and the app stays in front', back2.view === 'livetv' && back2.calls.includes('avOpen') && !back2.calls.includes('toBack'), back2);
+  /* An unfolded phone, nearly square: Settings and the channel list fill its height. */
+  await page.setViewportSize({ width: 832, height: 750 });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => HomeDeckLive.settings()); await page.waitForTimeout(500);
+  const fold = await page.evaluate(() => { const r = document.querySelector('#appearance .appearance-rows').getBoundingClientRect(); return { view: HomeDeckLive.state().view, stage: document.getElementById('stage').offsetHeight, bottom: Math.round(r.bottom), screen: innerHeight }; });
+  await page.screenshot({ path: root + '.local/qa/mobile-fold-settings.png' });
+  check('On an unfolded phone Settings fill the screen: the stage as tall as its shape, the rows down to near the bottom', fold.view === 'appearance' && fold.stage > 1600 && fold.bottom > fold.screen * 0.85, fold);
+  await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 13 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 13 }); document.dispatchEvent(u); });
+  await page.waitForTimeout(500);
+  const flist = await page.evaluate(() => { const l = document.querySelector('.ltv-chans .ltv-list').getBoundingClientRect(); return { panel: HomeDeckLive.state().panel, rows: document.querySelectorAll('.ltv-chans .ltv-row').length, bottom: Math.round(l.bottom), screen: innerHeight }; });
+  await page.screenshot({ path: root + '.local/qa/mobile-fold-list.png' });
+  check('… and the channel list too, with more rows than the TV’s eleven', flist.panel && flist.rows > 13 && flist.bottom > flist.screen * 0.85, flist);
   check('The remote’s hints are left out', await page.evaluate(() => getComputedStyle(document.getElementById('ltvHint')).display === 'none'));
   check('No page errors', !errors.length, errors);
   await ctx.close();

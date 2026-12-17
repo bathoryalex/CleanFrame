@@ -3385,7 +3385,7 @@
   function ltOpenPanel() {
     var gs, at;
     ltDownSnap(); gs = ltGroups(); ltSweep();
-    lt.panel = true; lt.col = 'channels'; lt.menu = null;
+    lt.panel = true; lt.col = 'channels'; lt.menu = null; lt.ly = null;
     lt.g = lt.now >= 0 && gs[lt.pg] ? lt.pg : 0;
     at = lt.now >= 0 ? ltPos(gs[lt.g].list, lt.now) : -1;
     lt.i = at < 0 ? 0 : at;
@@ -3474,6 +3474,7 @@
       gs = ltGroups(); lt.g = clamp(lt.g, 0, gs.length - 1); list = gs[lt.g].list;
       if (lt.menu) { if (lt.menu.tab) ltTabMenuKey(k); else ltMenuKey(k, list[lt.i]); return; }
       if (lt.moving) { ltMoveKey(k); return; }
+      if (k !== 'ok') lt.ly = null;
       if (k === 'back') { if (lt.now >= 0) lt.panel = false; else ltLeave(); return; }
       /* The groups are tabs above the channels: Left and Right (or CH ±) change the group at once. */
       /* Search and Recordings at the left end of the row, then the groups (0.80.39). */
@@ -3509,7 +3510,7 @@
     },
     point: function (t, z, i) {
       if (z === 'ltpick') { lt.pick.i = i; ltPickKey('ok'); }
-      else if (z === 'ltgroup') { lt.g = i; lt.i = Math.max(0, ltPos(ltGroups()[i].list, lt.now)); lt.col = ltGroups()[i].list.length ? 'channels' : 'tabs'; lt.menu = null; }
+      else if (z === 'ltgroup') { lt.ly = null; lt.g = i; lt.i = Math.max(0, ltPos(ltGroups()[i].list, lt.now)); lt.col = ltGroups()[i].list.length ? 'channels' : 'tabs'; lt.menu = null; }
       else if (z === 'ltch') { lt.col = 'channels'; lt.i = i; lt.menu = null; this.key(t, 'ok'); }
       else if (z === 'ltmenu') { lt.menu.i = i; this.key(t, 'ok'); }
       else if (z === 'ltrecbtn') { lt.col = 'recbtn'; this.key(t, 'ok'); }
@@ -5412,7 +5413,7 @@
       fitNow = LIVE_ONLY && fit(), shown = wall(S.shown ? S.shown.wall : S.c.wall), palette = ADAPTIVE_INK[shown.id];
     var adaptive = applyAdaptiveInk(palette), tr = adaptive && palette.tr ? palette.tr.pol : shown.ut.tr, br = adaptive && palette.br ? palette.br.pol : shown.ut.br;
     S.c.layoutView = S.c.dockStyle === 'shelf' ? 'dock' : S.c.dockStyle;
-    stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + clockPosNow() + (clockPosNow() !== 'corner' ? ' clock-big' : '') + (gridOn() ? ' home-grid' + (S.gridEdit ? ' is-grid-edit' : '') : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '') + (stageW > 1920 ? ' is-wide' : '');
+    stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + clockPosNow() + (clockPosNow() !== 'corner' ? ' clock-big' : '') + (gridOn() ? ' home-grid' + (S.gridEdit ? ' is-grid-edit' : '') : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '') + (stageW > 1920 ? ' is-wide' : '') + (stageH > 1080 ? ' is-tall' : '');
     if (!adaptive && shown.clockInk) stage.style.setProperty('--clock-ink', shown.clockInk);
     else stage.style.removeProperty('--clock-ink');
     if (!adaptive && shown.dockClockInk) stage.style.setProperty('--dock-clock-ink', shown.dockClockInk);
@@ -5535,7 +5536,30 @@
   /* Each channel's own number (assets/iptv.js gives a repeated tvg-chno a free one after the highest). */
   function ltNum(c) { return c.no || c.num || c.n + 1; }
   /* Only the rows in view; their HTML changes when the window moves, the focus is a class on top. */
+  /* The phone app (LIVE_ONLY): the channel list is as tall as its screen allows and scrolls under the
+     finger (lt.ly, stage pixels from its top; null: around the focused row, as on the TV). */
+  var LT_PITCH = 74;
+  function ltViewRows() { return LIVE_ONLY ? Math.max(LT_ROWS, Math.floor((stageH - 56 - 72 - 52 - 60) / LT_PITCH)) : LT_ROWS; }
+  function ltFreeWindow(el, len, at, rowHtml) {
+    var n = ltViewRows(), view = n * LT_PITCH - 6, first = clamp(at - Math.floor(n / 2), 0, Math.max(0, len - n)), y, html = '', i, total = len * LT_PITCH - 6;
+    y = clamp(lt.ly === null || lt.ly === undefined ? first * LT_PITCH : lt.ly, 0, Math.max(0, total - view));
+    lt.ly = y; first = Math.floor(y / LT_PITCH);
+    for (i = first; i < Math.min(len, first + n + 1); i++) html += rowHtml(i);
+    setHTML(el.list, html);
+    el.list.style.height = view + 'px'; el.list.style.overflow = 'hidden';
+    el._first = first; el._len = len;
+    ltFreeShift(el);
+  }
+  /* Within the rows drawn, a move of the finger only shifts them. */
+  function ltFreeShift(el) {
+    var y = lt.ly || 0, n = ltViewRows(), total = el._len * LT_PITCH - 6, view = n * LT_PITCH - 6, rows = el.list.children, j;
+    if (rows[0]) rows[0].style.marginTop = -(y - el._first * LT_PITCH) + 'px';
+    for (j = 0; j < rows.length; j++) rows[j].classList.toggle('is-focus', +rows[j].getAttribute('data-i') === lt.i);
+    el.bar.style.display = total > view ? '' : 'none';
+    if (total > view) { el.thumb.style.height = Math.max(4, view / total * 100) + '%'; el.thumb.style.top = (y / total * 100) + '%'; }
+  }
   function ltWindow(el, len, at, rowHtml) {
+    if (LIVE_ONLY && el === ltColumn(ltChansEl)) { ltFreeWindow(el, len, at, rowHtml); return; }
     var first = clamp(at - Math.floor(LT_ROWS / 2), 0, Math.max(0, len - LT_ROWS)), html = '', i, rows, j;
     for (i = first; i < Math.min(len, first + LT_ROWS); i++) html += rowHtml(i);
     setHTML(el.list, html);
@@ -5731,7 +5755,7 @@
     first = clamp(lt.i - Math.floor(LT_ROWS / 2), 0, Math.max(0, g.list.length - LT_ROWS));
     items = ltMenuItems(n);
     /* Beside the focused row, kept above the hints at the bottom. */
-    ltMenuEl.style.top = Math.min(56 + (groupsCol ? 72 : 0) + 52 + (lt.i - first) * 74, 1080 - 120 - (items.length * 62 + 20)) + 'px';
+    ltMenuEl.style.top = Math.min(56 + (groupsCol ? 72 : 0) + 52 + (LIVE_ONLY && lt.ly !== null && lt.ly !== undefined ? lt.i * LT_PITCH - lt.ly : (lt.i - first) * 74), stageH - 120 - (items.length * 62 + 20)) + 'px';
     ltMenuEl.style.left = (96 + 860 + 20) + 'px';
     }
     lt.menu.i = clamp(lt.menu.i, 0, items.length - 1);
@@ -5741,7 +5765,7 @@
     }).join(''));
     ltMenuEl.className = 'ltv-menu is-on';
     /* A long item takes two lines: kept above the hints by its real height. */
-    if (!lt.menu.tab && ltMenuEl.offsetHeight) ltMenuEl.style.top = Math.max(56, Math.min(ltMenuEl._top, 1080 - 120 - ltMenuEl.offsetHeight)) + 'px';
+    if (!lt.menu.tab && ltMenuEl.offsetHeight) ltMenuEl.style.top = Math.max(56, Math.min(ltMenuEl._top, stageH - 120 - ltMenuEl.offsetHeight)) + 'px';
   }
   function ltRenderPick() {
     var p = lt.pick, c, first, html = '', i, o, cur;
@@ -7885,17 +7909,25 @@
     else if (name === 'editor') { openSettings(); openEditor('settings'); }
     after();
   }
-  /* The stage is 1920 × 1080, scaled to the screen. The phone app (LIVE_ONLY) widens it to a screen wider
-     than 16:9 for everything but the picture, so Settings and the keyboard fill a phone held sideways. */
-  var stageW = 1920;
+  /* The stage is 1920 × 1080, scaled to the screen. The phone app (LIVE_ONLY) shapes it to the screen, so
+     Settings, the keyboard, the channel list and the programme table fill it: wider than 16:9 on a phone
+     held sideways, taller on a tablet or an unfolded phone (nearer square). Its picture is the native
+     player's, under the page and fitted to the whole screen (NativePlayer.java), so that keeps its shape. */
+  var stageW = 1920, stageH = 1080;
   function fit() {
-    var w = 1920, scale, t = S.stack && S.stack.length ? top() : null;
-    if (LIVE_ONLY && t && t.id !== 'livetv' && window.innerWidth / window.innerHeight > 16 / 9 + 0.01) w = Math.round(1080 * window.innerWidth / window.innerHeight);
-    if (w !== stageW) { stageW = w; stage.style.width = w + 'px'; stage.classList.toggle('is-wide', w > 1920); }
-    scale = Math.min(window.innerWidth / w, window.innerHeight / 1080);
+    var w = 1920, h = 1080, scale, iw = window.innerWidth, ih = window.innerHeight, t = S.stack && S.stack.length ? top() : null;
+    if (LIVE_ONLY && t && iw && ih) {
+      if (iw / ih > 16 / 9 + 0.01) w = Math.round(1080 * iw / ih);
+      else if (iw / ih < 16 / 9 - 0.01) h = Math.round(1920 * ih / iw);
+    }
+    if (w !== stageW || h !== stageH) {
+      stageW = w; stageH = h; stage.style.width = w + 'px'; stage.style.height = h + 'px';
+      stage.classList.toggle('is-wide', w > 1920); stage.classList.toggle('is-tall', h > 1080);
+    }
+    scale = Math.min(iw / w, ih / h);
     stage.style.transform = 'scale(' + scale + ')';
-    stage.style.left = ((window.innerWidth - w * scale) / 2) + 'px';
-    stage.style.top = ((window.innerHeight - 1080 * scale) / 2) + 'px';
+    stage.style.left = ((iw - w * scale) / 2) + 'px';
+    stage.style.top = ((ih - h * scale) / 2) + 'px';
   }
   function renderedAction(el) {
     return el.getClientRects().length > 0 && window.getComputedStyle(el).visibility !== 'hidden';
@@ -7981,7 +8013,8 @@
       ltHalt(); pauseRotation(); clearTimeout(clockTimer); stopRelay(); syncVideo(); clearTimeout(alexa.timer); alexa.timer = null; clearTimeout(spot.timer); spot.timer = null; clearTimeout(secondTimer); clearTimeout(cal.timer); clearTimeout(kif.timer); kif.timer = null; clearTimeout(tr.timer); tr.timer = null;
       if (S.hdmiInApp) { S.hdmiInApp = false; if (FrameDevice.hideHdmiView) FrameDevice.hideHdmiView(); }
     }
-    else { goHome(); if (LIVE_ONLY) { liveOnlyOpen(); liveOnlyArmed = true; } release(); after(); updateClock(); focusStage(); startRelay(); alexaPoll(true); spotifyPoll(true); kifliPoll(true); transitPoll(true); showLegend(6000, true); dateDetails(); }
+    /* The phone app passes Home on its way back to Live TV: that must not send it to the background again. */
+    else { if (LIVE_ONLY) liveOnlyArmed = false; goHome(); if (LIVE_ONLY) { liveOnlyOpen(); liveOnlyArmed = true; render(); } release(); after(); updateClock(); focusStage(); startRelay(); alexaPoll(true); spotifyPoll(true); kifliPoll(true); transitPoll(true); showLegend(6000, true); dateDetails(); }
   });
   /* The remote's Home button (and any return to the app) always lands on the Home screen: every open
      panel is closed the way Back would close it, and focus goes to the apps (the last app stays
@@ -8006,7 +8039,8 @@
   window.addEventListener('appcontrol', relaunched);
   document.addEventListener('appcontrol', relaunched);
   window.addEventListener('tizenhwkey', function (ev) { if (/home/i.test(ev.keyName || '')) relaunched(); });
-  window.addEventListener('resize', fit);
+  /* The phone app also redraws, so its lists take the new shape (a foldable phone opened or closed). */
+  window.addEventListener('resize', function () { fit(); if (LIVE_ONLY) render(); });
   if (wifiQrEl) wifiQrEl.addEventListener('click', function () {
     if (top().id !== 'wifiqr') return;
     pop(); render(); syncRotation();
@@ -8081,6 +8115,30 @@
       if (!dy) return true;
       before = box._scroll || 0; box._free = true; box._scroll = before + dy; placeDetailRows();
       return box._scroll !== before;
+    },
+    /* Touch scrolling of the channel list: by dy stage pixels; false when it is not open or did not move. */
+    listScroll: function (dy) {
+      var el = ltChansEl && ltChansEl._parts, before;
+      if (top().id !== 'livetv' || !lt.panel || lt.grid || lt.menu || !el || el._len === undefined || lt.ly === null || lt.ly === undefined) return false;
+      if (!dy) return true;
+      before = lt.ly; lt.ly = clamp(lt.ly + dy, 0, Math.max(0, el._len * LT_PITCH - 6 - (ltViewRows() * LT_PITCH - 6)));
+      if (lt.ly === before) return false;
+      if (Math.floor(lt.ly / LT_PITCH) === el._first) ltFreeShift(el); else renderLiveTv(top());
+      return true;
+    },
+    /* A swipe sideways over the channel list: the next or the previous group. */
+    group: function (d) {
+      var gs;
+      if (top().id !== 'livetv' || !lt.panel || lt.grid || lt.menu) return;
+      gs = ltGroups(); lt.g = clamp(lt.g + d, 0, gs.length - 1); lt.i = Math.max(0, ltPos(gs[lt.g].list, lt.now)); lt.col = 'channels'; lt.ly = null; render();
+    },
+    /* The channel bar (the banner) with the controls over the picture: shown for ms, or hidden with 0. */
+    banner: function (ms) {
+      if (top().id !== 'livetv' || lt.now < 0) return;
+      clearTimeout(lt.bannerTimer); lt.bannerTimer = null;
+      lt.banner = ms ? Date.now() + ms : 0;
+      if (ms) lt.bannerTimer = setTimeout(function () { lt.bannerTimer = null; if (top().id === 'livetv') render(); }, ms + 100);
+      render();
     },
     settings: function () { if (top().id === 'livetv' && !lt.menu && !lt.find && !lt.pick) { openAppearance('livetv'); render(); } },
     /* A long press on a channel: its options, as Right on the remote. */

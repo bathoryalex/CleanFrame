@@ -3,12 +3,14 @@
    and works it by touch, with the remote's keys underneath, so every screen behaves as on the TV:
    - a tap on a row, a tab, a key or a button is the app's own (main.js points at it);
    - a tap on the picture shows the controls over it: back and forward 10 seconds and pause in the
-     middle, Live when it plays behind, the volume at the bottom left, and at the right edge the channel
+     middle, Live when it plays behind, the volume at the top left (the channel bar takes the bottom), and at the right edge the channel
      list, the programme table and the settings; another tap (or a few quiet seconds) hides them;
    - a tap beside the open channel list closes it (Back);
-   - dragging up or down moves through a list, a row's height a step, and a quick flick runs on and slows
-     down; a Settings page scrolls with the finger itself and glides on; on the picture, dragging up or
-     down changes the channel and dragging right opens the list;
+   - the channel bar (the channel, its programme and the timeline) shows with those controls;
+   - the channel list and a Settings page scroll with the finger itself and glide on after a flick, with
+     no row picked out in the list (a tap on one plays it); sideways over the list is the next group;
+   - in other lists dragging up or down moves a row's height a step; on the picture, dragging up or down
+     changes the channel and dragging right opens the list;
    - dragging left or right moves between tabs, choices and the hours of the programme table;
    - a long press on a channel opens its options (Right on the remote).
    Pause and moving back need timeshift (recording to the device while it plays): on the first start it is
@@ -23,6 +25,8 @@
   var CODES = { up: 38, down: 40, left: 37, right: 39, ok: 13, back: 10009, chup: 427, chdown: 428, guide: 458, playpause: 10252 };
   var ROW = 74, COL = 120, LONG = 550, MOVE = 12, SHOW = 5000;
   var B = window.HomeDeckAndroid;
+  /* What fills a stage shaped like the screen (main.js fit): Settings, lists and the keyboard. */
+  var FILL = ['.home', '.bg', '.sheet', '.sheet::before', '.sheet-bg', '.sheet-veil', '.sheet-curtain', '.sheet-curtain-bg', '.sheet-curtain-shade', '.sheet .view', '.ltv-video', '.ltv-object', '.ltv-radio'];
 
   function key(type, code) {
     var ev;
@@ -35,10 +39,11 @@
   function live() { try { return window.HomeDeckLive ? window.HomeDeckLive.state() : {}; } catch (e) { return {}; } }
   function t(text) { try { return window.HomeDeckLive ? window.HomeDeckLive.t(text) : text; } catch (e) { return text; } }
   function bare(st) { return st.view === 'livetv' && !st.panel && !st.grid && !st.menu && !st.find && !st.pick && !st.alert; }
-  /* The stage is drawn 1920 × 1080 and scaled to the screen. */
-  function scale() { return Math.min(window.innerWidth / 1920, window.innerHeight / 1080) || 1; }
+  /* The stage is drawn 1920 × 1080 (or shaped like the screen, main.js fit) and scaled to it. */
+  function scale() { var st = document.querySelector('.stage'); return st && st.offsetWidth ? st.getBoundingClientRect().width / st.offsetWidth : Math.min(window.innerWidth / 1920, window.innerHeight / 1080) || 1; }
   function zOf(el) { while (el && el.getAttribute) { if (el.getAttribute('data-z')) return el; el = el.parentNode; } return null; }
   function inUi(el) { while (el && el.classList) { if (el.classList.contains('mb-ui')) return true; el = el.parentNode; } return false; }
+  function inChans(el) { var p = document.getElementById('ltvPanel'); return !!p && p.contains(el); }
   /* Right of the channel list's column: the picture beside it. */
   function beside(x) { var c = document.getElementById('ltvChans'), r = c && c.getBoundingClientRect(); return !!r && r.width > 0 && x > r.right + 24; }
 
@@ -74,22 +79,26 @@
       + '.mb-btn{position:relative;border:0;padding:0;background:rgba(12,14,16,.62);box-shadow:inset 0 0 0 1px rgba(246,241,231,.18);color:#f6f1e7;display:flex;flex-direction:column;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}'
       + '.mb-btn:active{background:rgba(246,241,231,.9);color:#15181a}'
       + '.mb-btn svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}'
-      + '.mb-side{position:absolute;top:50%;right:10px;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}'
+      + '.mb-side{position:absolute;top:42%;right:10px;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}'
       + '.mb-side .mb-btn{width:74px;height:62px;border-radius:18px;gap:3px}.mb-side svg{width:24px;height:24px}.mb-side b{font-size:10px;font-weight:700;line-height:12px;max-width:70px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
-      + '.mb-mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:28px}'
+      + '.mb-mid{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:28px}'
       + '.mb-mid .mb-btn{width:58px;height:58px;border-radius:50%}.mb-mid .mb-btn svg{width:28px;height:28px}.mb-mid .mb-btn b{position:absolute;font-size:9px;font-weight:800;top:23px}'
       + '.mb-mid .mb-play{width:76px;height:76px}.mb-mid .mb-play svg{width:36px;height:36px}'
-      + '.mb-live{position:absolute;left:50%;top:calc(50% + 62px);transform:translateX(-50%);height:32px;padding:0 16px;border-radius:16px;flex-direction:row;gap:8px;font-size:13px;font-weight:700;display:none}'
+      + '.mb-live{position:absolute;left:50%;top:calc(42% + 62px);transform:translateX(-50%);height:32px;padding:0 16px;border-radius:16px;flex-direction:row;gap:8px;font-size:13px;font-weight:700;display:none}'
       + '.mb-live i{width:8px;height:8px;border-radius:50%;background:#e5484d}.mb-ui.is-behind .mb-live{display:flex}'
-      + '.mb-vol{position:absolute;left:14px;bottom:14px;display:flex;align-items:center;gap:10px}'
+      + '.mb-vol{position:absolute;left:14px;top:12px;display:flex;align-items:center;gap:10px}'
       + '.mb-vol .mb-btn{width:46px;height:46px;border-radius:50%}.mb-vol svg{width:22px;height:22px}'
       + '.mb-track{position:relative;width:150px;height:36px;display:flex;align-items:center}.mb-track::before{content:"";position:absolute;left:0;right:0;height:6px;border-radius:3px;background:rgba(246,241,231,.25)}'
       + '.mb-fill{position:absolute;left:0;height:6px;border-radius:3px;background:#f6f1e7}.mb-knob{position:absolute;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:#f6f1e7;box-shadow:0 2px 8px rgba(0,0,0,.4)}'
       + '.mb-ui.no-vol .mb-vol{display:none}'
       + 'html.is-mobile,html.is-mobile body{background:#000;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}'
       + 'html.is-mobile .ltv-hint,html.is-mobile .appearance-desc,html.is-mobile .kb-hints>span:not(.kb-count){display:none!important}'
-      /* Settings, lists and the keyboard on a stage as wide as the phone (main.js fit, LIVE_ONLY). */
-      + 'html.is-mobile .stage.is-wide .home,html.is-mobile .stage.is-wide .bg,html.is-mobile .stage.is-wide .sheet,html.is-mobile .stage.is-wide .sheet-bg,html.is-mobile .stage.is-wide .sheet-veil,html.is-mobile .stage.is-wide .sheet-curtain,html.is-mobile .stage.is-wide .sheet .view{width:100%!important}'
+      /* Settings, lists and the keyboard on a stage shaped like the screen (main.js fit, LIVE_ONLY). */
+      + FILL.map(function (s) { return 'html.is-mobile .stage.is-wide ' + s + ',html.is-mobile .stage.is-tall ' + s; }).join(',') + '{width:100%!important;height:100%!important}'
+      + 'html.is-mobile .stage.is-tall .appearance.settings-v2 .appearance-rows{height:calc(100% - 334px)!important}'
+      /* The channel list goes by touch: no row is picked out (a long press's options still mark theirs). */
+      + 'html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-focus{background:none!important;box-shadow:none!important;opacity:.78}'
+      + 'html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-focus .ltv-logo:not(.is-dark){background:rgba(255,255,255,.14)}'
       + 'html.is-mobile .appearance.is-metro.settings-v2.no-preview .appearance-rows,html.is-mobile .look-metro .alexa-list{width:calc(100% - 264px)!important}'
       + 'html.is-mobile .look-metro .alexa-pick .s-sub{max-width:calc(100% - 264px)}';
     document.head.appendChild(css);
@@ -143,9 +152,11 @@
     ui.className = 'mb-ui is-on' + (st.shifted ? ' is-behind' : '') + (readVol() ? '' : ' no-vol');
     if (!/no-vol/.test(ui.className)) paintVol();
   }
+  /* The channel bar (the banner: the channel, its programme and the timeline) comes and goes with them. */
+  function bar(ms) { try { if (window.HomeDeckLive && window.HomeDeckLive.banner) window.HomeDeckLive.banner(ms); } catch (e) { /* none */ } }
   function show() { if (!ui) return; paint(); keep(); }
-  function keep() { clearTimeout(hideT); hideT = setTimeout(hide, SHOW); }
-  function hide() { clearTimeout(hideT); if (ui) ui.className = ui.className.replace(' is-on', ''); }
+  function keep() { clearTimeout(hideT); hideT = setTimeout(hide, SHOW); if (shown() && bare(live())) bar(SHOW); }
+  function hide() { var was = shown(); clearTimeout(hideT); if (ui) ui.className = ui.className.replace(' is-on', ''); if (was && bare(live())) bar(0); }
   function shown() { return !!ui && / is-on/.test(ui.className); }
 
   /* ---------- touch ---------- */
@@ -155,13 +166,13 @@
   function stopFling() { if (fling) { clearTimeout(fling.t); fling = null; } glide = null; }
   /* A Settings page scrolls with the finger, pixel by pixel, and glides on after a flick, slowing down. */
   var glide = null;
-  function glideOn(v) {
-    var g = glide = { v: v, at: Date.now() };
+  function glideOn(v, by) {
+    var g = glide = { v: v, at: Date.now(), by: by };
     (function frame() {
       var now = Date.now(), dt = Math.min(40, now - g.at);
       if (glide !== g) return;
       g.at = now;
-      if (!window.HomeDeckLive.scroll(g.v * dt) || Math.abs(g.v) < 0.02) { glide = null; return; }
+      if (!g.by(g.v * dt) || Math.abs(g.v) < 0.02) { glide = null; return; }
       g.v *= Math.pow(0.94, dt / 16);
       (window.requestAnimationFrame || function (f) { return setTimeout(f, 16); })(frame);
     }());
@@ -179,7 +190,7 @@
     var tp;
     clearTimeout(longT); stopFling();
     if (e.touches.length !== 1 || inUi(e.target)) { start = null; if (inUi(e.target)) keep(); return; }
-    tp = e.touches[0];
+    tp = e.touches[0]; hold(e.target);
     start = { x: tp.clientX, y: tp.clientY, lx: tp.clientX, ly: tp.clientY, target: e.target, zapped: false, step: stepFor(e.target), trail: [[tp.clientY, Date.now()]] };
     moved = false;
     longT = setTimeout(function () {
@@ -189,18 +200,26 @@
       window.HomeDeckLive.options(+row.getAttribute('data-i'));
     }, LONG);
   }, { passive: true });
-  document.addEventListener('touchmove', function (e) {
+  function onMove(e) {
     var tp, dx, dy, s, onPicture, step;
     if (!start) return;
     tp = e.touches[0];
     if (!moved && Math.abs(tp.clientX - start.x) < MOVE && Math.abs(tp.clientY - start.y) < MOVE) return;
     /* A drag belongs to what it began on, the picture or a list, to its end. */
-    if (!moved) { hide(); start.picture = bare(live()); start.page = live().view === 'appearance' && !!window.HomeDeckLive && window.HomeDeckLive.scroll(0) !== false; }
+    if (!moved) {
+      hide(); start.picture = bare(live());
+      start.page = live().view === 'appearance' && !!window.HomeDeckLive && window.HomeDeckLive.scroll(0) !== false;
+      /* The open channel list: up and down scroll it with the finger, sideways is the next group. */
+      start.list = !start.picture && inChans(start.target) && !!window.HomeDeckLive && window.HomeDeckLive.listScroll(0) === true;
+      if (start.list) start.side = Math.abs(tp.clientX - start.x) > Math.abs(tp.clientY - start.y);
+    }
     moved = true; clearTimeout(longT);
     if (e.cancelable) e.preventDefault();
     s = scale(); onPicture = start.picture; step = start.step;
     start.trail.push([tp.clientY, Date.now()]); if (start.trail.length > 6) start.trail.shift();
     if (start.page) { window.HomeDeckLive.scroll((start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
+    if (start.list && !start.side) { window.HomeDeckLive.listScroll((start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
+    if (start.list) { if (!start.zapped && Math.abs(tp.clientX - start.x) >= COL * s) { window.HomeDeckLive.group(tp.clientX < start.x ? 1 : -1); start.zapped = true; } return; }
     dy = tp.clientY - start.ly; dx = tp.clientX - start.lx;
     while (Math.abs(dy) >= step) {
       /* On the picture one drag changes the channel once; in a list each row's height is a step. */
@@ -213,24 +232,36 @@
       else send(dx < 0 ? 'right' : 'left');
       start.lx += dx < 0 ? -COL * s : COL * s; dx = tp.clientX - start.lx;
     }
-  }, { passive: false });
-  document.addEventListener('touchend', function () {
+  }
+  function onEnd(e) {
     var tr, v, n;
     clearTimeout(longT);
     if (moved) {
       quietUntil = Date.now() + 400;
       /* A flick runs on: the faster, the more rows, slowing down as it goes. */
       tr = start ? start.trail : null;
-      if (tr && tr.length > 1 && start.page) {
+      if (tr && tr.length > 1 && (start.page || (start.list && !start.side))) {
         v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);
-        if (Math.abs(v) > 0.25 && Date.now() - tr[tr.length - 1][1] < 80) glideOn(-v / scale());
+        if (Math.abs(v) > 0.25 && Date.now() - tr[tr.length - 1][1] < 80) glideOn(-v / scale(), start.page ? window.HomeDeckLive.scroll : window.HomeDeckLive.listScroll);
       } else if (tr && tr.length > 1 && !start.picture) {
         v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);
         if (Math.abs(v) > 0.45 && Date.now() - tr[tr.length - 1][1] < 80) { n = Math.min(30, Math.round(Math.abs(v) * 140 / start.step)); if (n > 0) flingOn(v < 0 ? 'down' : 'up', n); }
       }
     }
     start = null;
-  }, { passive: true });
+  }
+  /* A list's rows are drawn afresh as it scrolls, and a touch whose row has gone from the page no longer
+     reaches the document: its moves and its end are also taken on the row itself, once each. */
+  function once(fn) { return function (e) { if (e.__mb) return; e.__mb = true; fn(e); }; }
+  var moveOnce = once(onMove), endOnce = once(onEnd), held = null;
+  function hold(el) {
+    if (held) { held.removeEventListener('touchmove', moveOnce); held.removeEventListener('touchend', endOnce); held.removeEventListener('touchcancel', endOnce); }
+    held = el && el.addEventListener && el !== document ? el : null;
+    if (held) { held.addEventListener('touchmove', moveOnce, { passive: false }); held.addEventListener('touchend', endOnce); held.addEventListener('touchcancel', endOnce); }
+  }
+  document.addEventListener('touchmove', moveOnce, { passive: false });
+  document.addEventListener('touchend', endOnce, { passive: true });
+  document.addEventListener('touchcancel', endOnce, { passive: true });
   /* A tap: the app's own where it points at something; else on the picture it shows or hides the
      controls, and beside the open list it closes it. Before the app's handler, so a drag's or a long
      press's click is dropped. */
