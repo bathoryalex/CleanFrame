@@ -2,6 +2,10 @@ package app.homedeck.tv;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.PictureInPictureParams;
+import android.content.res.Configuration;
+import android.os.Build;
+import android.util.Rational;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -37,6 +41,11 @@ public class MainActivity extends Activity {
     /** Keys the page asked for (tizen.tvinputdevice.registerKey in android.js): the volume keys reach it
      *  only then, so they set Spotify's volume on Now playing and the box's volume everywhere else. */
     static volatile boolean volumeKeys = false;
+    /** The phone app (web/mobile.js) says when Live TV plays on its own, so Home shrinks it to a window
+     *  in a corner (picture in picture) instead of stopping it; the TV app never says so. */
+    volatile boolean pipAllowed = false;
+    /** In that window Live TV went on although the activity paused: it stops when the window is closed. */
+    private boolean pipKept = false;
 
     boolean pageAlive() { return web != null && pageReady; }
 
@@ -57,6 +66,12 @@ public class MainActivity extends Activity {
         web.setFocusableInTouchMode(true);
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        // A new size (turned, unfolded, the picture-in-picture window): the picture is laid out again.
+        root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (player != null && (r - l != or - ol || b - t != ob - ot)) player.relayout();
+            }
+        });
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -174,13 +189,41 @@ public class MainActivity extends Activity {
         if (pageReady) js("window.dispatchEvent(new Event('appcontrol'))");
     }
 
+    // ---------- picture in picture (the phone app) ----------
+    @Override protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (!pipAllowed || Build.VERSION.SDK_INT < 26) return;
+        try {
+            float ratio = player != null ? player.ratio() : 0;
+            if (ratio <= 0) ratio = 16f / 9f;
+            ratio = Math.max(1f / 2.39f, Math.min(2.39f, ratio));
+            enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(new Rational(Math.round(ratio * 1000), 1000)).build());
+        } catch (Exception e) { /* not allowed here: it stops as before */ }
+    }
+
+    @Override public void onPictureInPictureModeChanged(boolean in, Configuration c) {
+        super.onPictureInPictureModeChanged(in, c);
+        js("window.HomeDeckPip&&HomeDeckPip(" + in + ")");
+    }
+
+    private boolean inPip() { return Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode(); }
+
+    @Override protected void onStop() {
+        // The picture-in-picture window closed: now Live TV stops, as it does for any other app in front.
+        if (pipKept) { pipKept = false; if (player != null) player.stopForPause(); if (web != null) web.onPause(); }
+        super.onStop();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         current = this;
+        pipKept = false;
         if (web != null) { web.onResume(); web.resumeTimers(); }
     }
 
     @Override protected void onPause() {
+        // In the picture-in-picture window it plays on, the page too (for timeshift's picture).
+        if (inPip()) { pipKept = true; super.onPause(); return; }
         // Another app in front: Live TV stops (the page does so too on visibilitychange).
         if (player != null) player.stopForPause();
         if (web != null) web.onPause();

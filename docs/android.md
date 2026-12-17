@@ -75,13 +75,20 @@ screen, no Home button service, landscape either way round. The TV app's own ent
 
 **Its own branch.** The phone app lives on the `livetv-mobile` branch, as an app of its own. What Live TV
 gains in the TV app is merged into that branch, so the phone app has it too. Its build number
-(`android/mobile-build`) goes after the shared version: *0.80.46-m4*, version code 804604, so each build
+(`android/mobile-build`) goes after the shared version: *0.80.46-m5*, version code 804605, so each build
 installs over the last.
 
 - **Live TV only** (`window.HomeDeckMode = 'livetv'`, read by `main.js` as `LIVE_ONLY`): it starts in Live TV
   on the last channel, or on Live TV's settings while there is no playlist. There is no Home: Back where
   Home would come puts the app in the background, and Live TV opens again when it comes back (from Back or
-  from the phone's home screen alike; while the app is away the picture stops, as on the TV). The settings
+  from the phone's home screen alike).
+- **Picture in picture.** Home while Live TV plays shrinks it to a window in a corner of the phone's
+  screen (Android 8 and later): it plays on there, with only the picture showing (the page's overlays are
+  hidden, `html.is-pip`); a tap on the window brings the app back, closing the window stops it. The page
+  says when it may (`HomeDeckAndroid.pipAllow`: Live TV playing on its own); `MainActivity`
+  `onUserLeaveHint`, `onPictureInPictureModeChanged`, and `onPause` / `onStop`, which keep it playing in the
+  window and stop it once the window is gone. Back from Live TV still puts the app away and stops it.
+- **It turns every way** the device does (`fullSensor`), upright too. The settings
   are Live TV's page alone (no pivot), whose Back returns to Live TV. Left out: *Add from the phone* (a QR
   code the phone would have to scan itself), turning the TV off (with Alexa or the TV's service) and the
   sleep timer. *Type an address* opens the keyboard with *Phone keyboard*, which brings up the phone's own
@@ -103,7 +110,7 @@ installs over the last.
   - the channel list scrolls with the finger itself, pixel by pixel, and glides on after a flick, slowing
     down; no row is picked out (a tap on one plays it), and a swipe sideways over it shows the next or the
     previous group (`HomeDeckLive.listScroll`, `HomeDeckLive.group`; `lt.ly` in `main.js`). On a taller
-    screen it shows more rows than the TV's eleven;
+    screen it shows more rows than the TV's eleven, its scroll bar as long as the list;
   - in other lists dragging up or down moves a row's height a step, and a quick flick runs on and slows
     down; on the picture it changes the channel once;
   - dragging right on the picture opens the channel list; elsewhere, dragging left or right moves between
@@ -123,15 +130,22 @@ installs over the last.
   `guides`, `addGuide`, `removeGuide`, `guideAuto`, `setGuideAuto`.
 - **Everything takes the screen's shape.** The stage is shaped like the screen (`main.js` `fit()`): wider
   than 16:9 on a phone held sideways (`stage.is-wide`; 1080 high, 2400 wide on a 20:9 phone), taller on a
-  tablet or an unfolded phone (`stage.is-tall`; 1920 wide, about 1730 high on a nearly square inner screen).
+  tablet or an unfolded phone (`stage.is-tall`; 1920 wide, about 1730 high on a nearly square inner screen),
+  1080 wide held upright (`stage.is-portrait`; about 2400 high on a 20:9 phone).
   Settings, its lists, the keyboard, the channel list, the channel bar and the programme table fill it;
-  a fold or unfold (a resize) redraws them. The picture keeps its own shape: Android's player is under the
-  page and fits the whole screen (`NativePlayer.java`).
+  a fold, an unfold or a turn (a resize) redraws them, and lays the picture out again. The picture keeps its
+  own shape: Android's player is under the page and fits the whole screen (`NativePlayer.java`).
+- **The programme table by touch**: no programme is picked out and there is no box above the table for one;
+  it shows as many channels as the screen holds and as many hours as its width does (the same width an
+  hour as on the TV: two and a half hours on the TV's shape, one held upright). It scrolls up and down with
+  the finger and glides on; dragging sideways moves it half an hour a step. A tap on a programme does what
+  OK does (watch, or a reminder or recording for one to come); a long press shows it whole, as OK held
+  (`HomeDeckLive.gridScroll`, `gridTime`, `gridAbout`; `lt.grid.ly`).
 - **Settings scroll with the finger**: a drag moves the page itself, pixel by pixel, and a flick glides on
   and slows down; the focus stays where it was, a tap chooses. A key (Back) brings back the usual scrolling
   with the focus (`HomeDeckLive.scroll`).
 - The text is the TV's size on that stage, scaled to the screen: on a phone it is small; a tablet suits it
   better.
 - `node scripts/check-mobile.mjs` (`npm run check:mobile`) checks it in Chromium on a phone-sized landscape
-  screen with real touch events, over a mock of the bridge, and then on a nearly square one (an unfolded
-phone). Not checked on a phone or a tablet.
+  screen with real touch events, over a mock of the bridge, then on a nearly square one (an unfolded phone)
+and held upright. Not checked on a phone or a tablet.

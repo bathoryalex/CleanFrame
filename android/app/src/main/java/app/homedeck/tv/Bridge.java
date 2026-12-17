@@ -136,6 +136,8 @@ final class Bridge {
         AudioManager am = (AudioManager) act.getSystemService(Context.AUDIO_SERVICE);
         return am == null ? "" : am.getStreamVolume(AudioManager.STREAM_MUSIC) + "/" + am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
     }
+    /** The phone app: whether Home now shrinks Live TV to a picture-in-picture window (MainActivity). */
+    @JavascriptInterface public void pipAllow(boolean on) { act.pipAllowed = on; }
     @JavascriptInterface public void setVolume(int level) {
         AudioManager am = (AudioManager) act.getSystemService(Context.AUDIO_SERVICE);
         if (am == null) return;

@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- HomeDeck Live TV for phones and tablets: only Live TV and its settings, worked by touch
      (web/mobile.js). A phone app of its own beside HomeDeck: not a home screen, no Home button service.
-     The picture turns with the device, landscape either way. -->
+     It turns with the device every way (upright too), and Home shrinks Live TV to a picture-in-picture
+     window while it plays. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <application>
         <activity android:name=".MainActivity"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="fullSensor"
             android:clearTaskOnLaunch="false"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
             tools:replace="android:screenOrientation,android:clearTaskOnLaunch">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

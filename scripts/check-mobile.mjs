@@ -19,7 +19,7 @@ function mockBridge() {
     avOpen: (url, gen) => { calls.push(['avOpen', url]); window.__gen = gen; setTimeout(() => window.HomeDeckAV && HomeDeckAV.emit(gen, 'prepared'), 30); },
     avPrepare: () => calls.push(['avPrepare']), avPlay: () => calls.push(['avPlay']), avPause: () => calls.push(['avPause']), avStop: () => calls.push(['avStop']), avClose: () => calls.push(['avClose']),
     avTracks: () => '[]', avCurrent: () => '[]', avSelectAudio: () => false, avShape: () => {}, avAhead: () => {},
-    toBack: () => calls.push(['toBack']),
+    toBack: () => calls.push(['toBack']), pipAllow: on => calls.push(['pipAllow', on]),
     volume: () => (window.__vol === undefined ? 7 : window.__vol) + '/15', setVolume: v => { window.__vol = v; calls.push(['setVolume', v]); }
   };
 }
@@ -125,6 +125,8 @@ try {
   await page.waitForTimeout(1600);
   const y2 = await ly();
   check('A quick flick glides on past the finger and slows down', y2 - y1 > 55 / k + 60, [y1, y2]);
+  const sb = await page.evaluate(() => { const b = document.querySelector('.ltv-chans .ltv-bar').getBoundingClientRect(), l = document.querySelector('.ltv-chans .ltv-list').getBoundingClientRect(); return [Math.round(b.height), Math.round(l.height)]; });
+  check('The scroll bar is as long as the list', Math.abs(sb[0] - sb[1]) <= 2, sb);
   await drag(lx, lcy + 60, 0, 300);
   check('Dragging down scrolls back up to the top', (await ly()) === 0, await ly());
   const g0 = await page.evaluate(() => document.querySelector('.ltv-tab.is-sel .ltv-name').textContent);
@@ -195,6 +197,24 @@ try {
   const cells = await page.evaluate(() => [...document.querySelectorAll('.ltv-grid .ltg-row')].map(r => r.textContent).join(' | '));
   check('The programme table shows what is on', /Sample show \d/.test(cells) && !/No programme guide/.test(cells), cells.slice(0, 300));
   await page.screenshot({ path: root + '.local/qa/mobile-guide.png' });
+  const gstate = () => page.evaluate(() => { const r = document.querySelector('.ltg-rows .ltg-row'), c = document.querySelector('.ltg-cell.is-focus');
+    return { first: r ? r.querySelector('.ltv-name').textContent : '', top: r ? parseFloat(r.style.marginTop || 0) : 0, rows: document.querySelectorAll('.ltg-rows .ltg-row').length,
+      lit: c ? getComputedStyle(c).boxShadow : 'none', info: !!document.querySelector('.ltg-info'), day: (document.querySelector('.ltg-ticks span') || {}).textContent }; });
+  let gs0 = await gstate();
+  check('The programme table has no programme picked out and no box above it for one', gs0.lit === 'none' && !gs0.info, gs0);
+  const [tx, ty] = await center('.ltg-rows');
+  await touch('touchStart', tx, ty + 40); for (let i = 1; i <= 8; i++) await touch('touchMove', tx, ty + 40 - 100 * i / 8);
+  await page.waitForTimeout(200); await touch('touchEnd'); await page.waitForTimeout(500);
+  let gs1 = await gstate();
+  check('Dragging up scrolls the programme table with the finger', gs1.first !== gs0.first || gs1.top < gs0.top - 50, [gs0, gs1]);
+  const cell = await page.evaluate(() => { const c = [...document.querySelectorAll('.ltg-rows .ltg-row:nth-child(2) .ltg-cell')].map(e => e.getBoundingClientRect()).find(r => r.width > 30); return [c.left + c.width / 2, c.top + c.height / 2]; });
+  await hold(cell[0], cell[1]);
+  check('A long press on a programme shows it whole', await page.evaluate(() => !!document.querySelector('.ltg-more')));
+  await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); });
+  await page.waitForTimeout(300);
+  await drag(tx + 100, ty, -260, 0);
+  const gs2 = await gstate();
+  check('Dragging left over the table moves it on to later hours', gs2.day !== gs1.day, [gs1.day, gs2.day]);
   /* Out to the phone's home screen and back: Live TV again, playing, and the app stays in front. */
   await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); });
   await page.waitForTimeout(200);
@@ -218,6 +238,30 @@ try {
   const flist = await page.evaluate(() => { const l = document.querySelector('.ltv-chans .ltv-list').getBoundingClientRect(); return { panel: HomeDeckLive.state().panel, rows: document.querySelectorAll('.ltv-chans .ltv-row').length, bottom: Math.round(l.bottom), screen: innerHeight }; });
   await page.screenshot({ path: root + '.local/qa/mobile-fold-list.png' });
   check('… and the channel list too, with more rows than the TV’s eleven', flist.panel && flist.rows > 13 && flist.bottom > flist.screen * 0.85, flist);
+  /* Held upright: the stage 1080 across and as tall as the screen; the list and the table fill it. */
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.waitForTimeout(400);
+  const up = await page.evaluate(() => { const st = document.getElementById('stage'), l = document.querySelector('.ltv-chans .ltv-list').getBoundingClientRect(); return { w: st.offsetWidth, h: st.offsetHeight, portrait: st.classList.contains('is-portrait'), rows: document.querySelectorAll('.ltv-chans .ltv-row').length, bottom: Math.round(l.bottom), screen: innerHeight, right: Math.round(l.right) }; });
+  await page.screenshot({ path: root + '.local/qa/mobile-upright-list.png' });
+  check('Held upright the stage is 1080 across and the channel list fills the screen', up.w === 1080 && up.h > 2300 && up.portrait && up.rows > 25 && up.bottom > up.screen * 0.85 && up.right <= 412, up);
+  await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 458 }); document.dispatchEvent(e); });
+  await page.waitForTimeout(500);
+  const ug = await page.evaluate(() => ({ grid: HomeDeckLive.state().grid, rows: document.querySelectorAll('.ltg-rows .ltg-row').length, right: Math.round(document.querySelector('.ltg-rows').getBoundingClientRect().right) }));
+  await page.screenshot({ path: root + '.local/qa/mobile-upright-guide.png' });
+  check('… and the programme table too, more rows than the TV’s seven, within the screen', ug.grid && ug.rows > 20 && ug.right <= 412, ug);
+  await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); });
+  await page.waitForTimeout(800);
+  /* Picture in picture: allowed while Live TV plays alone; in the window only the picture shows. */
+  const pip = await page.evaluate(() => { const a = __calls.filter(c => c[0] === 'pipAllow'); return { view: HomeDeckLive.state().view, last: a.length ? a[a.length - 1][1] : null }; });
+  check('While Live TV plays, Home may shrink it to a picture-in-picture window', pip.view === 'livetv' && pip.last === true, pip);
+  await page.evaluate(() => HomeDeckPip(true)); await page.waitForTimeout(200);
+  const inPip = await page.evaluate(() => ({ cls: document.documentElement.classList.contains('is-pip'), banner: getComputedStyle(document.getElementById('ltvBanner')).visibility, screen: getComputedStyle(document.getElementById('ltvScreen')).visibility, ui: getComputedStyle(document.querySelector('.mb-ui')).display }));
+  check('In the picture-in-picture window only the picture shows', inPip.cls && inPip.banner === 'hidden' && inPip.screen === 'visible' && inPip.ui === 'none', inPip);
+  await page.evaluate(() => HomeDeckPip(false));
+  await page.evaluate(() => HomeDeckLive.settings()); await page.waitForTimeout(800);
+  check('In the settings it may not', await page.evaluate(() => { const a = __calls.filter(c => c[0] === 'pipAllow'); return a[a.length - 1][1] === false; }));
   check('The remote’s hints are left out', await page.evaluate(() => getComputedStyle(document.getElementById('ltvHint')).display === 'none'));
   check('No page errors', !errors.length, errors);
   await ctx.close();

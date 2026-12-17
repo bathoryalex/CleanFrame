@@ -230,6 +230,10 @@ final class NativePlayer {
     }
 
     void stopForPause() { close(); }
+    /** The picture's shape (width / height), 0 before the first frame. */
+    float ratio() { return videoRatio; }
+    /** The screen changed size: the picture is placed again in the same part of the stage. */
+    void relayout() { main.post(new Runnable() { @Override public void run() { layout(); } }); }
     void release() {
         main.post(new Runnable() { @Override public void run() { if (exo != null) { exo.release(); exo = null; } } });
     }

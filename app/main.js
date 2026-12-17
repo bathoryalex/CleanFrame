@@ -3801,6 +3801,7 @@
     }
     if (k === 'info') { gr.desc = { y: 0 }; return; }
     if (k === 'back' || k === 'guide') { lt.grid = null; return; }
+    if (k !== 'ok') gr.ly = null;
     if (k === 'up' || k === 'down') gr.row = clamp(gr.row + (k === 'up' ? -1 : 1), 0, list.length - 1);
     else if (k === 'chup' || k === 'chdown') gr.row = clamp(gr.row + (k === 'chup' ? -LTG_ROWS : LTG_ROWS), 0, list.length - 1);
     else if (k === 'right') {
@@ -5413,7 +5414,7 @@
       fitNow = LIVE_ONLY && fit(), shown = wall(S.shown ? S.shown.wall : S.c.wall), palette = ADAPTIVE_INK[shown.id];
     var adaptive = applyAdaptiveInk(palette), tr = adaptive && palette.tr ? palette.tr.pol : shown.ut.tr, br = adaptive && palette.br ? palette.br.pol : shown.ut.br;
     S.c.layoutView = S.c.dockStyle === 'shelf' ? 'dock' : S.c.dockStyle;
-    stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + clockPosNow() + (clockPosNow() !== 'corner' ? ' clock-big' : '') + (gridOn() ? ' home-grid' + (S.gridEdit ? ' is-grid-edit' : '') : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '') + (stageW > 1920 ? ' is-wide' : '') + (stageH > 1080 ? ' is-tall' : '');
+    stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + clockPosNow() + (clockPosNow() !== 'corner' ? ' clock-big' : '') + (gridOn() ? ' home-grid' + (S.gridEdit ? ' is-grid-edit' : '') : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '') + (stageW > 1920 ? ' is-wide' : '') + (stageH > 1080 ? ' is-tall' : '') + (stageW < stageH ? ' is-portrait' : '');
     if (!adaptive && shown.clockInk) stage.style.setProperty('--clock-ink', shown.clockInk);
     else stage.style.removeProperty('--clock-ink');
     if (!adaptive && shown.dockClockInk) stage.style.setProperty('--dock-clock-ink', shown.dockClockInk);
@@ -5555,7 +5556,7 @@
     var y = lt.ly || 0, n = ltViewRows(), total = el._len * LT_PITCH - 6, view = n * LT_PITCH - 6, rows = el.list.children, j;
     if (rows[0]) rows[0].style.marginTop = -(y - el._first * LT_PITCH) + 'px';
     for (j = 0; j < rows.length; j++) rows[j].classList.toggle('is-focus', +rows[j].getAttribute('data-i') === lt.i);
-    el.bar.style.display = total > view ? '' : 'none';
+    el.bar.style.display = total > view ? '' : 'none'; el.bar.style.height = view + 'px';
     if (total > view) { el.thumb.style.height = Math.max(4, view / total * 100) + '%'; el.thumb.style.top = (y / total * 100) + '%'; }
   }
   function ltWindow(el, len, at, rowHtml) {
@@ -5859,14 +5860,24 @@
   }
   function ltTitleHtml(p, none) { var y = ltYear(p); return p ? esc(p.t) + (y ? ' <span class="ltg-year">' + esc(y) + '</span>' : '') : esc(none); }
   if (FR) FR.onChange(function () { if (lt.grid) ltRenderGrid(); if ((top().id === 'settings' || top().id === 'appearance') && top().group === 'livetv') render(); });
+  var LTG_PITCH = 78, LTG_MOB_HEAD = 124;
+  function ltGridRows() { return LIVE_ONLY ? Math.max(4, Math.floor((stageH - LTG_MOB_HEAD - 52 - 60) / LTG_PITCH)) : LTG_ROWS; }
   function ltRenderGrid() {
-    var gr = lt.grid, list, first, html, i, x, n, ch, progs, focus, end, now = Date.now(), info, cellId, shown = [];
+    var gr = lt.grid, list, first, html, i, x, n, ch, progs, focus, end, now = Date.now(), info, cellId, shown = [], mob = null;
     if (!ltGridEl) return;
     if (!gr) { if (ltGridEl._on) { ltGridEl._on = false; ltGridEl.className = 'ltv-grid'; setHTML(ltGridEl, ''); } return; }
     list = ltGridList();
     gr.row = clamp(gr.row, 0, Math.max(0, list.length - 1));
     end = gr.start + GRID_SPAN;
     first = clamp(gr.row - Math.floor(LTG_ROWS / 2), 0, Math.max(0, list.length - LTG_ROWS));
+    /* The phone app: no programme picked out above the table (a long press shows one whole), as many rows
+       as the screen holds, scrolled by the finger (gr.ly, stage pixels; null: around the focused row). */
+    if (LIVE_ONLY) {
+      mob = { n: ltGridRows() }; mob.view = mob.n * LTG_PITCH - 6;
+      if (gr.ly === null || gr.ly === undefined) gr.ly = clamp(gr.row - Math.floor(mob.n / 2), 0, Math.max(0, list.length - mob.n)) * LTG_PITCH;
+      gr.ly = clamp(gr.ly, 0, Math.max(0, list.length * LTG_PITCH - 6 - mob.view));
+      first = Math.floor(gr.ly / LTG_PITCH);
+    }
     focus = ltGridAt(list[gr.row], gr.t);
     ch = FI.channel(list[gr.row]);
     gr.cells = {};
@@ -5876,14 +5887,14 @@
       + (focus && REC && REC.planned(ch.url, focus.s) ? '<span class="ltg-live is-rec">' + LT_ICON.rec + esc(T(REC.seriesOf(ch.url, focus.t) ? 'Recorded (series)' : 'Recorded')) + '</span>' : '') + ltScores(focus) + '</p>'
       + '<h2>' + ltTitleHtml(focus, FI.hasGuide(list[gr.row]) ? T('No programme in the guide for this time') : T('No programme guide for this channel')) + '</h2>'
       + (focus && focus.d ? '<p class="ltg-desc">' + esc(focus.d) + '</p>' : '') + '</div></div>';
-    html = info + '<div class="ltg-head"><span class="ltg-day">' + esc(ltDayName(gr.start)) + '</span><div class="ltg-ticks">';
+    html = (mob ? '' : info) + '<div class="ltg-head"' + (mob ? ' style="top:' + LTG_MOB_HEAD + 'px"' : '') + '><span class="ltg-day">' + esc(ltDayName(gr.start)) + '</span><div class="ltg-ticks"' + (mob ? ' style="width:' + GRID_W + 'px"' : '') + '>';
     for (x = gr.start; x < end; x += GRID_STEP) html += '<span style="left:' + ltGridX(x, gr.start) + 'px">' + esc(ltClock(x)) + '</span>';
-    html += '</div></div><div class="ltg-rows">';
-    for (i = first; i < Math.min(list.length, first + LTG_ROWS); i++) {
+    html += '</div></div><div class="ltg-rows"' + (mob ? ' style="top:' + (LTG_MOB_HEAD + 52) + 'px;height:' + mob.view + 'px;overflow:hidden"' : '') + '>';
+    for (i = first; i < Math.min(list.length, first + (mob ? mob.n + 1 : LTG_ROWS)); i++) {
       n = list[i]; ch = FI.channel(n);
       progs = FI.schedule(n, gr.start, end);
       shown.push(n);
-      html += '<div class="ltg-row' + (i === gr.row ? ' is-focus' : '') + (n === lt.now ? ' is-now' : '') + (FI.down(ch.url) ? ' is-down' : '') + '"><div class="ltg-ch"><span class="ltv-num">' + esc(String(ltNum(ch))) + '</span>' + ltLogo(ch) + '<span class="ltv-name">' + esc(ch.name) + '</span>' + ltDownMark(ch) + '</div><div class="ltg-line">';
+      html += '<div class="ltg-row' + (i === gr.row ? ' is-focus' : '') + (n === lt.now ? ' is-now' : '') + (FI.down(ch.url) ? ' is-down' : '') + '"' + (mob && i === first ? ' style="margin-top:' + (-(gr.ly - first * LTG_PITCH)) + 'px"' : '') + '><div class="ltg-ch"><span class="ltv-num">' + esc(String(ltNum(ch))) + '</span>' + ltLogo(ch) + '<span class="ltv-name">' + esc(ch.name) + '</span>' + ltDownMark(ch) + '</div><div class="ltg-line"' + (mob ? ' style="width:' + GRID_W + 'px"' : '') + '>';
       if (!progs.length) html += '<div class="ltg-cell is-empty' + (i === gr.row ? ' is-focus' : '') + '" style="left:0;width:' + GRID_W + 'px"><b>' + esc(T(FI.hasGuide(n) ? 'No information' : 'No programme guide')) + '</b></div>';
       progs.forEach(function (p, j) {
         var l = Math.max(0, ltGridX(p.s, gr.start)), r = Math.min(GRID_W, ltGridX(p.e, gr.start)), on = i === gr.row && focus === p;
@@ -5892,7 +5903,7 @@
       });
       html += '</div></div>';
     }
-    html += '</div>' + (now >= gr.start && now < end ? '<div class="ltg-now" style="left:' + (96 + 340 + 16 + ltGridX(now, gr.start)) + 'px"></div>' : '');
+    html += '</div>' + (now >= gr.start && now < end ? '<div class="ltg-now" style="left:' + (96 + 340 + 16 + ltGridX(now, gr.start)) + 'px' + (mob ? ';top:' + (LTG_MOB_HEAD + 40) + 'px;bottom:auto;height:' + (mob.view + 12) + 'px' : '') + '"></div>' : '');
     if (gr.desc) {
       ch = FI.channel(list[gr.row]);
       html += '<div class="ltg-more"><div class="ltg-more-card"><div class="ltg-more-head">' + ltLogo(ch) + '<div class="ltg-copy"><p class="ltg-when">' + esc(ch.name) + (focus ? ' · ' + esc(ltDayName(focus.s)) + ' ' + esc(ltClock(focus.s) + '–' + ltClock(focus.e)) : '')
@@ -5900,6 +5911,7 @@
         + '<div class="ltg-more-text" id="ltgMoreText">' + (focus && focus.d ? esc(focus.d) : '<span class="ltg-more-none">' + esc(T('The guide has no description of this programme.')) + '</span>') + '</div></div></div>';
     }
     setHTML(ltGridEl, html);
+    ltGridEl._first = first; ltGridEl._len = list.length;
     ltCheckShown(shown, list[gr.row]);
     /* Scrolled as far as the text goes; the shade at the bottom says there is more. */
     if (gr.desc) {
@@ -7911,19 +7923,23 @@
   }
   /* The stage is 1920 × 1080, scaled to the screen. The phone app (LIVE_ONLY) shapes it to the screen, so
      Settings, the keyboard, the channel list and the programme table fill it: wider than 16:9 on a phone
-     held sideways, taller on a tablet or an unfolded phone (nearer square). Its picture is the native
+     held sideways, taller on a tablet or an unfolded phone (nearer square), 1080 across held upright. Its picture is the native
      player's, under the page and fitted to the whole screen (NativePlayer.java), so that keeps its shape. */
   var stageW = 1920, stageH = 1080;
   function fit() {
     var w = 1920, h = 1080, scale, iw = window.innerWidth, ih = window.innerHeight, t = S.stack && S.stack.length ? top() : null;
     if (LIVE_ONLY && t && iw && ih) {
-      if (iw / ih > 16 / 9 + 0.01) w = Math.round(1080 * iw / ih);
+      /* Held upright: 1080 across, as tall as the screen's shape. */
+      if (ih > iw) { w = 1080; h = Math.round(1080 * ih / iw); }
+      else if (iw / ih > 16 / 9 + 0.01) w = Math.round(1080 * iw / ih);
       else if (iw / ih < 16 / 9 - 0.01) h = Math.round(1920 * ih / iw);
     }
     if (w !== stageW || h !== stageH) {
       stageW = w; stageH = h; stage.style.width = w + 'px'; stage.style.height = h + 'px';
-      stage.classList.toggle('is-wide', w > 1920); stage.classList.toggle('is-tall', h > 1080);
+      stage.classList.toggle('is-wide', w > 1920); stage.classList.toggle('is-tall', h > 1080); stage.classList.toggle('is-portrait', w < h);
     }
+    /* The programme table as wide as the stage: the same width an hour, so more hours on a wider screen. */
+    if (LIVE_ONLY) { GRID_W = Math.max(500, w - 96 * 2 - 340 - 16); GRID_SPAN = Math.max(2, Math.round(GRID_W / 1372 * 5)) * GRID_STEP; }
     scale = Math.min(iw / w, ih / h);
     stage.style.transform = 'scale(' + scale + ')';
     stage.style.left = ((iw - w * scale) / 2) + 'px';
@@ -8125,6 +8141,34 @@
       if (lt.ly === before) return false;
       if (Math.floor(lt.ly / LT_PITCH) === el._first) ltFreeShift(el); else renderLiveTv(top());
       return true;
+    },
+    /* Touch scrolling of the programme table: up and down by dy stage pixels, as listScroll. */
+    gridScroll: function (dy) {
+      var gr = lt.grid, before, rows, max;
+      if (top().id !== 'livetv' || !gr || gr.desc || lt.pick || gr.ly === null || gr.ly === undefined || ltGridEl._len === undefined) return false;
+      if (!dy) return true;
+      before = gr.ly; max = Math.max(0, ltGridEl._len * LTG_PITCH - 6 - (ltGridRows() * LTG_PITCH - 6));
+      gr.ly = clamp(gr.ly + dy, 0, max);
+      if (gr.ly === before) return false;
+      rows = ltGridEl.querySelector('.ltg-rows');
+      if (rows && rows.firstChild && Math.floor(gr.ly / LTG_PITCH) === ltGridEl._first) rows.firstChild.style.marginTop = -(gr.ly - ltGridEl._first * LTG_PITCH) + 'px';
+      else ltRenderGrid();
+      return true;
+    },
+    /* Sideways: half an hour later (1) or earlier (-1), from an hour ago to a day ahead. */
+    gridTime: function (d) {
+      var gr = lt.grid, now = Date.now(), min = ltFloor(now - 3600000), max = ltFloor(now + 26 * 3600000 - GRID_SPAN), was;
+      if (top().id !== 'livetv' || !gr || gr.desc || lt.pick) return false;
+      was = gr.start; gr.start = clamp(gr.start + d * GRID_STEP, min, Math.max(min, max));
+      if (gr.start === was) return false;
+      gr.t = clamp(gr.t, gr.start, gr.start + GRID_SPAN - GRID_STEP);
+      ltRenderGrid(); return true;
+    },
+    /* A long press on a programme: the whole of it (OK held on the remote). */
+    gridAbout: function (i) {
+      var gr = lt.grid;
+      if (top().id !== 'livetv' || !gr || gr.desc) return;
+      gr.row = Math.floor(i / 1000); gr.t = gr.cells[i] || gr.t; gr.desc = { y: 0 }; render();
     },
     /* A swipe sideways over the channel list: the next or the previous group. */
     group: function (d) {

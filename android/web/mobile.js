@@ -12,7 +12,12 @@
    - in other lists dragging up or down moves a row's height a step; on the picture, dragging up or down
      changes the channel and dragging right opens the list;
    - dragging left or right moves between tabs, choices and the hours of the programme table;
+   - the programme table goes the same way: no programme picked out, up and down with the finger, sideways
+     half an hour a step; a tap acts on a programme (OK), a long press shows it whole (OK held);
    - a long press on a channel opens its options (Right on the remote).
+   Home while Live TV plays shrinks it to a picture-in-picture window, where only the picture shows; it
+   plays on there and stops when the window is closed (MainActivity). The app turns every way the device
+   does; held upright, the stage is 1080 across (main.js fit).
    Pause and moving back need timeshift (recording to the device while it plays): on the first start it is
    set to 30 minutes; Live TV's settings change it. Android's Back is the remote's Back (MainActivity).
    ES5 only, like the rest of the app. */
@@ -44,6 +49,9 @@
   function zOf(el) { while (el && el.getAttribute) { if (el.getAttribute('data-z')) return el; el = el.parentNode; } return null; }
   function inUi(el) { while (el && el.classList) { if (el.classList.contains('mb-ui')) return true; el = el.parentNode; } return false; }
   function inChans(el) { var p = document.getElementById('ltvPanel'); return !!p && p.contains(el); }
+  function inGrid(el) { var g = document.getElementById('ltvGrid'); return !!g && g.contains(el); }
+  /* Half an hour in the programme table, on the screen: the gap between its first two times. */
+  function halfHour() { var t = document.querySelectorAll('.ltg-ticks span'); return t.length > 1 ? Math.max(20, t[1].getBoundingClientRect().left - t[0].getBoundingClientRect().left) : COL * scale(); }
   /* Right of the channel list's column: the picture beside it. */
   function beside(x) { var c = document.getElementById('ltvChans'), r = c && c.getBoundingClientRect(); return !!r && r.width > 0 && x > r.right + 24; }
 
@@ -92,6 +100,7 @@
       + '.mb-fill{position:absolute;left:0;height:6px;border-radius:3px;background:#f6f1e7}.mb-knob{position:absolute;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:#f6f1e7;box-shadow:0 2px 8px rgba(0,0,0,.4)}'
       + '.mb-ui.no-vol .mb-vol{display:none}'
       + 'html.is-mobile,html.is-mobile body{background:#000;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}'
+      + 'html.is-pip .stage>:not(.ltv),html.is-pip .ltv>:not(.ltv-screen){visibility:hidden!important}html.is-pip .mb-ui{display:none}'
       + 'html.is-mobile .ltv-hint,html.is-mobile .appearance-desc,html.is-mobile .kb-hints>span:not(.kb-count){display:none!important}'
       /* Settings, lists and the keyboard on a stage shaped like the screen (main.js fit, LIVE_ONLY). */
       + FILL.map(function (s) { return 'html.is-mobile .stage.is-wide ' + s + ',html.is-mobile .stage.is-tall ' + s; }).join(',') + '{width:100%!important;height:100%!important}'
@@ -99,6 +108,11 @@
       /* The channel list goes by touch: no row is picked out (a long press's options still mark theirs). */
       + 'html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-focus{background:none!important;box-shadow:none!important;opacity:.78}'
       + 'html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-focus .ltv-logo:not(.is-dark){background:rgba(255,255,255,.14)}'
+      /* Nor in the programme table: a tap acts on a programme, a long press shows it whole. */
+      + 'html.is-mobile .ltg-cell.is-focus{background:rgba(246,241,231,.08);box-shadow:none;opacity:1}html.is-mobile .ltg-cell.is-focus.is-live{background:rgba(246,241,231,.15)}html.is-mobile .ltg-cell.is-focus.is-past{opacity:.5}'
+      + 'html.is-mobile .ltg-row.is-focus .ltg-ch{background:none;opacity:.78}'
+      + 'html.is-mobile .ltg-more-card{max-width:calc(100% - 64px)}'
+      + 'html.is-mobile .ltv.has-grid .ltv-panel{visibility:hidden}'
       + 'html.is-mobile .appearance.is-metro.settings-v2.no-preview .appearance-rows,html.is-mobile .look-metro .alexa-list{width:calc(100% - 264px)!important}'
       + 'html.is-mobile .look-metro .alexa-pick .s-sub{max-width:calc(100% - 264px)}';
     document.head.appendChild(css);
@@ -194,10 +208,11 @@
     start = { x: tp.clientX, y: tp.clientY, lx: tp.clientX, ly: tp.clientY, target: e.target, zapped: false, step: stepFor(e.target), trail: [[tp.clientY, Date.now()]] };
     moved = false;
     longT = setTimeout(function () {
-      var row = start && !moved ? zOf(start.target) : null;
-      if (!row || row.getAttribute('data-z') !== 'ltch' || !live().panel || !window.HomeDeckLive) return;
+      var row = start && !moved ? zOf(start.target) : null, z = row ? row.getAttribute('data-z') : '';
+      if (!window.HomeDeckLive || !(z === 'ltch' && live().panel) && !(z === 'ltgrid' && live().grid)) return;
       quietUntil = Date.now() + 700; start = null;
-      window.HomeDeckLive.options(+row.getAttribute('data-i'));
+      if (z === 'ltgrid') window.HomeDeckLive.gridAbout(+row.getAttribute('data-i'));
+      else window.HomeDeckLive.options(+row.getAttribute('data-i'));
     }, LONG);
   }, { passive: true });
   function onMove(e) {
@@ -211,7 +226,10 @@
       start.page = live().view === 'appearance' && !!window.HomeDeckLive && window.HomeDeckLive.scroll(0) !== false;
       /* The open channel list: up and down scroll it with the finger, sideways is the next group. */
       start.list = !start.picture && inChans(start.target) && !!window.HomeDeckLive && window.HomeDeckLive.listScroll(0) === true;
-      if (start.list) start.side = Math.abs(tp.clientX - start.x) > Math.abs(tp.clientY - start.y);
+      /* The programme table: up and down scroll it with the finger, sideways moves its hours. */
+      start.grid = !start.picture && !start.list && inGrid(start.target) && !!window.HomeDeckLive && !!window.HomeDeckLive.gridScroll && window.HomeDeckLive.gridScroll(0) === true;
+      if (start.grid) start.hour = halfHour();
+      if (start.list || start.grid) start.side = Math.abs(tp.clientX - start.x) > Math.abs(tp.clientY - start.y);
     }
     moved = true; clearTimeout(longT);
     if (e.cancelable) e.preventDefault();
@@ -219,6 +237,11 @@
     start.trail.push([tp.clientY, Date.now()]); if (start.trail.length > 6) start.trail.shift();
     if (start.page) { window.HomeDeckLive.scroll((start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
     if (start.list && !start.side) { window.HomeDeckLive.listScroll((start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
+    if (start.grid && !start.side) { window.HomeDeckLive.gridScroll((start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
+    if (start.grid) {
+      while (Math.abs(tp.clientX - start.lx) >= start.hour) { window.HomeDeckLive.gridTime(tp.clientX < start.lx ? 1 : -1); start.lx += tp.clientX < start.lx ? -start.hour : start.hour; }
+      return;
+    }
     if (start.list) { if (!start.zapped && Math.abs(tp.clientX - start.x) >= COL * s) { window.HomeDeckLive.group(tp.clientX < start.x ? 1 : -1); start.zapped = true; } return; }
     dy = tp.clientY - start.ly; dx = tp.clientX - start.lx;
     while (Math.abs(dy) >= step) {
@@ -240,9 +263,11 @@
       quietUntil = Date.now() + 400;
       /* A flick runs on: the faster, the more rows, slowing down as it goes. */
       tr = start ? start.trail : null;
-      if (tr && tr.length > 1 && (start.page || (start.list && !start.side))) {
+      if (tr && tr.length > 1 && (start.page || ((start.list || start.grid) && !start.side))) {
         v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);
-        if (Math.abs(v) > 0.25 && Date.now() - tr[tr.length - 1][1] < 80) glideOn(-v / scale(), start.page ? window.HomeDeckLive.scroll : window.HomeDeckLive.listScroll);
+        if (Math.abs(v) > 0.25 && Date.now() - tr[tr.length - 1][1] < 80) glideOn(-v / scale(), start.page ? window.HomeDeckLive.scroll : start.grid ? window.HomeDeckLive.gridScroll : window.HomeDeckLive.listScroll);
+      } else if (start && (start.grid || start.list)) {
+        /* Sideways over the table or the list: done as the finger went. */
       } else if (tr && tr.length > 1 && !start.picture) {
         v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);
         if (Math.abs(v) > 0.45 && Date.now() - tr[tr.length - 1][1] < 80) { n = Math.min(30, Math.round(Math.abs(v) * 140 / start.step)); if (n > 0) flingOn(v < 0 ? 'down' : 'up', n); }
@@ -274,8 +299,18 @@
     if (bare(st)) { if (shown()) hide(); else show(); }
     else if (st.panel && !st.menu && beside(e.clientX)) send('back');
   }, true);
-  /* The controls are for the picture alone: anything else on top hides them. */
-  setInterval(function () { if (shown() && !bare(live())) hide(); }, 500);
+  /* The controls are for the picture alone: anything else on top hides them. While Live TV plays, Home
+     shrinks it to a picture-in-picture window (MainActivity); in there only the picture shows. */
+  var pipCan = null;
+  setInterval(function () {
+    var st = live(), can = st.view === 'livetv' && !!st.playing && !document.hidden;
+    if (shown() && !bare(st)) hide();
+    if (can !== pipCan && B && B.pipAllow) { pipCan = can; try { B.pipAllow(can); } catch (e) { /* older app */ } }
+  }, 500);
+  window.HomeDeckPip = function (on) {
+    if (on) hide();
+    document.documentElement.classList.toggle('is-pip', !!on);
+  };
 
   if (document.body) makeUi(); else document.addEventListener('DOMContentLoaded', makeUi);
 })();
