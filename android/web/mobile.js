@@ -31,6 +31,7 @@
   var ROW = 74, COL = 120, LONG = 550, MOVE = 12, SHOW = 5000;
   var B = window.HomeDeckAndroid;
   /* What fills a stage shaped like the screen (main.js fit): Settings, lists and the keyboard. */
+  var P = 'html.is-mobile .stage.is-portrait ';
   var FILL = ['.home', '.bg', '.sheet', '.sheet::before', '.sheet-bg', '.sheet-veil', '.sheet-curtain', '.sheet-curtain-bg', '.sheet-curtain-shade', '.sheet .view', '.ltv-video', '.ltv-object', '.ltv-radio'];
 
   function key(type, code) {
@@ -99,6 +100,7 @@
       + '.mb-track{position:relative;width:150px;height:36px;display:flex;align-items:center}.mb-track::before{content:"";position:absolute;left:0;right:0;height:6px;border-radius:3px;background:rgba(246,241,231,.25)}'
       + '.mb-fill{position:absolute;left:0;height:6px;border-radius:3px;background:#f6f1e7}.mb-knob{position:absolute;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:#f6f1e7;box-shadow:0 2px 8px rgba(0,0,0,.4)}'
       + '.mb-ui.no-vol .mb-vol{display:none}'
+      + '@media (orientation:portrait){.mb-side{top:calc(42% + 128px);right:auto;left:50%;transform:translateX(-50%);flex-direction:row}.mb-ui.is-behind .mb-side{top:calc(42% + 168px)}}'
       + 'html.is-mobile,html.is-mobile body{background:#000;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}'
       + 'html.is-pip .stage>:not(.ltv),html.is-pip .ltv>:not(.ltv-screen){visibility:hidden!important}html.is-pip .mb-ui{display:none}'
       + 'html.is-mobile .ltv-hint,html.is-mobile .appearance-desc,html.is-mobile .kb-hints>span:not(.kb-count){display:none!important}'
@@ -113,6 +115,15 @@
       + 'html.is-mobile .ltg-row.is-focus .ltg-ch{background:none;opacity:.78}'
       + 'html.is-mobile .ltg-more-card{max-width:calc(100% - 64px)}'
       + 'html.is-mobile .ltv.has-grid .ltv-panel{visibility:hidden}'
+      /* … but the programme being watched is (the box above the table tells of it). */
+      + 'html.is-mobile .ltg-cell.is-watch,html.is-mobile .ltg-cell.is-watch.is-focus{background:var(--lt-focus);box-shadow:var(--lt-focus-edge);opacity:1}'
+      /* Held upright (a stage 1080 across, main.js fit): what is laid out for 1920 is fitted in. */
+      + P + '.ltv-banner{left:32px;right:32px}' + P + '.ltv-bmain{flex-wrap:wrap;height:auto;padding:26px 0 22px;row-gap:18px}'
+      + P + '.ltv-epg{flex:1 1 100%;margin-left:0;padding:16px 0 0;border-left:0;border-top:2px solid rgba(246,241,231,.08)}'
+      + P + '.ltv-panel{width:100%}' + P + '.ltp-card{width:calc(100% - 64px)}' + P + '.ltv-alert{right:32px;width:calc(100% - 64px)}'
+      + P + '.ltf-side{left:40px;width:calc(100% - 80px)}' + P + '.ltf-res{left:40px;right:40px;top:740px}' + P + '.ltv-find{background:rgba(10,10,10,.96)}'
+      + P + '.wifi-char-row .kb{zoom:.76}' + P + '.wifi-field-panel{padding:0 32px;box-sizing:border-box}'
+      + P + '.ltg-info{right:96px}' + P + '.ltv.has-grid .ltv-clock{display:none}' + P + '.ltg-desc{-webkit-line-clamp:3}'
       + 'html.is-mobile .appearance.is-metro.settings-v2.no-preview .appearance-rows,html.is-mobile .look-metro .alexa-list{width:calc(100% - 264px)!important}'
       + 'html.is-mobile .look-metro .alexa-pick .s-sub{max-width:calc(100% - 264px)}';
     document.head.appendChild(css);

@@ -75,7 +75,7 @@ screen, no Home button service, landscape either way round. The TV app's own ent
 
 **Its own branch.** The phone app lives on the `livetv-mobile` branch, as an app of its own. What Live TV
 gains in the TV app is merged into that branch, so the phone app has it too. Its build number
-(`android/mobile-build`) goes after the shared version: *0.80.46-m5*, version code 804605, so each build
+(`android/mobile-build`) goes after the shared version: *0.80.46-m6*, version code 804606, so each build
 installs over the last.
 
 - **Live TV only** (`window.HomeDeckMode = 'livetv'`, read by `main.js` as `LIVE_ONLY`): it starts in Live TV
@@ -92,7 +92,8 @@ installs over the last.
   are Live TV's page alone (no pivot), whose Back returns to Live TV. Left out: *Add from the phone* (a QR
   code the phone would have to scan itself), turning the TV off (with Alexa or the TV's service) and the
   sleep timer. *Type an address* opens the keyboard with *Phone keyboard*, which brings up the phone's own
-  keyboard to type or paste into.
+  keyboard to type or paste into. *Film ratings in the guide* takes the OMDb key the same way, typed or
+  pasted on the device, instead of a QR code (`FrameRatings.setKey`; the key is tried with OMDb first).
 - **The controls over the picture** (`mobile.js`): a tap on the picture shows them, another tap (or five
   quiet seconds) hides them. The channel bar (the channel, its programme and the timeline) comes and goes
   with them (`HomeDeckLive.banner`), at the bottom, clear of the buttons:
@@ -131,12 +132,17 @@ installs over the last.
 - **Everything takes the screen's shape.** The stage is shaped like the screen (`main.js` `fit()`): wider
   than 16:9 on a phone held sideways (`stage.is-wide`; 1080 high, 2400 wide on a 20:9 phone), taller on a
   tablet or an unfolded phone (`stage.is-tall`; 1920 wide, about 1730 high on a nearly square inner screen),
-  1080 wide held upright (`stage.is-portrait`; about 2400 high on a 20:9 phone).
+  1080 wide held upright (`stage.is-portrait`; about 2400 high on a 20:9 phone), but 1920 wide and taller
+  when the screen held upright is nearly square (an unfolded phone). On the 1080-wide stage what is laid
+  out for 1920 is fitted in (`mobile.js`): the channel bar puts the programme on a line of its own, a
+  channel's options open over the list's right side, Search puts its results under the keyboard, the
+  keyboards and dialogs are narrowed, and the controls' named buttons sit in a row under the middle ones.
   Settings, its lists, the keyboard, the channel list, the channel bar and the programme table fill it;
   a fold, an unfold or a turn (a resize) redraws them, and lays the picture out again. The picture keeps its
   own shape: Android's player is under the page and fits the whole screen (`NativePlayer.java`).
-- **The programme table by touch**: no programme is picked out and there is no box above the table for one;
-  it shows as many channels as the screen holds and as many hours as its width does (the same width an
+- **The programme table by touch**: only the programme being watched is picked out, and the box above the
+  table tells of it (the table opens on the channel being watched); it shows as many channels as the screen
+  holds and as many hours as its width does (the same width an
   hour as on the TV: two and a half hours on the TV's shape, one held upright). It scrolls up and down with
   the finger and glides on; dragging sideways moves it half an hour a step. A tap on a programme does what
   OK does (watch, or a reminder or recording for one to come); a long press shows it whole, as OK held

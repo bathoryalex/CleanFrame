@@ -1467,7 +1467,8 @@
     else if (item.action === 'livetv.reclate') { REC.nextLate(); render(); }
     else if (item.action === 'livetv.shift') { SHIFT.nextMinutes(); if (SHIFT.minutes() && lt.now >= 0 && FI.channel(lt.now)) SHIFT.record(FI.channel(lt.now).url); render(); }
     else if (item.action === 'livetv.usbprobe') openUsbProbe();
-    else if (item.action === 'livetv.ratings') openPair('ratings');
+    /* The phone app has no other phone to scan a code with: the key is typed or pasted on it. */
+    else if (item.action === 'livetv.ratings') { if (LIVE_ONLY && FR.setKey) livetvOmdbType(); else openPair('ratings'); }
     else if (item.action === 'livetv.ratingsForget') { FR.forget(); render(); }
     else if (item.action === 'livetv.check') { FI.setChecking(!FI.checking()); render(); }
     else if (item.action === 'livetv.poweralexa') openAlexaList('tvoff');
@@ -2630,6 +2631,16 @@
     pop();
     showToast(T(r === 'have' ? 'This guide is already there' : r === 'full' ? 'No room: {0} guide addresses at most' : 'Guide added: it is read now', 5));
   }
+  function livetvOmdbType() { push({ id: 'wifitype', field: 'ltomdb', draft: '', chars: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', max: 40, f: {} }); }
+  function livetvOmdbTyped(t) {
+    showToast(T('Asking OMDb whether it takes the key…'));
+    FR.setKey(t.draft, function (err) {
+      if (err === 'bad') showToast(T('An OMDb key is 6 to 40 letters and digits, as in the email.'));
+      else if (err) showToast(T('OMDb did not accept this key. Check it in the email.'));
+      else { if (top() === t) pop(); showToast(T('Done. The guide shows IMDb and Metacritic scores of films and series OMDb finds.')); }
+      render();
+    });
+  }
   function livetvGuideKey(i) {
     var u = FI.guides()[i];
     if (!u) return;
@@ -2694,10 +2705,10 @@
   }
   /* What the ratings row says: how to turn them on, or how they are doing. */
   function ratingsLine() {
-    if (!FR.connected()) return T('IMDb and Metacritic scores beside films and series in the guide, with your own free OMDb key. OK connects it from the phone.');
-    if (FR.bad()) return T('OMDb no longer accepts the key. OK sends a new one from the phone.');
-    if (FR.limited()) return T('OMDb’s daily limit is used up; scores come again later. OK sends another key.');
-    return T('Scores of {0} programmes known · {1} lookups today. OK sends another key.', FR.known(), FR.usedToday());
+    if (!FR.connected()) return T(LIVE_ONLY ? 'IMDb and Metacritic scores beside films and series in the guide, with your own free OMDb key (omdbapi.com sends it by email). OK: type or paste it.' : 'IMDb and Metacritic scores beside films and series in the guide, with your own free OMDb key. OK connects it from the phone.');
+    if (FR.bad()) return T(LIVE_ONLY ? 'OMDb no longer accepts the key. OK: type a new one.' : 'OMDb no longer accepts the key. OK sends a new one from the phone.');
+    if (FR.limited()) return T(LIVE_ONLY ? 'OMDb’s daily limit is used up; scores come again later. OK: type another key.' : 'OMDb’s daily limit is used up; scores come again later. OK sends another key.');
+    return T(LIVE_ONLY ? 'Scores of {0} programmes known · {1} lookups today. OK: type another key.' : 'Scores of {0} programmes known · {1} lookups today. OK sends another key.', FR.known(), FR.usedToday());
   }
   /* The group tabs as the playlist has them again: hidden ones back, names and order undone. */
   function livetvTabsItem() {
@@ -3777,7 +3788,8 @@
   function ltFloor(t) { var d = new Date(t); d.setMinutes(d.getMinutes() < 30 ? 0 : 30, 0, 0); return d.getTime(); }
   function ltOpenGrid() {
     ltDownSnap();
-    var list = ltGridList(), now = Date.now(), at = lt.panel ? lt.i : ltPos(list, lt.now);
+    /* On the phone no row is picked out in the list: the table opens on the channel being watched. */
+    var list = ltGridList(), now = Date.now(), at = lt.panel && !LIVE_ONLY ? lt.i : ltPos(list, lt.now);
     if (!list.length) return;
     lt.grid = { row: Math.max(0, at), t: now, start: ltFloor(now), group: lt.panel ? lt.g : lt.pg, cells: {} };
     lt.menu = null; lt.banner = 0;
@@ -5277,7 +5289,7 @@
     sheet: true,
     norm: function (t) {
       t.draft = typeof t.draft === 'string' ? t.draft : '';
-      if (!t.kb) { t.kb = kbNew(t.chars || WIFI_CHARS, t.draft, t.field !== 'pass' && t.field !== 'bkpass' && t.field !== 'ssid' && t.field !== 'lturl' && t.field !== 'ltguide', t.quick); t.kb.native = t.field === 'lturl' || t.field === 'ltguide'; t.kb.side = true; if (t.kb.quick && t.kb.quick.length) t.kb.r = 1; }
+      if (!t.kb) { t.kb = kbNew(t.chars || WIFI_CHARS, t.draft, t.field !== 'pass' && t.field !== 'bkpass' && t.field !== 'ssid' && t.field !== 'lturl' && t.field !== 'ltguide', t.quick); t.kb.native = t.field === 'lturl' || t.field === 'ltguide' || t.field === 'ltomdb'; t.kb.side = true; if (t.kb.quick && t.kb.quick.length) t.kb.r = 1; }
     },
     key: function (t, k) {
       var rows, r;
@@ -5344,6 +5356,7 @@
     else if (t.field === 'bkpass') commitBkPass(t);
     else if (t.field === 'lturl') livetvTyped(t);
     else if (t.field === 'ltguide') livetvGuideTyped(t);
+    else if (t.field === 'ltomdb') livetvOmdbTyped(t);
     else if (saveWifiDraft(t.field, t.draft)) pop();
   }
 
@@ -5414,7 +5427,7 @@
       fitNow = LIVE_ONLY && fit(), shown = wall(S.shown ? S.shown.wall : S.c.wall), palette = ADAPTIVE_INK[shown.id];
     var adaptive = applyAdaptiveInk(palette), tr = adaptive && palette.tr ? palette.tr.pol : shown.ut.tr, br = adaptive && palette.br ? palette.br.pol : shown.ut.br;
     S.c.layoutView = S.c.dockStyle === 'shelf' ? 'dock' : S.c.dockStyle;
-    stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + clockPosNow() + (clockPosNow() !== 'corner' ? ' clock-big' : '') + (gridOn() ? ' home-grid' + (S.gridEdit ? ' is-grid-edit' : '') : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '') + (stageW > 1920 ? ' is-wide' : '') + (stageH > 1080 ? ' is-tall' : '') + (stageW < stageH ? ' is-portrait' : '');
+    stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + clockPosNow() + (clockPosNow() !== 'corner' ? ' clock-big' : '') + (gridOn() ? ' home-grid' + (S.gridEdit ? ' is-grid-edit' : '') : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '') + (stageW > 1920 ? ' is-wide' : '') + (stageH > 1080 ? ' is-tall' : '') + (stageW < 1920 ? ' is-portrait' : '');
     if (!adaptive && shown.clockInk) stage.style.setProperty('--clock-ink', shown.clockInk);
     else stage.style.removeProperty('--clock-ink');
     if (!adaptive && shown.dockClockInk) stage.style.setProperty('--dock-clock-ink', shown.dockClockInk);
@@ -5725,7 +5738,7 @@
   function ltTabs(gs) {
     var row, sel, x, w, view, x0 = recOn() && ltRecBtnEl && ltRecBtnEl.offsetWidth ? ltRecBtnEl.offsetLeft + ltRecBtnEl.offsetWidth + 22 : 96 + 60 + 22;
     /* The groups start after Search and Recordings and reach the panel's right edge. */
-    ltGroupsEl.style.marginLeft = (x0 - 96) + 'px'; ltGroupsEl.style.width = (1500 - x0) + 'px';
+    ltGroupsEl.style.marginLeft = (x0 - 96) + 'px'; ltGroupsEl.style.width = (Math.min(1500, stageW - 40) - x0) + 'px';
     setHTML(ltGroupsEl, '<div class="ltv-tabview"><div class="ltv-tabrow">' + gs.map(function (g, i) {
       return '<span class="ltv-tab' + (i === lt.g ? ' is-sel' : '') + (i === lt.g && lt.col === 'tabs' ? ' is-focus' : '') + (i === lt.pg && lt.now >= 0 ? ' is-now' : '') + (g.key === 'fav' ? ' is-fav' : '') + (i === lt.g && lt.moving ? ' is-moving' : '') + '" data-z="ltgroup" data-i="' + i + '" data-action="livetv.group.' + i + '">'
         + (g.key === 'fav' ? LT_ICON.star : g.key === 'hidden' ? LT_ICON.hidden : g.key === 'down' ? '<span class="ltv-mark is-down">!</span>' : '') + (i === lt.g && lt.moving ? '<span class="ltv-arrow">◀</span>' : '') + '<b class="ltv-name">' + esc(g.name) + '</b><i class="ltv-count">' + g.list.length + '</i>' + (i === lt.g && lt.moving ? '<span class="ltv-arrow">▶</span>' : '') + '</span>';
@@ -5751,13 +5764,14 @@
       items = ltTabItems();
       first = ltTabRow() && ltTabRow().children[lt.g];
       ltMenuEl.style.top = (56 + 60 + 14) + 'px';
-      ltMenuEl.style.left = clamp(ltGroupsEl.offsetLeft + ltGroupsEl.firstChild.offsetLeft + (first ? first.offsetLeft : 0) - (lt.tabX || 0), 96, 1920 - 96 - 640) + 'px';
+      ltMenuEl.style.left = clamp(ltGroupsEl.offsetLeft + ltGroupsEl.firstChild.offsetLeft + (first ? first.offsetLeft : 0) - (lt.tabX || 0), 96, Math.max(96, stageW - 96 - 640)) + 'px';
     } else {
     first = clamp(lt.i - Math.floor(LT_ROWS / 2), 0, Math.max(0, g.list.length - LT_ROWS));
     items = ltMenuItems(n);
     /* Beside the focused row, kept above the hints at the bottom. */
     ltMenuEl.style.top = Math.min(56 + (groupsCol ? 72 : 0) + 52 + (LIVE_ONLY && lt.ly !== null && lt.ly !== undefined ? lt.i * LT_PITCH - lt.ly : (lt.i - first) * 74), stageH - 120 - (items.length * 62 + 20)) + 'px';
-    ltMenuEl.style.left = (96 + 860 + 20) + 'px';
+    /* Beside the list; on a narrower stage (a phone held upright) over its right side. */
+    ltMenuEl.style.left = Math.min(96 + 860 + 20, stageW - 640 - 32) + 'px';
     }
     lt.menu.i = clamp(lt.menu.i, 0, items.length - 1);
     ltMenuEl._top = parseInt(ltMenuEl.style.top, 10) || 0;
@@ -5860,7 +5874,7 @@
   }
   function ltTitleHtml(p, none) { var y = ltYear(p); return p ? esc(p.t) + (y ? ' <span class="ltg-year">' + esc(y) + '</span>' : '') : esc(none); }
   if (FR) FR.onChange(function () { if (lt.grid) ltRenderGrid(); if ((top().id === 'settings' || top().id === 'appearance') && top().group === 'livetv') render(); });
-  var LTG_PITCH = 78, LTG_MOB_HEAD = 124;
+  var LTG_PITCH = 78, LTG_MOB_HEAD = 352;
   function ltGridRows() { return LIVE_ONLY ? Math.max(4, Math.floor((stageH - LTG_MOB_HEAD - 52 - 60) / LTG_PITCH)) : LTG_ROWS; }
   function ltRenderGrid() {
     var gr = lt.grid, list, first, html, i, x, n, ch, progs, focus, end, now = Date.now(), info, cellId, shown = [], mob = null;
@@ -5870,8 +5884,9 @@
     gr.row = clamp(gr.row, 0, Math.max(0, list.length - 1));
     end = gr.start + GRID_SPAN;
     first = clamp(gr.row - Math.floor(LTG_ROWS / 2), 0, Math.max(0, list.length - LTG_ROWS));
-    /* The phone app: no programme picked out above the table (a long press shows one whole), as many rows
-       as the screen holds, scrolled by the finger (gr.ly, stage pixels; null: around the focused row). */
+    /* The phone app: as many rows as the screen holds, scrolled by the finger (gr.ly, stage pixels; null:
+       around the focused row); no programme picked out but the one being watched (a long press shows one
+       whole). */
     if (LIVE_ONLY) {
       mob = { n: ltGridRows() }; mob.view = mob.n * LTG_PITCH - 6;
       if (gr.ly === null || gr.ly === undefined) gr.ly = clamp(gr.row - Math.floor(mob.n / 2), 0, Math.max(0, list.length - mob.n)) * LTG_PITCH;
@@ -5887,7 +5902,7 @@
       + (focus && REC && REC.planned(ch.url, focus.s) ? '<span class="ltg-live is-rec">' + LT_ICON.rec + esc(T(REC.seriesOf(ch.url, focus.t) ? 'Recorded (series)' : 'Recorded')) + '</span>' : '') + ltScores(focus) + '</p>'
       + '<h2>' + ltTitleHtml(focus, FI.hasGuide(list[gr.row]) ? T('No programme in the guide for this time') : T('No programme guide for this channel')) + '</h2>'
       + (focus && focus.d ? '<p class="ltg-desc">' + esc(focus.d) + '</p>' : '') + '</div></div>';
-    html = (mob ? '' : info) + '<div class="ltg-head"' + (mob ? ' style="top:' + LTG_MOB_HEAD + 'px"' : '') + '><span class="ltg-day">' + esc(ltDayName(gr.start)) + '</span><div class="ltg-ticks"' + (mob ? ' style="width:' + GRID_W + 'px"' : '') + '>';
+    html = info + '<div class="ltg-head"' + (mob ? ' style="top:' + LTG_MOB_HEAD + 'px"' : '') + '><span class="ltg-day">' + esc(ltDayName(gr.start)) + '</span><div class="ltg-ticks"' + (mob ? ' style="width:' + GRID_W + 'px"' : '') + '>';
     for (x = gr.start; x < end; x += GRID_STEP) html += '<span style="left:' + ltGridX(x, gr.start) + 'px">' + esc(ltClock(x)) + '</span>';
     html += '</div></div><div class="ltg-rows"' + (mob ? ' style="top:' + (LTG_MOB_HEAD + 52) + 'px;height:' + mob.view + 'px;overflow:hidden"' : '') + '>';
     for (i = first; i < Math.min(list.length, first + (mob ? mob.n + 1 : LTG_ROWS)); i++) {
@@ -5899,7 +5914,7 @@
       progs.forEach(function (p, j) {
         var l = Math.max(0, ltGridX(p.s, gr.start)), r = Math.min(GRID_W, ltGridX(p.e, gr.start)), on = i === gr.row && focus === p;
         cellId = i * 1000 + j; gr.cells[cellId] = p.s;
-        html += '<div class="ltg-cell' + (on ? ' is-focus' : '') + (p.e <= now ? ' is-past' : p.s <= now ? ' is-live' : '') + (p.s > now && FI.reminded(n, p.s) ? ' is-remind' : '') + (REC && p.e > now && REC.planned(ch.url, p.s) ? ' is-rec' : '') + '" data-z="ltgrid" data-i="' + cellId + '" style="left:' + l + 'px;width:' + Math.max(0, r - l - 6) + 'px"><b>' + (REC && p.e > now && REC.planned(ch.url, p.s) ? LT_ICON.rec : '') + (p.s > now && FI.reminded(n, p.s) ? LT_ICON.bell : '') + esc(p.t) + '</b><i>' + esc(ltClock(p.s)) + '</i></div>';
+        html += '<div class="ltg-cell' + (on ? ' is-focus' : '') + (n === lt.now && p.s <= now && p.e > now ? ' is-watch' : '') + (p.e <= now ? ' is-past' : p.s <= now ? ' is-live' : '') + (p.s > now && FI.reminded(n, p.s) ? ' is-remind' : '') + (REC && p.e > now && REC.planned(ch.url, p.s) ? ' is-rec' : '') + '" data-z="ltgrid" data-i="' + cellId + '" style="left:' + l + 'px;width:' + Math.max(0, r - l - 6) + 'px"><b>' + (REC && p.e > now && REC.planned(ch.url, p.s) ? LT_ICON.rec : '') + (p.s > now && FI.reminded(n, p.s) ? LT_ICON.bell : '') + esc(p.t) + '</b><i>' + esc(ltClock(p.s)) + '</i></div>';
       });
       html += '</div></div>';
     }
@@ -5938,6 +5953,7 @@
   function wifiDraftDisplay(t) {
     if (t.field === 'pass' || t.field === 'bkpass') return t.draft ? Array(t.draft.length + 1).join('•') : T(t.field === 'bkpass' ? 'Choose a pass-phrase' : 'No password');
     if (t.field === 'lturl' || t.field === 'ltguide') return !t.draft ? T('https://…') : t.draft.length > 56 ? '…' + t.draft.slice(-55) : t.draft;
+    if (t.field === 'ltomdb') return t.draft || T('The key from OMDb’s email');
     if (t.field === 'group') return t.draft || T('Group name');
     if (t.field === 'swname') return t.draft || T('Name on Home');
     if (t.field === 'ltname') return t.draft || T('The playlist’s name: {0}', (FI.channel(t.target) || {}).orig || '');
@@ -7733,7 +7749,7 @@
       /* Opened from a callback (the backup's pass-phrase), it can be drawn before its first key. */
       if (!t.kb) V.wifitype.norm(t);
       rows = kbModel(t.kb, wifiOk(t));
-      setHTML(el.title, T(t.field === 'ssid' ? 'Network name' : t.field === 'group' ? 'Group name' : t.field === 'swname' ? 'Name on Home' : t.field === 'calname' ? 'Calendar name' : t.field === 'ltname' ? 'Channel name' : t.field === 'lturl' ? 'Playlist or channel address' : t.field === 'ltguide' ? 'Programme guide address' : t.field === 'lttab' || t.field === 'ltset' ? 'Group name' : t.field === 'bkpass' ? (t.bkmode === 'import' ? 'Pass-phrase of this backup' : 'Pass-phrase for this backup') : 'Password'));
+      setHTML(el.title, T(t.field === 'ssid' ? 'Network name' : t.field === 'group' ? 'Group name' : t.field === 'swname' ? 'Name on Home' : t.field === 'calname' ? 'Calendar name' : t.field === 'ltname' ? 'Channel name' : t.field === 'lturl' ? 'Playlist or channel address' : t.field === 'ltguide' ? 'Programme guide address' : t.field === 'ltomdb' ? 'OMDb key' : t.field === 'lttab' || t.field === 'ltset' ? 'Group name' : t.field === 'bkpass' ? (t.bkmode === 'import' ? 'Pass-phrase of this backup' : 'Pass-phrase for this backup') : 'Password'));
       setHTML(el.value, '<span class="kb-field"><span class="kb-text' + (t.draft ? '' : ' is-hint') + '">' + esc(wifiDraftDisplay(t)) + '</span><span class="kb-caret"></span></span>');
       setHTML(el.chars, kbHtml(t.kb, rows, true, 96, 10));
       setHTML(el.acts, '<span class="kb-hints"><span><span class="remote-key">OK</span>' + esc(T('Type it')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Cancel')) + '</span>'
@@ -7929,14 +7945,16 @@
   function fit() {
     var w = 1920, h = 1080, scale, iw = window.innerWidth, ih = window.innerHeight, t = S.stack && S.stack.length ? top() : null;
     if (LIVE_ONLY && t && iw && ih) {
-      /* Held upright: 1080 across, as tall as the screen's shape. */
-      if (ih > iw) { w = 1080; h = Math.round(1080 * ih / iw); }
+      /* Held upright: 1080 across, as tall as the screen's shape; nearly square (an unfolded phone held
+         upright), 1920 across like the TV, taller. */
+      if (iw / ih < 0.8) { w = 1080; h = Math.round(1080 * ih / iw); }
+      else if (ih > iw) h = Math.round(1920 * ih / iw);
       else if (iw / ih > 16 / 9 + 0.01) w = Math.round(1080 * iw / ih);
       else if (iw / ih < 16 / 9 - 0.01) h = Math.round(1920 * ih / iw);
     }
     if (w !== stageW || h !== stageH) {
       stageW = w; stageH = h; stage.style.width = w + 'px'; stage.style.height = h + 'px';
-      stage.classList.toggle('is-wide', w > 1920); stage.classList.toggle('is-tall', h > 1080); stage.classList.toggle('is-portrait', w < h);
+      stage.classList.toggle('is-wide', w > 1920); stage.classList.toggle('is-tall', h > 1080); stage.classList.toggle('is-portrait', w < 1920);
     }
     /* The programme table as wide as the stage: the same width an hour, so more hours on a wider screen. */
     if (LIVE_ONLY) { GRID_W = Math.max(500, w - 96 * 2 - 340 - 16); GRID_SPAN = Math.max(2, Math.round(GRID_W / 1372 * 5)) * GRID_STEP; }

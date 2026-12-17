@@ -50,6 +50,8 @@ try {
   await page.route('**/home/mobile.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/mobile.js', 'utf8') }));
   await page.route('http://phone.example/**', route => route.request().url().endsWith('/list.m3u8') ? route.fulfill({ headers: H, contentType: 'text/plain', body: list })
     : route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\ns.ts\n' }));
+  const omdbAsked = [];
+  await page.route('https://www.omdbapi.com/**', route => { omdbAsked.push(route.request().url()); return route.fulfill({ headers: H, contentType: 'application/json', body: JSON.stringify({ Response: 'True', Title: 'Sample', imdbID: 'tt0111161' }) }); });
   await page.route('https://epgshare01.online/**', route => { epgAsked.push(route.request().url()); return route.fulfill({ headers: H, contentType: 'application/octet-stream', body: gzipSync(Buffer.from(xmltv)) }); });
   await page.addInitScript(mockBridge);
   await page.addInitScript(() => { window.__keys = []; document.addEventListener('keydown', e => window.__keys.push(e.keyCode), true); });
@@ -181,6 +183,15 @@ try {
   await page.waitForTimeout(900);
   const p2 = await tf();
   check('A flick glides on past the finger', p2.y > p1.y + 120 * 0.38, [p1, p2]);
+  /* Film ratings: no QR code to scan on the phone itself; the OMDb key is typed or pasted. */
+  await page.evaluate(() => ShoreQA.activate('livetv.ratings')); await page.waitForTimeout(400);
+  const om = await page.evaluate(() => ({ view: ShoreQA.state().view, qr: [...document.querySelectorAll('img, canvas, svg')].some(e => /qr/i.test(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className + ' ' + e.id + ' ' + (e.parentNode && e.parentNode.className)) && e.getBoundingClientRect().width > 20 && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).opacity !== '0'), title: (document.querySelector('.wifi-field-title, .kb-title, #sheetView h1, #sheetView h2') || {}).textContent || '' }));
+  check('Film ratings in the phone app: no QR code, a keyboard for the OMDb key', om.view === 'wifitype' && !om.qr && /OMDb key/.test(om.title), om);
+  await page.evaluate(() => { const k = [...document.querySelectorAll('[data-z="kb"]')].find(e => /Phone keyboard/.test(e.textContent)); k.click(); }); await page.waitForTimeout(200);
+  await page.fill('#kbNative', 'abcd1234'); await page.evaluate(() => document.getElementById('kbNative').blur()); await page.waitForTimeout(200);
+  await page.evaluate(() => { const k = [...document.querySelectorAll('[data-z="kb"]')].find(e => /^\s*Save\s*$/.test(e.textContent)); k.click(); }); await page.waitForTimeout(800);
+  const omk = await page.evaluate(() => ({ view: ShoreQA.state().view, on: FrameRatings.connected(), row: (document.querySelector('[data-action="livetv.ratings"]') || {}).textContent || '' }));
+  check('The typed key is tried with OMDb and kept: ratings on, back on Live TV’s settings', omk.view === 'appearance' && omk.on && omdbAsked.some(u => /apikey=abcd1234/.test(u)) && /: on/.test(omk.row), [omk, omdbAsked]);
   await page.evaluate(() => ShoreQA.activate('livetv.type')); await page.waitForTimeout(400);
   await page.screenshot({ path: root + '.local/qa/mobile-keyboard.png' });
   const kb = await page.evaluate(() => { const k = document.querySelector('.kb').getBoundingClientRect(); return { view: ShoreQA.state().view, mid: Math.round(k.left + k.width / 2), screen: innerWidth }; });
@@ -199,9 +210,10 @@ try {
   await page.screenshot({ path: root + '.local/qa/mobile-guide.png' });
   const gstate = () => page.evaluate(() => { const r = document.querySelector('.ltg-rows .ltg-row'), c = document.querySelector('.ltg-cell.is-focus');
     return { first: r ? r.querySelector('.ltv-name').textContent : '', top: r ? parseFloat(r.style.marginTop || 0) : 0, rows: document.querySelectorAll('.ltg-rows .ltg-row').length,
-      lit: c ? getComputedStyle(c).boxShadow : 'none', info: !!document.querySelector('.ltg-info'), day: (document.querySelector('.ltg-ticks span') || {}).textContent }; });
+      lit: [...document.querySelectorAll('.ltg-cell')].filter(e => getComputedStyle(e).boxShadow !== 'none').map(e => e.classList.contains('is-watch') + ':' + e.querySelector('b').textContent),
+      info: (document.querySelector('.ltg-info h2') || {}).textContent || '', day: (document.querySelector('.ltg-ticks span') || {}).textContent }; });
   let gs0 = await gstate();
-  check('The programme table has no programme picked out and no box above it for one', gs0.lit === 'none' && !gs0.info, gs0);
+  check('The programme table picks out only the programme being watched, and the box above tells of it', gs0.lit.length === 1 && /^true:/.test(gs0.lit[0]) && gs0.lit[0].slice(5) === gs0.info, gs0);
   const [tx, ty] = await center('.ltg-rows');
   await touch('touchStart', tx, ty + 40); for (let i = 1; i <= 8; i++) await touch('touchMove', tx, ty + 40 - 100 * i / 8);
   await page.waitForTimeout(200); await touch('touchEnd'); await page.waitForTimeout(500);
@@ -253,6 +265,36 @@ try {
   await page.waitForTimeout(300);
   await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); });
   await page.waitForTimeout(800);
+  const within = sel => page.evaluate(s => [...document.querySelectorAll(s)].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map(e => e.className + ' ' + Math.round(e.getBoundingClientRect().right)), sel);
+  await tap(206, 300);
+  await page.waitForTimeout(300);
+  const ub = await within('.ltv-banner.is-on, .ltv-banner.is-on *');
+  await page.screenshot({ path: root + '.local/qa/mobile-upright-bar.png' });
+  check('Upright the channel bar (its programme and times too) stays within the screen', (await page.evaluate(() => document.getElementById('ltvBanner').classList.contains('is-on'))) && !ub.length, ub);
+  await tap(206, 300);
+  await drag(60, 300, 200, 0);
+  const um = await page.evaluate(() => HomeDeckLive.state().panel);
+  await page.evaluate(() => HomeDeckLive.options(1)); await page.waitForTimeout(300);
+  const umo = await within('.ltv-menu.is-on, .ltv-menu.is-on *');
+  check('… and so does a channel’s options menu', um && (await page.evaluate(() => HomeDeckLive.state().menu)) && !umo.length, umo);
+  await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => document.querySelector('[data-z="ltfindbtn"]').click()); await page.waitForTimeout(400);
+  const uf = await within('.ltv-find .ltf-side, .ltv-find .ltf-res, .ltv-find .kb');
+  check('… and Search, its keyboard and its results', (await page.evaluate(() => HomeDeckLive.state().find)) && !uf.length, uf);
+  for (let i = 0; i < 3; i++) { await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); }); await page.waitForTimeout(250); }
+  await page.evaluate(() => HomeDeckLive.settings()); await page.waitForTimeout(500);
+  await page.evaluate(() => ShoreQA.activate('livetv.type')); await page.waitForTimeout(400);
+  const uk = await within('.kb, .kb-row');
+  check('… and the keyboard for an address', (await page.evaluate(() => ShoreQA.state().view)) === 'wifitype' && !uk.length, uk);
+  for (let i = 0; i < 2; i++) { await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); }); await page.waitForTimeout(300); }
+  /* An unfolded phone held upright, nearly square: 1920 across like the TV, taller. */
+  await page.setViewportSize({ width: 749, height: 832 });
+  await page.waitForTimeout(400);
+  const uu = await page.evaluate(() => ({ view: HomeDeckLive.state().view, w: document.getElementById('stage').offsetWidth, h: document.getElementById('stage').offsetHeight }));
+  check('Unfolded and upright the stage is 1920 across, as on the TV, and taller', uu.view === 'livetv' && uu.w === 1920 && uu.h > 2000, uu);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.waitForTimeout(400);
   /* Picture in picture: allowed while Live TV plays alone; in the window only the picture shows. */
   const pip = await page.evaluate(() => { const a = __calls.filter(c => c[0] === 'pipAllow'); return { view: HomeDeckLive.state().view, last: a.length ? a[a.length - 1][1] : null }; });
   check('While Live TV plays, Home may shrink it to a picture-in-picture window', pip.view === 'livetv' && pip.last === true, pip);

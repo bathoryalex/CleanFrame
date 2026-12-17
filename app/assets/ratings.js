@@ -75,14 +75,25 @@
       var got = decrypt(key, msg);
       if (!got || typeof got.k !== 'string' || !/^[A-Za-z0-9]{6,40}$/.test(got.k)) return false;
       onCode();
-      P.request({ url: API + '?apikey=' + encodeURIComponent(got.k) + '&i=tt0111161', timeout: 15000 }, function (r) {
-        var j = r.json;
-        if (j && j.Response === 'False' && /invalid api key|no api key/i.test(j.Error || '')) { done('key'); return; }
-        state.key = got.k; state.bad = false; state.wait = 0; persist();
-        done(null);
-      });
+      use(got.k, done);
       return true;
     });
+  }
+  /* A key is tried on a film OMDb surely knows before it is kept; done(null) or done('key'). */
+  function use(k, done) {
+    P.request({ url: API + '?apikey=' + encodeURIComponent(k) + '&i=tt0111161', timeout: 15000 }, function (r) {
+      var j = r.json;
+      if (j && j.Response === 'False' && /invalid api key|no api key/i.test(j.Error || '')) { done('key'); return; }
+      state.key = k; state.bad = false; state.wait = 0; persist();
+      done(null);
+    });
+  }
+  /* The phone app: the key typed or pasted on the device itself, no QR code; done('bad') for one that
+     cannot be a key. */
+  function setKey(k, done) {
+    k = String(k || '').replace(/\s+/g, '');
+    if (!/^[A-Za-z0-9]{6,40}$/.test(k)) { done('bad'); return; }
+    use(k, done);
   }
   function forget() { state.key = ''; state.bad = false; persist(); cache = {}; try { localStorage.removeItem(CACHE); } catch (e) { /* gone */ } }
 
@@ -200,7 +211,7 @@
     limited: function () { return Date.now() < state.wait; },
     usedToday: function () { return state.day === today() ? state.used : 0; },
     known: function () { var n = 0, k; for (k in cache) if (cache.hasOwnProperty(k) && !cache[k].n) n++; return n; },
-    pair: pair, forget: forget, of: of, want: want,
+    pair: pair, setKey: setKey, forget: forget, of: of, want: want,
     onChange: function (f) { listeners.push(f); },
     _query: query
   };
