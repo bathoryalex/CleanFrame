@@ -99,8 +99,7 @@ try {
   check('Settings → System has Google TV Home, Android settings and the Home button', ['system.samsung', 'system.device.settings', 'system.device.home'].every(a => sys.includes(a)), sys);
   const sysText = await page.evaluate(() => document.body.innerText);
   check('The Home button row says it is off', /Google TV Home/.test(sysText) && await page.evaluate(() => { const r = document.querySelector('[data-action="system.device.home"] .set-status'); return !!r && r.textContent === 'Off' && getComputedStyle(r).display !== 'none'; }));
-  for (let i = 0; i < 12 && !(await page.evaluate(() => !!document.querySelector('[data-action="system.device.home"].is-focus'))); i++) await page.evaluate(() => ShoreQA.nav('down'));
-  check('Focused, the panel says how to turn it on', await page.evaluate(() => /Accessibility/.test((document.getElementById('appearanceDetail') || {}).textContent || '')), await page.evaluate(() => (document.getElementById('appearanceDetail') || {}).textContent));
+  check('Its row says how to turn it on, under its name', await page.evaluate(() => /Accessibility/.test((document.querySelector('[data-action="system.device.home"]') || {}).textContent || '')));
   await page.evaluate(() => ShoreQA.activate('system.device.home'));
   await page.evaluate(() => ShoreQA.activate('system.samsung'));
   const sysCalls = await page.evaluate(() => __calls.map(c => c[0]));

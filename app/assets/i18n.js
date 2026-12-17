@@ -922,6 +922,8 @@ window.CleanFrameI18n = {
     'Check the channels: off': 'Csatornák ellenőrzése: ki',
     'While Live TV is open, every channel is asked in turn whether its server answers, the ones on the screen first; one that does not gets a ! and waits under Not answering until it answers again. Turn it off if your provider allows only one connection at a time.': 'Amíg az Élő TV nyitva van, sorban minden csatorna szerverét megkérdezi, hogy válaszol-e, a láthatókat elsőként; amelyik nem, az ! jelet kap, és a Nem válaszol csoportba kerül, amíg újra nem válaszol. Kapcsold ki, ha a szolgáltatód egyszerre csak egy kapcsolatot enged.',
     'Current': 'Jelenlegi',
+    '{0} playlist': '{0} playlist',
+    '{0} playlists': '{0} playlist',
     'Wallpapers': 'Háttérképek',
     'Lamp': 'Lámpa',
     'With a guide': 'Műsorújsággal',

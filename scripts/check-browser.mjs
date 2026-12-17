@@ -1211,45 +1211,52 @@ try {
     check('Back returns to the overview with the page you ended on focused', (await state()).view === 'settings' && await at() === 'typography', await state());
     await current.evaluate(() => ShoreQA.activate('settings.group.system')); await current.waitForTimeout(200);
     check('The System pivot reads like the tiles: System, then Connections', same(await current.evaluate(() => [...document.querySelectorAll('.pivot-item')].map(e => e.textContent)), ['System', 'Connections']));
-    /* 0.80.41: the pages use the screen; the small values are a soft cream, not blue. */
+    /* 0.80.45: every setting is a card of its own across the page (beside the Home preview where it shows);
+       no panel beside the rows; the small values are a soft cream. */
     await group('connections'); await current.waitForTimeout(300);
-    const pane = () => current.evaluate(() => { const d = document.getElementById('appearanceDetail'), rows = document.querySelector('#appearance .appearance-rows').getBoundingClientRect(), r = d.getBoundingClientRect(), f = document.querySelector('#appearance .set-row.is-focus');
-      return { title: (d.querySelector('.sd-title') || {}).textContent || '', value: (d.querySelector('.sd-value') || {}).textContent || '', body: (d.querySelector('.sd-body') || {}).textContent || '', shown: getComputedStyle(d).display !== 'none' && r.width > 600,
-        right: r.left > rows.right, rowsW: Math.round(rows.width), focus: f ? f.querySelector('.set-label').textContent : '', bar: getComputedStyle(document.querySelector('.pivot-bar')).backgroundColor,
+    const pg = await current.evaluate(() => { const rows = document.querySelector('#appearance .appearance-rows').getBoundingClientRect(), d = document.getElementById('appearanceDetail');
+      return { rowsW: Math.round(rows.width), panel: !!d.textContent.trim() && getComputedStyle(d).display !== 'none', cardBg: getComputedStyle(document.querySelector('#appearance .set-card')).backgroundColor,
+        rowBg: [...document.querySelectorAll('#appearance .set-row:not(.is-focus)')].map(r => getComputedStyle(r).backgroundColor), bar: getComputedStyle(document.querySelector('.pivot-bar')).backgroundColor,
         values: [...document.querySelectorAll('#appearance .set-row:not(.is-focus) .set-value')].map(e => getComputedStyle(e).color) }; });
-    let pn = await pane();
-    check('A page without the Home preview: a wider list, and on the right a panel about the focused row', pn.shown && pn.right && pn.rowsW >= 850 && pn.title === pn.focus && pn.title === 'Alexa' && pn.value === 'Not connected', pn);
-    check('The small values are a soft cream, and so is the bar under the page name', pn.values.length > 2 && pn.values.every(c => c === 'rgba(246, 241, 231, 0.62)') && pn.bar === 'rgb(246, 241, 231)', pn);
-    await nav('down');
-    pn = await pane();
-    check('The panel follows the focus', pn.title === 'Spotify', pn);
+    check('A page without the Home preview: card rows across the page, no panel beside them', pg.rowsW >= 1600 && !pg.panel && pg.cardBg === 'rgba(0, 0, 0, 0)' && pg.rowBg.length > 3 && pg.rowBg.every(c => c !== 'rgba(0, 0, 0, 0)'), pg);
+    check('The small values are a soft cream, and so is the bar under the page name', pg.values.length > 2 && pg.values.every(c => c === 'rgba(246, 241, 231, 0.62)') && pg.bar === 'rgb(246, 241, 231)', pg);
+    check('Every row starts with an icon', await current.evaluate(() => [...document.querySelectorAll('#appearance .set-row')].every(r => !!r.querySelector('.set-ico svg, .setting-swatch'))));
+    const mid = await current.evaluate(() => [...document.querySelectorAll('#appearance .set-row:not(.has-desc)')].map(r => { const i = r.querySelector('.set-ico'), l = r.querySelector('.set-label'); if (!i) return 0; const a = i.getBoundingClientRect(), b = l.getBoundingClientRect(); return Math.round(Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2)); }));
+    check('Each row\'s name stands at the middle of its icon', mid.length > 3 && mid.every(d => d <= 3), mid);
+    /* An expander: OK opens the choices under the row, in its card; pictures where they say more. */
     await group('typography'); await current.waitForTimeout(300);
     const sel = await current.evaluate(() => { const row = document.querySelector('#appearance .set-select'), v = row.querySelector('.set-value'), l = row.querySelector('.set-label');
-      return { pill: v.getBoundingClientRect().left > l.getBoundingClientRect().right && parseFloat(getComputedStyle(v).borderRadius) > 20, panel: getComputedStyle(document.getElementById('appearanceDetail')).display, scene: document.querySelector('.scene').getBoundingClientRect().left > document.querySelector('#appearance .appearance-rows').getBoundingClientRect().right }; });
-    check('Beside the Home preview a choice shows as a capsule at the right of its row, and no panel', sel.pill && sel.panel === 'none' && sel.scene, sel);
-    /* 0.80.42: every row starts with an icon; OK opens the choices as cards under the preview. */
-    check('Every row starts with an icon', await current.evaluate(() => [...document.querySelectorAll('#appearance .set-row')].every(r => !!r.querySelector('.set-ico svg, .setting-swatch'))));
+      return { pill: v.getBoundingClientRect().left > l.getBoundingClientRect().right && parseFloat(getComputedStyle(v).borderRadius) > 10, scene: document.querySelector('.scene').getBoundingClientRect().left > document.querySelector('#appearance .appearance-rows').getBoundingClientRect().right }; });
+    check('Beside the Home preview a choice shows as a capsule at the right of its row', sel.pill && sel.scene, sel);
     for (let k = 0; k < 8; k++) await nav('up');
     await nav('down', 'ok');
-    const cards = () => current.evaluate(() => ({ cards: [...document.querySelectorAll('.choice-card')].map(c => c.querySelector('.cc-name').textContent + (c.classList.contains('is-focus') ? '*' : '') + (c.classList.contains('is-applied') ? '✓' : '')),
-      pop: !!document.querySelector('#appearance .set-select-wrap.is-open .select-pop'), under: (() => { const a = document.querySelector('.choice-area'), p = document.querySelector('.scene'); return a && p ? a.getBoundingClientRect().top >= p.getBoundingClientRect().bottom - 2 : false; })(),
-      minis: document.querySelectorAll('.choice-card .cm-clock').length, style: (stored => stored)(null) }));
-    let cd = await cards();
-    check('OK on Clock style opens its choices as cards with a small clock each, under the Home preview, not as a list', same(cd.cards, ['Classic*✓', 'Thin', 'LED', 'Flip']) && !cd.pop && cd.under && cd.minis >= 3, cd);
+    const ex = () => current.evaluate(() => { const w = document.querySelector('#appearance .set-select-wrap.is-open'), pop = w && w.querySelector('.select-pop'), row = w && w.querySelector('.set-row');
+      return { open: !!w, under: !!pop && getComputedStyle(pop).display !== 'none' && pop.getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 2 && pop.getBoundingClientRect().bottom <= w.getBoundingClientRect().bottom + 2,
+        opts: pop ? [...pop.querySelectorAll('.select-opt')].map(o => o.querySelector('.setting-name').textContent + (o.classList.contains('is-focus') ? '*' : '') + (o.classList.contains('is-applied') ? '✓' : '')) : [], minis: pop ? pop.querySelectorAll('.cm-clock').length : 0 }; });
+    let e = await ex();
+    check('OK on Clock style opens its choices under the row, in its card, a small clock each', e.open && e.under && same(e.opts, ['Classic*✓', 'Thin', 'LED', 'Flip']) && e.minis >= 3, e);
     await nav('right', 'right');
-    cd = await cards();
-    check('Right moves along the cards; the applied one stays marked', same(cd.cards, ['Classic✓', 'Thin', 'LED*', 'Flip']), cd);
+    e = await ex();
+    check('Right (or Down) moves along the choices; the applied one stays marked', same(e.opts, ['Classic✓', 'Thin', 'LED*', 'Flip']), e);
     await nav('back');
-    check('Back closes the cards and changes nothing', !(await cards()).cards.length && (await stored()).clockStyle !== 'led', await stored());
+    check('Back closes it and changes nothing', !(await ex()).open && (await stored()).clockStyle !== 'led', await stored());
     await nav('ok', 'right', 'ok');
-    check('OK on a card applies it and closes the cards', (await stored()).clockStyle === 'thin' && !(await cards()).cards.length, await stored());
-    /* 0.80.43: a row's name at the middle of its icon; telling pictures; the wallpapers as cards too. */
-    const mid = await current.evaluate(() => [...document.querySelectorAll('#appearance .set-row')].map(r => { const i = r.querySelector('.set-ico'), l = r.querySelector('.set-label'); if (!i) return 0; const a = i.getBoundingClientRect(), b = l.getBoundingClientRect(); return Math.round(Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2)); }));
-    check('Each row\'s name stands at the middle of its icon', mid.length > 3 && mid.every(d => d <= 3), mid);
+    check('OK on a choice applies it and closes the row', (await stored()).clockStyle === 'thin' && !(await ex()).open, await stored());
+    /* On and Off is a switch, which OK flips at once. */
+    await group('region'); for (let k = 0; k < 8; k++) await nav('up');
+    await nav('down', 'down', 'down');
+    const sw = () => current.evaluate(() => { const r = document.querySelector('#appearance .set-row.is-focus'); return { label: r.querySelector('.set-label').textContent, on: !!r.querySelector('.set-switch.is-on'), sw: !!r.querySelector('.set-switch'), open: !!document.querySelector('#appearance .set-select-wrap.is-open') }; });
+    let st = await sw(); const sec = (await stored()).seconds;
+    check('Seconds is a switch', st.sw && st.label === 'Seconds' && st.on === (sec === 'on'), st);
+    await nav('ok');
+    st = await sw();
+    check('OK flips it at once, with no list', st.on === (sec !== 'on') && !st.open && (await stored()).seconds === (sec === 'on' ? 'off' : 'on'), [st, (await stored()).seconds]);
+    await nav('ok');
+    /* Telling pictures (0.80.43) inside the expander. */
     await group('layout'); for (let k = 0; k < 8; k++) await nav('up');
     await nav('down', 'down', 'down', 'down', 'ok');
-    const ctl = await current.evaluate(() => [...document.querySelectorAll('.choice-card')].map(c => c.querySelector('.cc-name').textContent + ':' + c.querySelectorAll('.cm-ctl svg').length + ':' + c.querySelectorAll('.cm-ctl b').length));
-    check('Wi‑Fi, All apps and Settings: each card shows the three controls as Home would, words, icons or both', same(ctl, ['Text:0:3', 'Icons:3:0', 'Icons and text:3:3']), ctl);
+    const ctl = await current.evaluate(() => [...document.querySelectorAll('#appearance .set-select-wrap.is-open .select-opt')].map(c => c.querySelector('.setting-name').textContent + ':' + c.querySelectorAll('.cm-ctl svg').length + ':' + c.querySelectorAll('.cm-ctl b').length));
+    check('Wi‑Fi, All apps and Settings: each choice shows the three controls as Home would, words, icons or both', same(ctl, ['Text:0:3', 'Icons:3:0', 'Icons and text:3:3']), ctl);
     await nav('back');
     await group('background'); for (let k = 0; k < 8; k++) await nav('up');
     await nav('down', 'down', 'ok'); await current.waitForTimeout(300);
@@ -1263,30 +1270,20 @@ try {
     check('Right moves to the next picture, and the saved one stays until OK', w.focus === w.applied + 1 && (await stored()).wall === was, w);
     await nav('back'); await current.waitForTimeout(200);
     check('Back returns to the Background page', (await state()).settingsGroup === 'background' && (await state()).view !== 'wallpaper', await state());
-    /* 0.80.44: a row that opens a list shows it in the panel; OK takes the focus into it, on the same page. */
+    /* A list a row opens is a page of its own, with the way there in the title. */
     await group('connections'); for (let k = 0; k < 8; k++) await nav('down');
-    const pl = () => current.evaluate(() => { const d = document.getElementById('appearanceDetail');
-      return { view: ShoreQA.state().view, page: !document.getElementById('appearance').hidden, behind: document.getElementById('appearance').classList.contains('is-behind'), live: d.classList.contains('is-live'),
-        title: (d.querySelector('.sd-title') || {}).textContent, rows: [...d.querySelectorAll('.alexa-row')].map(r => r.querySelector('.alexa-name').textContent + (r.classList.contains('is-focus') ? '*' : '')),
-        sheet: !document.getElementById('sheetView').hidden && !!document.getElementById('sheetView').textContent.trim(), hint: document.getElementById('appearanceDesc').textContent,
-        row: (document.querySelector('#appearance .set-row.is-focus') || {}).getAttribute('data-action') }; });
-    let p = await pl();
-    check('Focused, Remote buttons shows its list in the panel, before it is opened', p.view === 'appearance' && p.title === 'Remote buttons' && p.rows.length >= 5 && /^Red button$/.test(p.rows[0]) && !p.live, p);
-    await nav('ok');
-    p = await pl();
-    check('OK takes the focus into the list in the panel; the page stays behind it, the row marked', p.view === 'alexalist' && p.page && p.behind && p.live && p.rows[0] === 'Red button*' && !p.sheet && p.row === 'alexa.list.keys' && /Return to Connections/.test(p.hint), p);
-    await nav('down', 'down');
-    p = await pl();
-    check('Down moves in the panel', p.rows[2] === 'Yellow button*', p);
-    await nav('ok');
-    p = await pl();
-    check('A list it opens shows in the panel too, and Back says where it goes', p.view === 'alexalist' && p.title === 'Yellow button' && p.live && p.behind && /Return to Remote buttons/.test(p.hint), p);
-    await nav('back');
-    p = await pl();
-    check('Back returns to the list it came from', p.title === 'Remote buttons' && p.rows[2] === 'Yellow button*', p);
-    await nav('left');
-    p = await pl();
-    check('Left (or Back) returns to the row on the page', p.view === 'appearance' && !p.behind && !p.live && p.row === 'alexa.list.keys', p);
+    await nav('ok'); await current.waitForTimeout(200);
+    const lp = () => current.evaluate(() => ({ view: ShoreQA.state().view, title: (document.querySelector('#sheetView .s-title') || {}).textContent, rows: [...document.querySelectorAll('#sheetView .alexa-row')].map(r => r.querySelector('.alexa-name').textContent + (r.classList.contains('is-focus') ? '*' : '')),
+      card: (r => r ? getComputedStyle(r).backgroundColor : '')(document.querySelector('#sheetView .alexa-row:not(.is-focus)')), page: !document.getElementById('appearance').hidden, row: (document.querySelector('#appearance .set-row.is-focus') || {}).getAttribute('data-action') }));
+    let l = await lp();
+    check('OK on Remote buttons opens its page, the way there in the title, its rows as cards', l.view === 'alexalist' && /^Connections›Remote buttons$/.test(l.title) && l.rows[0] === 'Red button*' && l.card !== 'rgba(0, 0, 0, 0)' && !l.page, l);
+    await nav('down', 'down', 'ok'); await current.waitForTimeout(200);
+    l = await lp();
+    check('A list it opens says where it came from', /^Remote buttons›Yellow button$/.test(l.title), l);
+    await nav('back'); l = await lp();
+    check('Back returns to the list it came from', /Remote buttons$/.test(l.title) && l.rows[2] === 'Yellow button*', l);
+    await nav('back'); await current.waitForTimeout(200); l = await lp();
+    check('Back again returns to the row on the page', l.view === 'appearance' && l.page && l.row === 'alexa.list.keys', l);
     await nav('back'); await current.waitForTimeout(200);
     await current.evaluate(() => ShoreQA.activate('settings.group.typography')); await current.waitForTimeout(200); await act('choice.settingsLook.original'); await scene('settings'); await current.waitForTimeout(300);
     check('Original brings back the three columns of cards', await current.evaluate(() => /is-columns/.test(document.querySelector('.settings-grid').className) && !document.querySelector('.metro-tile')));
@@ -2459,11 +2456,12 @@ try {
       u['http://rule.example/e'] = { c: { ok: false, at: now - 5 * h, why: 'HTTP 404' }, p: { ok: true, at: now - 4 * h } };
       return ['a', 'b', 'c', 'd', 'e'].map(k => !!FrameIPTV.down('http://rule.example/' + k)); });
     check('A mark does not run out: a failed check or play stays until an answer (a play, or for a play failure a check at least 30 minutes later)', same(rule, [true, true, true, false, false]), rule);
-    /* 0.80.42: in Metro, Open Live TV's panel counts the channels and how many answer. */
+    /* 0.80.45: in Metro, Open Live TV is the page's head card: the counts, how many answer, and its button; a long page fades at its foot. */
     await group('typography'); await act('choice.settingsLook.metro');
     await group('connections'); await act('conn.livetv'); await current.waitForTimeout(300);
-    const lp = await current.evaluate(() => ({ focus: (document.querySelector('#appearance .set-row.is-focus') || {}).getAttribute('data-action'), stats: [...document.querySelectorAll('#appearanceDetail .sd-stat')].map(e => e.textContent), chips: [...document.querySelectorAll('#appearanceDetail .sd-chip')].map(e => e.textContent) }));
-    check('In Metro, Open Live TV\'s panel counts the channels and playlists and says how many answer', lp.focus === 'livetv.open' && same(lp.stats, ['30Channels', '1Playlists', '0With a guide']) && lp.chips.some(c => /^\d+ answering$/.test(c)), lp);
+    const lp = await current.evaluate(() => { const h = document.querySelector('#appearance .set-hero'); return { focus: (document.querySelector('#appearance .set-row.is-focus') || {}).getAttribute('data-action'), head: h ? h.querySelector('.hero-text b').textContent : '', btn: h ? h.querySelector('.hero-btn').textContent : '', chips: h ? [...h.querySelectorAll('.sd-chip')].map(e => e.textContent) : [], fade: document.querySelector('#appearance .appearance-rows').classList.contains('has-after') }; });
+    check('In Metro, Open Live TV is the head card: 30 channels and 1 playlist, how many answer, and its button', lp.focus === 'livetv.open' && lp.head === '30 channels · 1 playlist' && lp.btn === 'Open Live TV' && lp.chips.some(c => /^\d+ answering$/.test(c)), lp);
+    check('The Live TV page is longer than the screen: its foot fades', lp.fade, lp);
   });
 
   await run('Live TV: a channel whose server does not answer gets a ! in the channel list and the guide, and says so at once', async () => {

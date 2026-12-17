@@ -785,6 +785,18 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.45
+
+- **Metro Settings, rebuilt as cards.** The pivot stays; under it the page is set out like current TV and desktop settings:
+  - **Every setting is a card of its own**: its icon, its name, the description under it, and at the right its control: the value in a capsule (a choice), a switch (On or Off), the value (a status) or ›. Sections are headings over their cards, not frames around them. On pages without the Home preview the cards go across the page (1656 px); beside the preview they take the left (768 px).
+  - **No panel beside the rows** (0.80.41–0.80.44): what it showed is in the rows. The list scrolls, the focused card kept clear of the edges, and an edge fades where more is out of sight above or below.
+  - **Choices open in their row** (an expander): OK opens the row's card downwards with the choices: small pictures in a row where they say more than the name (the clock styles, the fonts, where the clock sits, the dock, the controls, the Wi‑Fi security…), else a list with radio buttons. ▲ ▼ (or ◀ ▶) move, OK applies and closes, Back closes. The cards of 0.80.42 under the preview are gone (the wallpapers keep theirs, under the preview).
+  - **On and Off is a switch**: Seconds, Date, the panels on Home and the like flip with OK at once, with no list.
+  - **Open Live TV is the page's head card**: how many channels and playlists, the guide and when the playlist was read, how many answer and how many do not, the recordings, and an *Open Live TV* button.
+  - **A list a row opens is a page of its own** again (Alexa's lists, Remote buttons, a calendar, turning the TV off with Alexa), as before 0.80.44, now with the way there in its title (*connections › remote buttons*, *remote buttons › yellow button*) and its rows as cards. Back returns to the list or the row it came from.
+- The Original look is unchanged.
+- Checked in the browser. Not checked on the TV or the box.
+
 ## 0.80.44
 
 - **A row's list in the panel, in place (Metro).** A Settings row that opens a list (Alexa → *Readings*, *Switches*, *Switch names and icons*, *Groups*, *Device details*; Connections → *Remote buttons*; a calendar of Calendar; Live TV → turning the TV off with Alexa) shows that list in the panel on the right as soon as it is focused, before it is opened.

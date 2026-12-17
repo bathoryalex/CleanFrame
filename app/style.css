@@ -2373,3 +2373,103 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .appearance.is-behind .set-row.is-focus .set-value,.appearance.is-behind .set-row.is-focus .set-status{color:rgba(246,241,231,.75)}
 .appearance.is-behind .set-row.is-focus .set-ico{background:rgba(246,241,231,.12)}
 .sd-list .alexa-tick{width:auto;min-width:28px;flex:none;display:flex;align-items:center;justify-content:center}
+/* ---------- 0.80.45: Metro Settings as cards (pivot + card rows + expanders + pages with the way there) ----------
+   Every setting is a card of its own: icon, name, the description under it, the control at the right (a value
+   in a capsule, a switch, ›). Sections are headings over their cards, not frames; the list scrolls and fades
+   at the edge where more is out of sight. */
+.appearance.is-metro.settings-v2 .appearance-rows{left:132px;top:214px;width:768px;height:746px;padding:0 6px}
+.appearance.is-metro.settings-v2.no-preview .appearance-rows{width:1656px}
+.appearance.is-metro.settings-v2 .appearance-rows.has-after{-webkit-mask-image:linear-gradient(#000 calc(100% - 110px),transparent);mask-image:linear-gradient(#000 calc(100% - 110px),transparent)}
+.appearance.is-metro.settings-v2 .appearance-rows.has-before{-webkit-mask-image:linear-gradient(transparent,#000 70px);mask-image:linear-gradient(transparent,#000 70px)}
+.appearance.is-metro.settings-v2 .appearance-rows.has-before.has-after{-webkit-mask-image:linear-gradient(transparent,#000 70px,#000 calc(100% - 110px),transparent);mask-image:linear-gradient(transparent,#000 70px,#000 calc(100% - 110px),transparent)}
+.appearance.is-metro.settings-v2 .set-scroll{gap:0;padding:8px 0 40px}
+.appearance.is-metro.settings-v2 .set-card{padding:0;background:none;box-shadow:none;border-radius:0;display:flex;flex-direction:column;gap:6px}
+.appearance.is-metro.settings-v2 .set-card-head{margin:22px 0 6px 6px;font-size:22px;line-height:28px;font-weight:700;letter-spacing:0;text-transform:none;color:#f6f1e7}
+.appearance.is-metro.settings-v2 .set-card:first-child .set-card-head{margin-top:0}
+.appearance.is-metro.settings-v2 .set-row+.set-row,.appearance.is-metro.settings-v2 .set-select-wrap+.set-row,.appearance.is-metro.settings-v2 .set-row+.set-select-wrap,.appearance.is-metro.settings-v2 .set-select-wrap+.set-select-wrap{margin-top:0}
+.appearance.is-metro.settings-v2 .set-row{display:grid;grid-template-columns:56px minmax(0,1fr) auto auto;grid-template-rows:auto auto;column-gap:22px;row-gap:2px;align-items:center;min-height:92px;padding:14px 24px 14px 18px;border-radius:18px;
+  background:rgba(255,255,255,.07);box-shadow:none;font-size:28px;line-height:36px;font-weight:600;letter-spacing:-.2px}
+.appearance.is-metro.settings-v2 .set-row.is-focus{background:#f3efe6;color:#15181a;box-shadow:0 16px 40px rgba(4,8,10,.35)}
+.appearance.is-metro.settings-v2 .set-ico{width:56px;height:56px;border-radius:16px}
+.appearance.is-metro.settings-v2 .set-label{grid-column:2;grid-row:1 / span 2;align-self:center;font-family:Manrope,sans-serif;font-weight:600;font-size:28px;line-height:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.appearance.is-metro.settings-v2 .set-row.has-desc .set-label{grid-row:1;align-self:end}
+.appearance.is-metro.settings-v2 .set-row.has-desc .set-value,.appearance.is-metro.settings-v2.no-preview .set-row.has-desc .set-value{display:block;grid-column:2;grid-row:2;align-self:start;max-width:none;text-align:left;white-space:normal;overflow:visible;font-size:21px;line-height:28px;font-weight:500;color:rgba(246,241,231,.62)}
+.appearance.is-metro.settings-v2 .set-value{grid-column:3;grid-row:1 / span 2;font-size:22px;line-height:28px;font-weight:500;color:rgba(246,241,231,.62);max-width:420px}
+.appearance.is-metro.settings-v2 .set-row.is-focus .set-value{color:#5d5a53}
+.appearance.is-metro.settings-v2 .set-status,.appearance.is-metro.settings-v2.no-preview .set-row.has-desc .set-status{display:block;grid-column:3;grid-row:1 / span 2;font-size:22px;color:rgba(246,241,231,.62)}
+.appearance.is-metro.settings-v2 .set-row.is-focus .set-status{color:#5d5a53}
+.appearance.is-metro.settings-v2 .set-row>.set-chev{grid-column:4;grid-row:1 / span 2;width:26px;height:26px;opacity:.55}
+.appearance.is-metro.settings-v2 .set-select .set-value{padding:9px 20px;border-radius:14px;background:rgba(246,241,231,.10);color:#f6f1e7;font-weight:600}
+.appearance.is-metro.settings-v2 .set-row.is-focus.set-select .set-value{background:rgba(21,24,26,.10);color:#15181a}
+.set-desc-hidden{display:none}
+/* A switch for On and Off. */
+.appearance.is-metro.settings-v2 .is-toggle .set-value{background:none;padding:0;color:rgba(246,241,231,.62);font-weight:500}
+.appearance.is-metro.settings-v2 .is-toggle .set-row.is-focus .set-value{background:none;color:#5d5a53}
+.set-switch{grid-column:4;grid-row:1 / span 2;position:relative;width:64px;height:34px;border-radius:17px;box-shadow:inset 0 0 0 2px rgba(246,241,231,.6);transition:background-color 200ms linear,box-shadow 200ms linear}
+.set-switch::after{content:'';position:absolute;left:5px;top:5px;width:24px;height:24px;border-radius:50%;background:rgba(246,241,231,.8);transition:left 220ms cubic-bezier(.22,1,.28,1),background-color 200ms linear}
+.set-switch.is-on{background:#f6f1e7;box-shadow:none}
+.set-switch.is-on::after{left:35px;background:#15181a}
+.set-row.is-focus .set-switch{box-shadow:inset 0 0 0 2px #5d5a53}
+.set-row.is-focus .set-switch::after{background:#5d5a53}
+.set-row.is-focus .set-switch.is-on{background:#15181a;box-shadow:none}
+.set-row.is-focus .set-switch.is-on::after{background:#f3efe6}
+/* An expander: the choices open under the row, in its card. */
+.appearance.is-metro.settings-v2 .set-select-wrap{border-radius:18px}
+.appearance.is-metro.settings-v2 .set-select-wrap.is-open{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 2px rgba(246,241,231,.28);z-index:auto}
+.appearance.is-metro.settings-v2 .set-select-wrap.is-open>.set-row{background:none;color:#f6f1e7;box-shadow:none}
+.appearance.is-metro.settings-v2 .set-select-wrap.is-open>.set-row .set-value{background:rgba(246,241,231,.14);color:#f6f1e7}
+.appearance.is-metro.settings-v2 .set-select-wrap.is-open>.set-row .set-chev{transform:rotate(180deg)}
+.appearance.is-metro.settings-v2 .set-select-wrap .select-pop{display:none!important}
+.appearance.is-metro.settings-v2 .set-select-wrap.is-open .select-pop{display:flex!important;position:static;margin:0;padding:6px 24px 22px 96px;border-radius:0;background:none;box-shadow:none;border-top:1px solid rgba(246,241,231,.08)}
+.appearance.is-metro.settings-v2 .select-pop.is-list{flex-direction:column;gap:4px}
+.appearance.is-metro.settings-v2 .select-pop.is-list .select-opt{display:flex;justify-content:flex-start;gap:18px;min-height:60px;padding:0 18px;border-radius:14px;font-size:25px;font-weight:500}
+.opt-radio{flex:none;width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 2px rgba(246,241,231,.7);transition:box-shadow 200ms}
+.select-opt.is-applied .opt-radio{box-shadow:inset 0 0 0 9px #f6f1e7}
+.select-opt.is-focus .opt-radio{box-shadow:inset 0 0 0 2px #15181a}
+.select-opt.is-focus.is-applied .opt-radio{box-shadow:inset 0 0 0 9px #15181a}
+.appearance.is-metro.settings-v2 .select-pop.is-list .select-opt .setting-tick{display:none}
+.appearance.is-metro.settings-v2 .select-pop.is-pics{flex-direction:row;flex-wrap:wrap;gap:14px;padding-top:16px}
+.appearance.is-metro.settings-v2 .select-pop.is-pics .select-opt{flex:0 0 196px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;min-height:0;padding:12px 12px 14px;border-radius:20px;background:rgba(255,255,255,.07);font-size:22px;font-weight:600;text-align:center}
+.appearance.is-metro.settings-v2 .select-pop.is-pics .select-opt.is-applied{box-shadow:inset 0 0 0 2px rgba(246,241,231,.55)}
+.appearance.is-metro.settings-v2 .select-pop.is-pics .select-opt .cc-mini{height:84px}
+.appearance.is-metro.settings-v2 .select-pop.is-pics .select-opt.is-focus .cc-mini{background:#20262a}
+.appearance.is-metro.settings-v2 .select-pop .select-opt.is-focus{background:#f3efe6;color:#15181a}
+.appearance.is-metro.settings-v2 .select-pop.is-pics .setting-tick{display:none}
+/* Open Live TV: the page's head card. */
+.appearance.is-metro.settings-v2 .set-row.set-hero{grid-template-columns:96px minmax(0,1fr) auto;min-height:150px;padding:24px 30px;border-radius:26px;background:linear-gradient(120deg,rgba(159,208,207,.22),rgba(255,255,255,.06));box-shadow:inset 0 0 0 1px rgba(246,241,231,.10);color:#f6f1e7}
+.appearance.is-metro.settings-v2 .set-row.set-hero.is-focus{background:linear-gradient(120deg,rgba(159,208,207,.30),rgba(255,255,255,.10));color:#f6f1e7;box-shadow:inset 0 0 0 2px rgba(246,241,231,.30)}
+.hero-ico{grid-column:1;grid-row:1 / span 2;display:flex;align-items:center;justify-content:center;width:92px;height:92px;border-radius:24px;background:rgba(246,241,231,.12)}
+.hero-ico .ico{width:50px;height:50px}
+.hero-text{grid-column:2;grid-row:1 / span 2;display:flex;flex-direction:column;gap:4px;min-width:0}
+.hero-text b{font-size:32px;line-height:40px;font-weight:700}
+.hero-sub{font-size:22px;line-height:28px;font-weight:500;color:rgba(246,241,231,.62)}
+.hero-text .sd-chips{margin-top:6px}
+.hero-btn{grid-column:3;grid-row:1 / span 2;padding:14px 30px;border-radius:16px;background:rgba(246,241,231,.14);font-size:24px;font-weight:700;transition:background-color 160ms,color 160ms,transform 200ms cubic-bezier(.22,1,.28,1)}
+.set-hero.is-focus .hero-btn{background:#f3efe6;color:#15181a;transform:scale(1.05);box-shadow:0 14px 34px rgba(0,0,0,.4)}
+/* No panel beside the rows any more. */
+.appearance.is-metro .set-detail:empty{display:none}
+/* Lists a row opens: a page of their own, the way there in the title (Alexa › Readings), rows as cards. */
+.look-metro .alexa-pick .s-title{left:126px;top:66px;font-family:'Frame Metro',Manrope,sans-serif;font-weight:200;font-size:84px;line-height:110px;letter-spacing:-2px;text-transform:lowercase;white-space:nowrap}
+.look-metro .alexa-pick .s-title .crumb-up{color:rgba(246,241,231,.40)}
+.look-metro .alexa-pick .s-title .crumb-sep{font-style:normal;color:rgba(246,241,231,.40);font-size:56px;margin:0 18px;vertical-align:8px}
+.look-metro .alexa-pick .s-sub{left:132px;top:190px;max-width:1500px;font-size:24px;line-height:32px}
+.look-metro .alexa-list{left:132px;top:252px;width:1656px;padding:0;gap:6px;background:none;box-shadow:none;border-radius:0}
+.look-metro .alexa-list .alexa-head{padding:14px 6px 4px;font-size:22px;line-height:28px;font-weight:700;letter-spacing:0;text-transform:none;color:#f6f1e7}
+.look-metro .alexa-list .alexa-row{min-height:80px;padding:12px 24px 12px 20px;border-radius:18px;background:rgba(255,255,255,.07);font-size:28px;line-height:36px;font-weight:600}
+.look-metro .alexa-list .alexa-row.is-focus{background:#f3efe6;color:#15181a;box-shadow:0 16px 40px rgba(4,8,10,.35)}
+.look-metro .alexa-list .alexa-row[role=checkbox] .alexa-tick{border-radius:8px;box-shadow:inset 0 0 0 2px rgba(246,241,231,.7)}
+.look-metro .alexa-list .alexa-row[role=checkbox].is-applied .alexa-tick{background:#f6f1e7;color:#15181a;box-shadow:none}
+.look-metro .alexa-list .alexa-row[role=checkbox].is-focus .alexa-tick{box-shadow:inset 0 0 0 2px #15181a}
+.look-metro .alexa-list .alexa-row[role=checkbox].is-focus.is-applied .alexa-tick{background:#15181a;color:#f3efe6}
+.look-metro .alexa-list .alexa-tick{width:auto;min-width:30px;height:30px;display:flex;align-items:center;justify-content:center}
+.look-metro .alexa-before{left:944px;top:226px}
+.look-metro .alexa-after{left:944px;top:900px}
+.appearance.is-metro.settings-v2.no-preview .set-row.has-desc .set-label,.appearance.is-metro.settings-v2 .set-row.has-desc .set-label{grid-row:1;align-self:end}
+.appearance.is-metro.settings-v2 .select-pop.is-pics .select-opt{flex-basis:150px}
+.appearance.is-metro.settings-v2.no-preview .select-pop.is-pics .select-opt{flex-basis:196px}
+.look-metro .alexa-pick .s-sub{max-width:1656px}
+.look-metro .alexa-list{top:276px}
+.look-metro .alexa-before{top:248px}
+.appearance.is-metro.settings-v2 .set-row.is-focus.has-desc .set-value,.appearance.is-metro.settings-v2.no-preview .set-row.is-focus.has-desc .set-value{color:#5d5a53}
+.appearance.is-metro.settings-v2 .select-pop.is-pics .select-opt{flex-basis:138px;padding-left:10px;padding-right:10px}
+.appearance.is-metro.settings-v2.no-preview .select-pop.is-pics .select-opt{flex-basis:196px}

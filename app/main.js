@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.44';
+  var APP_VERSION = '0.80.45';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -1523,6 +1523,10 @@
         return;
       }
       if (k === 'back') { detailBack(); return; }
+      if (k === 'ok' && at.item.select && metroOn() && isToggle(at.item.select)) {
+        if (!S.pending && !at.item.disabled) detailOk(t, at.item.select.items.filter(function (x) { return S.c[x.axis] !== x.value; })[0]);
+        return;
+      }
       if (k === 'ok' && at.item.select) { if (!S.pending && !at.item.disabled) { opts = at.item.select.items; t.drop = { id: at.item.select.id, i: Math.max(0, opts.map(function (x) { return S.c[x.axis] === x.value; }).indexOf(true)) }; } return; }
       if (k === 'ok') { detailOk(t, at.item); return; }
       if (k === 'up' || k === 'down') {
@@ -4535,7 +4539,9 @@
   function openAlexaList(mode, extra) {
     var e = { id: 'alexalist', mode: mode, top: 0, f: { i: 0 } }, k, now = top();
     for (k in extra || {}) if (extra.hasOwnProperty(k)) e[k] = extra[k];
-    if (metroOn() && (now.id === 'appearance' || (now.id === 'alexalist' && now.inline))) e.inline = true;
+    /* 0.80.44 opened these in the panel beside the page (e.inline); from 0.80.45 they are pages of their own,
+       with the way there in the title. */
+    void now;
     push(e);
     if (LIST_NEEDS_DEVICES[mode] && alexaOn()) loadAlexaList();
     if (mode === 'keytarget') refreshCatalog();
@@ -6757,14 +6763,38 @@
     return metroOn() ? '<span class="set-ico" aria-hidden="true">' + icon(SVG[name] ? name : 'settings') + '</span>' : '';
   }
   function optionLabel(item) { return item.axis && item.value === 'both' ? T('Icons and text') : item.label; }
+  /* Metro (0.80.45): a choice of On or Off is a switch, which OK flips; any other choice opens under its row
+     (an expander): pictures in a row where the choices have them, else a list with radio buttons. */
+  var MINI_AXES = { clockStyle: 1, font: 1, clock: 1, clockPos: 1, bg: 1, layoutView: 1, settingsLook: 1, controls: 1, switchStyle: 1, apps: 1, iconStyle: 1, homeLayout: 1, focus: 1, material: 1, weather: 1, wifiSec: 1 };
+  function isToggle(section) {
+    var v = section.items.map(function (x) { return x.value; }).sort().join();
+    return section.items.length === 2 && v === 'off,on';
+  }
+  function selectRowMetro(t, section, command) {
+    var it = selectItem(section), open = t.drop && t.drop.id === section.id, cur = section.items.filter(function (x) { return S.c[x.axis] === x.value; })[0], on, pics;
+    if (isToggle(section)) {
+      on = cur && cur.value === 'on';
+      return '<div class="set-select-wrap is-toggle">' + command(it, rowIcon(t, it.action, section) + '<span class="set-label">' + esc(section.title || '') + '</span><span class="set-value">' + esc(T(on ? 'On' : 'Off')) + '</span><span class="set-switch' + (on ? ' is-on' : '') + '" aria-hidden="true"></span>', 'set-row set-select')
+        + (section.reason ? '<p class="set-note">' + esc(section.reason) + '</p>' : '') + '</div>';
+    }
+    pics = MINI_AXES[section.items[0].axis];
+    return '<div class="set-select-wrap' + (open ? ' is-open' : '') + '">'
+      + command(it, rowIcon(t, it.action, section) + '<span class="set-label">' + esc(section.title || '') + '</span><span class="set-value">' + esc(cur ? optionLabel(cur) : '') + '</span>' + icon('down', 'set-chev'), 'set-row set-select')
+      + '<div class="select-pop' + (pics ? ' is-pics' : ' is-list') + '" role="radiogroup" aria-label="' + esc(section.title || '') + '">' + section.items.map(function (item, i) {
+        var applied = S.c[item.axis] === item.value;
+        return '<button type="button" tabindex="-1" class="setting-choice select-opt' + (open && t.drop.i === i ? ' is-focus' : '') + (applied ? ' is-applied' : '') + (item.disabled ? ' is-disabled' : '') + '" role="radio" aria-checked="' + applied + '" aria-disabled="' + !!item.disabled + '"'
+          + ' data-drop="1" data-z="detail" data-i="0" data-id="' + item.action + '" data-action="' + item.action + '">'
+          + (pics ? '<span class="cc-mini">' + choiceMini(item) + '</span>' : '<span class="opt-radio" aria-hidden="true"></span>')
+          + '<span class="setting-name">' + esc(optionLabel(item)) + '</span>' + (pics && applied ? '<span class="cc-now">' + icon('check') + esc(T('Current')) + '</span>' : '') + '</button>';
+      }).join('') + '</div>' + (section.reason ? '<p class="set-note">' + esc(section.reason) + '</p>' : '') + '</div>';
+  }
   function selectRowHtml(t, section, command) {
+    if (metroOn()) return selectRowMetro(t, section, command);
     var it = selectItem(section), open = t.drop && t.drop.id === section.id, cur = section.items.filter(function (x) { return S.c[x.axis] === x.value; })[0];
     var value = cur ? optionLabel(cur) : '';
     return '<div class="set-select-wrap' + (open ? ' is-open' : '') + '">'
       + command(it, rowIcon(t, it.action, section) + '<span class="set-label">' + esc(section.title || '') + '</span><span class="set-value">' + esc(value) + '</span>' + icon('down', 'set-chev'), 'set-row set-select')
-      /* Metro (0.80.42) shows the choices as cards beside the list (choiceCardsHtml), not under the row: the
-         list stays out of sight while closed (its choices can still be pointed at) and goes while the cards show. */
-      + (metroOn() && open ? '' : '<div class="select-pop" role="radiogroup" aria-label="' + esc(section.title || '') + '">' + section.items.map(function (item, i) {
+      + ('<div class="select-pop" role="radiogroup" aria-label="' + esc(section.title || '') + '">' + section.items.map(function (item, i) {
         var applied = S.c[item.axis] === item.value;
         return '<button type="button" tabindex="-1" class="setting-choice select-opt' + (open && t.drop.i === i ? ' is-focus' : '') + (applied ? ' is-applied' : '') + (item.disabled ? ' is-disabled' : '') + '" role="radio" aria-checked="' + applied + '" aria-disabled="' + !!item.disabled + '"'
           + ' data-drop="1" data-z="detail" data-i="0" data-id="' + item.action + '" data-action="' + item.action + '"><span class="setting-name">' + esc(optionLabel(item)) + '</span><span class="setting-tick" aria-hidden="true">' + (applied ? icon('check') : '') + '</span></button>';
@@ -6774,6 +6804,8 @@
     /* A one-item section reads as "Title  value": Wallpaper · Misty coast, Rotation · Fixed. */
     var titled = section && section.title && section.title !== head && (section.items.length === 1 || item.thumbnail);
     var label = titled ? section.title : item.label, value = titled ? item.label : item.description || '', body = '';
+    /* Metro (0.80.45): Open Live TV is the page's head card: the counts and states, and its button. */
+    if (metroOn() && item.action === 'livetv.open') return command(item, '<span class="hero-ico" aria-hidden="true">' + icon('tv') + '</span><span class="hero-text">' + livetvHeroHtml() + '</span><span class="hero-btn">' + esc(T('Open Live TV')) + '</span>', 'set-row set-hero');
     /* A wallpaper's row shows its picture where the icon would be. */
     body += (item.thumbnail ? '' : rowIcon(t, item.action, section)) + '<span class="set-label">' + esc(label) + '</span>';
     if (item.phone) body += '<span class="setting-swatch setting-phone" aria-hidden="true">' + icon('phone') + '</span>';
@@ -6813,6 +6845,15 @@
   }
   /* Open Live TV's panel (0.80.42): how many channels, playlists and channels with a guide; how many answer
      (when the check is on), when the playlist was read, and the recordings. */
+  function livetvHeroHtml() {
+    var g = FI.guide(), up = FI.upCount ? FI.upCount() : null, recs = recOn() ? REC.list().length : 0, chips = [];
+    if (up && FI.checking() && up.ok) chips.push('<span class="sd-chip"><i class="sd-dot is-ok"></i>' + esc(T('{0} answering', up.ok)) + '</span>');
+    if (up && up.down) chips.push('<span class="sd-chip"><i class="sd-dot is-down"></i>' + esc(T('{0} not answering', up.down)) + '</span>');
+    if (recs) chips.push('<span class="sd-chip">' + esc(T('Recordings {0}', recs)) + '</span>');
+    return '<b>' + esc(T('{0} channels', FI.channels().length) + ' · ' + T(FI.lists().length > 1 ? '{0} playlists' : '{0} playlist', FI.lists().length)) + '</b>'
+      + '<span class="hero-sub">' + esc([g.state === 'ready' ? T('Programme guide for {0} channels', g.channels) : '', FI.readAt() ? T('Read at {0}', fmtHM(FI.readAt())) : ''].filter(Boolean).join(' · ')) + '</span>'
+      + (chips.length ? '<span class="sd-chips">' + chips.join('') + '</span>' : '');
+  }
   function livetvPanelHtml() {
     var g = FI.guide(), up = FI.upCount ? FI.upCount() : null, recs = recOn() ? REC.list().length : 0, chips = [];
     function stat(n, label) { return '<span class="sd-stat"><em>' + n + '</em><span>' + esc(label) + '</span></span>'; }
@@ -6891,13 +6932,17 @@
     f = el.querySelector('.set-select-wrap.is-open') || el.querySelector('.set-row.is-focus');
     if (f) {
       r0 = el.getBoundingClientRect(); var rf = f.getBoundingClientRect(), sc = (stage.getBoundingClientRect().width / 1920) || 1;
-      top = (rf.top - r0.top) / sc; bottom = top + rf.height / sc + (f.classList.contains('is-open') && f.querySelector('.select-pop') ? f.querySelector('.select-pop').getBoundingClientRect().height / sc : 0);
+      top = (rf.top - r0.top) / sc; bottom = top + rf.height / sc + (!metroOn() && f.classList.contains('is-open') && f.querySelector('.select-pop') ? f.querySelector('.select-pop').getBoundingClientRect().height / sc : 0);
       var card = f.closest ? f.closest('.set-card') : null, ctop = card ? (card.getBoundingClientRect().top - r0.top) / sc : top;
       if (bottom - ctop <= max - 8) top = ctop;
-      y = box._scroll || 0; if (bottom - y > max - 8) y = bottom - max + 8; if (top - y < 0) y = top;
+      /* Metro's list fades at its edges (0.80.45): the focused row keeps clear of the fades. */
+      var padB = metroOn() ? 118 : 8, padT = metroOn() ? 60 : 0;
+      y = box._scroll || 0; if (bottom - y > max - padB) y = bottom - max + padB; if (top - y < padT) y = Math.max(0, top - padT);
     }
     y = Math.max(0, Math.min(y, Math.max(0, Math.max(el.offsetHeight, (bottom || 0) + 8) - max)));
     box._scroll = y; el.style.transform = y ? 'translate3d(0,' + (-Math.round(y)) + 'px,0)' : '';
+    /* Rows out of sight above or below: that edge fades (0.80.45). */
+    box.className = 'appearance-rows' + (y > 0 ? ' has-before' : '') + (el.offsetHeight - y > max + 2 ? ' has-after' : '');
   }
   function renderAppearance(t) {
     appearanceEl.hidden = !isSettingsDetail(t);
@@ -6926,10 +6971,11 @@
     live = top() !== t && top().inline ? top() : null;
     if (live) appearanceEl.className += ' is-behind';
     if (appearanceDetail) {
-      setHTML(appearanceDetail, live ? alexaPanelHtml(live, true) : metroOn() && !PREVIEW_GROUPS[t.group] && !t.drop ? detailPanelHtml(t, selected) : '');
+      /* 0.80.45: the rows carry their descriptions; no panel beside them. */
+      setHTML(appearanceDetail, live ? alexaPanelHtml(live, true) : '');
       appearanceDetail.className = 'set-detail' + (live ? ' is-live' : '');
     }
-    if (appearanceChoices) placeChoiceCards(t);
+    if (appearanceChoices) { setHTML(appearanceChoices, ''); appearanceChoices.className = 'choice-area'; }
     if (S.pending) status = '<p>' + esc(S.pending.row === 'font' ? T('Loading {0}…', FONTS[S.pending.target.font].name) : T('Loading your choice…')) + '</p><p>' + T('Back cancels this change.') + '</p>';
     else if (error) {
       status = '<p class="setting-error">' + esc(error.type === 'save' ? T('Couldn’t save this change.') : error.type === 'font' ? T('Couldn’t load {0}.', FONTS[error.font].name) : T('Couldn’t load this appearance.')) + ' ' + T('Your current choice is kept.') + '</p>'
@@ -7530,8 +7576,9 @@
       }).join(''));
     },
     alexalist: function (t, el) {
-      var rows = alexaRows(t), words = alexaListText(t), html = '', i, r, sub;
-      setHTML(el.title, esc(words[0]));
+      var rows = alexaRows(t), words = alexaListText(t), html = '', i, r, sub, below = S.stack[S.stack.indexOf(t) - 1];
+      /* Metro (0.80.45): the way there in the title, as Settings › its page › this list. */
+      setHTML(el.title, metroOn() && below ? '<span class="crumb-up">' + esc(below.id === 'alexalist' ? alexaListText(below)[0] : below.id === 'appearance' ? T(DETAIL_NAMES[below.group]) : T('Settings')) + '</span><em class="crumb-sep">›</em>' + esc(words[0]) : esc(words[0]));
       sub = LIST_NEEDS_DEVICES[t.mode] && alexaOn() && alexa.loading && !alexa.list ? T('Loading your Alexa devices…') : alexa.listErr && LIST_NEEDS_DEVICES[t.mode] ? alexaErrText(alexa.listErr) : words[1];
       setHTML(el.sub, esc(sub));
       if (t.f.i < t.top) t.top = t.f.i;
