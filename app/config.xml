@@ -31,6 +31,8 @@
   <access origin="https://upload.wikimedia.org" subdomains="false"/>
   <!-- Live TV: logos for channels without one, from iptv-org's open database (assets/logo-db.js). -->
   <access origin="https://iptv-org.github.io" subdomains="false"/>
+  <!-- Live TV: a public programme guide when the playlist names none (only switched on by default in the phone app). -->
+  <access origin="https://epgshare01.online" subdomains="false"/>
   <!-- Keep this name: Apps2Samsung remembers a rename per TV and derives the installed ID from the package name too,
        so a different name lands in a different copy on the TV (0.58.0–0.58.2). -->
   <name>HomeDeck</name>

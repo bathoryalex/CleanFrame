@@ -63,6 +63,13 @@
     return out;
   }
   state.names = mapOf(state.names, 40); state.epg = mapOf(state.epg, 160);
+  /* Guide files of one's own (an XMLTV address, .xml or .xml.gz), read beside the playlists' ones; and
+     whether a playlist that names none gets the public guide of its country (autoGuides). */
+  var MAX_GUIDES = 5, AUTO_GUIDE = 'https://epgshare01.online/epgshare01/epg_ripper_{0}1.xml.gz';
+  function okGuide(u) { return /^https?:\/\/[^\s"'<>]+$/i.test(String(u || '')) && String(u).length <= 400; }
+  state.guides = (state.guides instanceof Array ? state.guides : []).filter(okGuide).slice(0, MAX_GUIDES);
+  /* On by default in the phone app (android/web/mobile.js), off in the TV app until turned on. */
+  state.guideAuto = typeof state.guideAuto === 'boolean' ? state.guideAuto : window.HomeDeckMode === 'livetv';
   /* The logo chosen for a channel: a logo address, or '-' for the initials. */
   state.logo = mapOf(state.logo, 1000);
   /* Reminders for programmes later on: the channel's address, start, end, title and channel name. */
@@ -118,7 +125,7 @@
   state.slow = mapOf(state.slow, 3);
   var marksAt = 1;
   function persist() {
-    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', more: state.more || [], own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 0, bufv: 2, slow: state.slow || {}, names: state.names || {}, epg: state.epg || {}, logo: state.logo || {}, remind: state.remind || [], tabs: state.tabs, sets: state.sets || [], sort: state.sort || 'list', found: state.found || {}, foundAt: state.foundAt || 0, audio: state.audio || {}, shape: state.shape || {} })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
+    try { if (state.url || state.own.length) localStorage.setItem(STORE, JSON.stringify({ url: state.url || '', more: state.more || [], own: state.own, last: state.last || '', fav: state.fav || [], hide: state.hide || [], buf: state.buf || 0, bufv: 2, slow: state.slow || {}, names: state.names || {}, epg: state.epg || {}, guides: state.guides || [], guideAuto: state.guideAuto === true, logo: state.logo || {}, remind: state.remind || [], tabs: state.tabs, sets: state.sets || [], sort: state.sort || 'list', found: state.found || {}, foundAt: state.foundAt || 0, audio: state.audio || {}, shape: state.shape || {} })); else localStorage.removeItem(STORE); return true; } catch (e) { return false; }
   }
   function marked(kind, n) { var c = channel(n); return !!c && (state[kind] || []).indexOf(c.url) >= 0; }
   function toggleMark(kind, n) {
@@ -397,7 +404,7 @@
     progress(0, entries.length);
     while (next < Math.min(3, entries.length)) one(next++);
   }
-  function forget() { stop(); others = {}; state = { url: '', more: [], own: [], fav: [], hide: [], buf: 0, bufv: 2, slow: {}, names: {}, epg: {}, logo: {}, remind: [], tabs: tabsOf(null), sets: [], sort: 'list', found: {}, foundAt: 0, audio: {} }; marksAt++; base = null; list = null; guide.by = null; guide.of = null; guide.state = 'none'; guide.list = []; guide.run++; persist(); }
+  function forget() { stop(); others = {}; state = { url: '', more: [], own: [], guides: [], guideAuto: window.HomeDeckMode === 'livetv', fav: [], hide: [], buf: 0, bufv: 2, slow: {}, names: {}, epg: {}, logo: {}, remind: [], tabs: tabsOf(null), sets: [], sort: 'list', found: {}, foundAt: 0, audio: {} }; marksAt++; base = null; list = null; guide.by = null; guide.of = null; guide.state = 'none'; guide.list = []; guide.run++; persist(); }
   /* A name of one's own for channel n; '' (or the playlist's own) goes back to the playlist's. */
   function rename(n, name) {
     var c = channel(n);
@@ -476,7 +483,8 @@
      of the first channel); the result is kept, so this happens again only for new channels, and for
      the ones not found after a month. */
   var finding = false, findFailed = 0, foundOn = [], MONTH = 30 * 86400000;
-  function countryOf(c) { var m = /^([a-z]{2})$/i.exec(c.country || '') || /\.([a-z]{2})$/i.exec(c.id || ''); return m ? m[1].toUpperCase() : ''; }
+  /* tvg-country, or the country ending of tvg-id (M1.hu, or iptv-org's M1.hu@SD). */
+  function countryOf(c) { var m = /^([a-z]{2})$/i.exec(c.country || '') || /\.([a-z]{2})$/i.exec(String(c.id || '').replace(/@.*$/, '')); return m ? m[1].toUpperCase() : ''; }
   /* The playlist's countries, the most common first (at most three). */
   function countries() {
     var count = {}, out = [], k;
@@ -569,8 +577,20 @@
     out.forEach(function (c) { if (c.no) return; while (taken[++top]); c.no = top; taken[top] = 1; });
   }
   /* The channels on screen: the playlist's, then one's own channels as their own group. */
+  /* A playlist that names no guide file (as iptv-org's lists): the public guide of its country from
+     epgshare01 (epg_ripper_HU1.xml.gz for Hungarian channels), unless turned off. The country is the
+     channels' (countryOf) or the playlist file's name (…/hu.m3u). */
+  function autoGuides(chans) {
+    var count = {}, best = '', k, m;
+    if (state.guideAuto !== true || !chans.length) return [];
+    chans.forEach(function (c) { var cc = countryOf(c); if (cc) count[cc] = (count[cc] || 0) + 1; });
+    for (k in count) if (count.hasOwnProperty(k) && (!best || count[k] > count[best])) best = k;
+    if (!best) [state.url].concat(state.more.map(function (x) { return x.url; })).forEach(function (u) { m = /\/([a-z]{2})\.m3u8?(?:[?#].*)?$/i.exec(u || ''); if (m && !best) best = m[1].toUpperCase(); });
+    return best ? [AUTO_GUIDE.replace('{0}', best === 'GB' ? 'UK' : best)] : [];
+  }
+  function guidesChanged() { persist(); compose(); if (list) guideFor(list, true); tell(); }
   function compose() {
-    var b = base || { channels: [], groups: [], at: Date.now(), epg: [] }, out = b.channels.slice(), groups = b.groups.map(function (g) { return { name: g.name, list: g.list.slice() }; }), mine = [], seen = {}, at = {}, epg = b.epg.slice();
+    var auto, b = base || { channels: [], groups: [], at: Date.now(), epg: [] }, out = b.channels.slice(), groups = b.groups.map(function (g) { return { name: g.name, list: g.list.slice() }; }), mine = [], seen = {}, at = {}, epg = b.epg.slice();
     /* The other playlists' channels follow, each once (by address), in groups of the same name together. */
     out.forEach(function (c) { seen[c.url] = 1; });
     groups.forEach(function (g, i) { at['g' + g.name] = i; });
@@ -596,7 +616,9 @@
     });
     if (mine.length) groups.push({ name: '', own: true, list: mine });
     numbers(out);
-    list = { channels: out, groups: groups, at: Date.now(), read: b.at, epg: epg };
+    state.guides.forEach(function (u) { if (epg.indexOf(u) < 0) epg.push(u); });
+    auto = epg.length ? [] : autoGuides(out);
+    list = { channels: out, groups: groups, at: Date.now(), read: b.at, epg: epg.length ? epg : auto, auto: auto };
     return list;
   }
   /* done(err): '' when the list is ready; 'empty' (no channel), 'format' (not M3U), 'HTTP 404', 'offline'. */
@@ -1133,7 +1155,19 @@
     countries: countries, found: function (n) { var c = channel(n), f = c ? state.found[c.url] || '' : ''; return f === '-' ? '' : f; }, onFound: function (fn) { foundOn.push(fn); }, findLogos: findLogos,
     pairGuide: pairGuide, pairedGuide: function (n) { var c = channel(n); return c ? c.pin || '' : ''; },
     guideChannels: function () { return guide.list; },
-    guide: function () { return { state: guide.state, why: guide.why, files: list ? list.epg.length : 0, channels: guide.by ? Object.keys(guide.by).length : 0 }; },
+    guide: function () { return { state: guide.state, why: guide.why, files: list ? list.epg.length : 0, channels: guide.by ? Object.keys(guide.by).length : 0, auto: list && list.auto ? list.auto.slice() : [] }; },
+    guides: function () { return state.guides.slice(); },
+    /* -> '' (added), 'bad', 'have' or 'full'. */
+    addGuide: function (url) {
+      url = String(url || '').trim();
+      if (!okGuide(url)) return 'bad';
+      if (state.guides.indexOf(url) >= 0) return 'have';
+      if (state.guides.length >= MAX_GUIDES) return 'full';
+      state.guides.push(url); guidesChanged(); return '';
+    },
+    removeGuide: function (url) { var n = state.guides.length; state.guides = state.guides.filter(function (u) { return u !== url; }); if (state.guides.length !== n) guidesChanged(); },
+    guideAuto: function () { return state.guideAuto === true; },
+    setGuideAuto: function (on) { state.guideAuto = !!on; guidesChanged(); },
     onGuide: function (fn) { guide.on.push(fn); },
     _parse: parse, _clean: cleanName, _paste: readPaste, _check: check, _received: received
   };

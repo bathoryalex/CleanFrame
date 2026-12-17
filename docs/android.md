@@ -75,7 +75,7 @@ screen, no Home button service, landscape either way round. The TV app's own ent
 
 **Its own branch.** The phone app lives on the `livetv-mobile` branch, as an app of its own. What Live TV
 gains in the TV app is merged into that branch, so the phone app has it too. Its build number
-(`android/mobile-build`) goes after the shared version: *0.80.46-m2*, version code 804602, so each build
+(`android/mobile-build`) goes after the shared version: *0.80.46-m3*, version code 804603, so each build
 installs over the last.
 
 - **Live TV only** (`window.HomeDeckMode = 'livetv'`, read by `main.js` as `LIVE_ONLY`): it starts in Live TV
@@ -105,6 +105,20 @@ installs over the last.
   - a drag belongs to what it began on, the picture or a list, to its end;
   - a long press on a channel opens its options;
   - the remote's hints are left out.
+- **The programme guide.** A playlist that names no guide file (as iptv-org's lists) gets the public guide
+  of its country from epgshare01 (`epg_ripper_HU1.xml.gz` for Hungarian channels; the country comes from
+  tvg-country, the ending of tvg-id such as `M1.hu@SD`, or the playlist's file name such as `hu.m3u`), so
+  the programme table and the channel's *Programme guide…* option work. Live TV's settings have a
+  *Programme guide* section: the public guide (on by default in the phone app, off in the TV app; the row
+  says which file is in use and how it did), *Add a guide address* (an XMLTV file, typed or pasted; up to
+  five, read beside the playlist's own), and the added ones (OK twice removes one). `assets/iptv.js`:
+  `guides`, `addGuide`, `removeGuide`, `guideAuto`, `setGuideAuto`.
+- **Settings fill the phone's screen.** The picture stays 16:9, but Settings, its lists and the keyboard use
+  a stage as wide as the phone held sideways (`main.js` `fit()`, `stage.is-wide`; 1080 high, 2400 wide on a
+  20:9 phone), the rows across it.
+- **Settings scroll with the finger**: a drag moves the page itself, pixel by pixel, and a flick glides on
+  and slows down; the focus stays where it was, a tap chooses. A key (Back) brings back the usual scrolling
+  with the focus (`HomeDeckLive.scroll`).
 - The screen is the TV's 1920 × 1080 stage, scaled to fit: on a phone the text is small; a tablet suits it
   better.
 - `node scripts/check-mobile.mjs` (`npm run check:mobile`) checks it in Chromium on a phone-sized landscape

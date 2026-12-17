@@ -1476,6 +1476,9 @@
     else if (item.action === 'livetv.tabs') { FI.setTabs(null); ltCache.at = -1; render(); }
     else if (item.action === 'livetv.forget') openMessage('livetvOut');
     else if (/^livetv\.list\.\d+$/.test(item.action)) livetvListKey(+item.action.slice(12));
+    else if (item.action === 'livetv.guide.auto') { FI.setGuideAuto(!FI.guideAuto()); render(); }
+    else if (item.action === 'livetv.guide.add') livetvGuideType();
+    else if (/^livetv\.guide\.\d+$/.test(item.action)) livetvGuideKey(+item.action.slice(13));
     else if (item.action === 'conn.alexa') openAppearance('alexa');
     else if (item.action === 'region.dateinfo') openAppearance('dateinfo');
     else if (item.action === 'calendar.connect') openPair('calendar');
@@ -2605,6 +2608,35 @@
     return err === 'format' ? T('This address does not give an M3U playlist; it gave {0}.', livetvWhat()) : err === 'empty' ? T('The playlist has no channels.')
       : err === 'offline' ? T('Can’t reach the playlist. Check the connection.') : T('The playlist could not be read ({0}).', err);
   }
+  /* The programme guide (m3): the files the playlists name, guide addresses of one's own, and the public
+     guide of the playlist's country where they name none (iptv.js autoGuides). */
+  function livetvGuideSection() {
+    var g = FI.guide(), auto = g.auto && g.auto.length, own = FI.guides ? FI.guides() : [];
+    if (!FI.guides) return null;
+    return { id: 'livetv-guide', title: T('Programme guide'), items: [
+      { action: 'livetv.guide.auto', ok: 'Change', toggle: FI.guideAuto(), label: T(FI.guideAuto() ? 'Public guide when the playlist names none: on' : 'Public guide when the playlist names none: off'),
+        description: auto ? T('In use: {0}', g.auto[0].split('/').pop()) + (g.state === 'failed' ? ' · ' + T('Could not be read ({0}).', g.why || '?') : g.state === 'loading' ? ' · ' + T('Reading…') : g.state === 'ready' ? ' · ' + T('Programme guide for {0} channels', g.channels) : '')
+          : T('epgshare01’s guide of the playlist’s country, for a playlist (like iptv-org’s) that names no guide file.') },
+      { action: 'livetv.guide.add', label: T('Add a guide address'), description: T('An XMLTV file (.xml or .xml.gz), read beside the playlist’s own.') }
+    ].concat(own.map(function (u, i) {
+      var arming = lt.guideDrop === u && Date.now() - lt.guideDropAt < 6000;
+      return { action: 'livetv.guide.' + i, ok: 'Remove', label: u.replace(/^https?:\/\//, '').split('/')[0] + ' · ' + u.split('/').pop(), description: arming ? T('OK again removes it') : u };
+    })) };
+  }
+  function livetvGuideType() { push({ id: 'wifitype', field: 'ltguide', draft: 'https://', chars: URL_CHARS, max: 400, quick: ['https://', '/', '.', '.xml', '.xml.gz'], f: {} }); }
+  function livetvGuideTyped(t) {
+    var r = FI.addGuide(String(t.draft || '').trim());
+    if (r === 'bad') { showToast(T('This does not look like an address: it starts with http:// or https://')); return; }
+    pop();
+    showToast(T(r === 'have' ? 'This guide is already there' : r === 'full' ? 'No room: {0} guide addresses at most' : 'Guide added: it is read now', 5));
+  }
+  function livetvGuideKey(i) {
+    var u = FI.guides()[i];
+    if (!u) return;
+    if (lt.guideDrop === u && Date.now() - lt.guideDropAt < 6000) { lt.guideDrop = null; FI.removeGuide(u); showToast(T('Guide removed')); }
+    else { lt.guideDrop = u; lt.guideDropAt = Date.now(); setTimeout(function () { if (lt.guideDrop && Date.now() - lt.guideDropAt >= 6000) { lt.guideDrop = null; render(); } }, 6100); }
+    render();
+  }
   /* Removing a playlist takes OK twice within six seconds. */
   function livetvListKey(i) {
     var l = FI.lists()[i];
@@ -2652,6 +2684,7 @@
         FR ? { action: 'livetv.ratings', label: T(FR.connected() ? 'Film ratings in the guide: on' : 'Film ratings in the guide: off'), description: ratingsLine() } : null,
         livetvTabsItem()].filter(Boolean),
         reason: T('CH + and CH − change the channel, OK opens the channel list and Back returns to Home. A remote button can open Live TV: Connections → Remote buttons.') },
+      livetvGuideSection(),
       FI.lists().length > 1 ? { id: 'livetv-lists', title: T('Playlists'), items: FI.lists().map(function (l, i) {
         var arming = lt.listDrop && lt.listDrop.url === l.url && Date.now() - lt.listDrop.at < 6000;
         return { action: 'livetv.list.' + i, ok: 'Remove', label: (l.name || l.host) + (l.first ? ' · ' + T('the first') : ''), description: arming ? T('OK again removes it and its channels') : (l.count ? T('{0} channels', l.count) : '') + (l.err ? (l.count ? ' · ' : '') + livetvErrText(l.err) : '') };
@@ -5242,7 +5275,7 @@
     sheet: true,
     norm: function (t) {
       t.draft = typeof t.draft === 'string' ? t.draft : '';
-      if (!t.kb) { t.kb = kbNew(t.chars || WIFI_CHARS, t.draft, t.field !== 'pass' && t.field !== 'bkpass' && t.field !== 'ssid' && t.field !== 'lturl', t.quick); t.kb.native = t.field === 'lturl'; t.kb.side = true; if (t.kb.quick && t.kb.quick.length) t.kb.r = 1; }
+      if (!t.kb) { t.kb = kbNew(t.chars || WIFI_CHARS, t.draft, t.field !== 'pass' && t.field !== 'bkpass' && t.field !== 'ssid' && t.field !== 'lturl' && t.field !== 'ltguide', t.quick); t.kb.native = t.field === 'lturl' || t.field === 'ltguide'; t.kb.side = true; if (t.kb.quick && t.kb.quick.length) t.kb.r = 1; }
     },
     key: function (t, k) {
       var rows, r;
@@ -5298,7 +5331,7 @@
     return !!kbNativeFor && document.activeElement === kbNativeEl;
   }
   /* The keyboard's action key: what this field does with the text. */
-  function wifiOk(t) { return T(t.field === 'lturl' ? 'Add' : 'Save'); }
+  function wifiOk(t) { return T(t.field === 'lturl' || t.field === 'ltguide' ? 'Add' : 'Save'); }
   function wifiSave(t) {
     if (t.field === 'group') { if (saveGroupName(t) === true) pop(); }
     else if (t.field === 'swname') { if (saveSwitchName(t)) pop(); }
@@ -5308,6 +5341,7 @@
     else if (t.field === 'ltset') { if (ltSaveSet(t)) pop(); }
     else if (t.field === 'bkpass') commitBkPass(t);
     else if (t.field === 'lturl') livetvTyped(t);
+    else if (t.field === 'ltguide') livetvGuideTyped(t);
     else if (saveWifiDraft(t.field, t.draft)) pop();
   }
 
@@ -5374,10 +5408,11 @@
       setTimeout(function () { if (!liveOnlyArmed && !document.hidden && top().id === 'home') { liveOnlyOpen(); liveOnlyArmed = true; render(); } }, window.HomeDeckAndroid ? 1500 : 0);
     }
     /* An inline list (0.80.44) draws as its Settings page, the list in the page's panel. */
-    var t = inlineHost(top()) || top(), sheet = !!V[t.id].sheet, shown = wall(S.shown ? S.shown.wall : S.c.wall), palette = ADAPTIVE_INK[shown.id];
+    var t = inlineHost(top()) || top(), sheet = !!V[t.id].sheet,
+      fitNow = LIVE_ONLY && fit(), shown = wall(S.shown ? S.shown.wall : S.c.wall), palette = ADAPTIVE_INK[shown.id];
     var adaptive = applyAdaptiveInk(palette), tr = adaptive && palette.tr ? palette.tr.pol : shown.ut.tr, br = adaptive && palette.br ? palette.br.pol : shown.ut.br;
     S.c.layoutView = S.c.dockStyle === 'shelf' ? 'dock' : S.c.dockStyle;
-    stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + clockPosNow() + (clockPosNow() !== 'corner' ? ' clock-big' : '') + (gridOn() ? ' home-grid' + (S.gridEdit ? ' is-grid-edit' : '') : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '');
+    stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + clockPosNow() + (clockPosNow() !== 'corner' ? ' clock-big' : '') + (gridOn() ? ' home-grid' + (S.gridEdit ? ' is-grid-edit' : '') : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '') + (stageW > 1920 ? ' is-wide' : '');
     if (!adaptive && shown.clockInk) stage.style.setProperty('--clock-ink', shown.clockInk);
     else stage.style.removeProperty('--clock-ink');
     if (!adaptive && shown.dockClockInk) stage.style.setProperty('--dock-clock-ink', shown.dockClockInk);
@@ -5866,7 +5901,7 @@
   }
   function wifiDraftDisplay(t) {
     if (t.field === 'pass' || t.field === 'bkpass') return t.draft ? Array(t.draft.length + 1).join('•') : T(t.field === 'bkpass' ? 'Choose a pass-phrase' : 'No password');
-    if (t.field === 'lturl') return !t.draft ? T('https://…') : t.draft.length > 56 ? '…' + t.draft.slice(-55) : t.draft;
+    if (t.field === 'lturl' || t.field === 'ltguide') return !t.draft ? T('https://…') : t.draft.length > 56 ? '…' + t.draft.slice(-55) : t.draft;
     if (t.field === 'group') return t.draft || T('Group name');
     if (t.field === 'swname') return t.draft || T('Name on Home');
     if (t.field === 'ltname') return t.draft || T('The playlist’s name: {0}', (FI.channel(t.target) || {}).orig || '');
@@ -6804,7 +6839,8 @@
     'home.arrange': 'arrange', 'home.widths': 'layout', 'region.dateinfo': 'calendar',
     'livetv.open': 'tv', 'livetv.refresh': 'refresh', 'livetv.buffer': 'clock', 'livetv.connect': 'phone', 'livetv.type': 'keyboard', 'livetv.usbprobe': 'usb', 'livetv.shift': 'record',
     'livetv.sort': 'sort', 'livetv.tabs': 'apps', 'livetv.check': 'check', 'livetv.power': 'power', 'livetv.poweralexa': 'alexa', 'livetv.ratings': 'star', 'livetv.ratingsForget': 'trash',
-    'livetv.reclate': 'record', 'livetv.forget': 'trash', 'livetv.list': 'list'
+    'livetv.reclate': 'record', 'livetv.forget': 'trash', 'livetv.list': 'list',
+    'livetv.guide': 'calendar', 'livetv.guide.add': 'plus', 'livetv.guide.auto': 'calendar'
   };
   var PAGE_ICONS = { background: 'art', layout: 'layout', typography: 'type', focus: 'type', region: 'clock', dateinfo: 'calendar', rotation: 'refresh', wifiqr: 'wifiqr', system: 'settings',
     connections: 'plug', alexa: 'alexa', spotify: 'note', calendar: 'calendar', kifli: 'van', bkk: 'bus', livetv: 'tv' };
@@ -6989,8 +7025,16 @@
       void el.offsetHeight; el.style.transition = '';
     }
     f = el.querySelector('.set-select-wrap.is-open') || el.querySelector('.set-row.is-focus');
+    /* Scrolled by touch (the phone app): it stays where the finger left it, within the page, until a key. */
+    if (box._free) {
+      y = Math.max(0, Math.min(box._scroll || 0, Math.max(0, el.offsetHeight - max)));
+      box._scroll = y; el.style.transition = 'none'; el.style.transform = y ? 'translate3d(0,' + (-Math.round(y)) + 'px,0)' : '';
+      box.className = 'appearance-rows' + (y > 0 ? ' has-before' : '') + (el.offsetHeight - y > max + 2 ? ' has-after' : '');
+      return;
+    }
+    el.style.transition = '';
     if (f) {
-      r0 = el.getBoundingClientRect(); var rf = f.getBoundingClientRect(), sc = (stage.getBoundingClientRect().width / 1920) || 1;
+      r0 = el.getBoundingClientRect(); var rf = f.getBoundingClientRect(), sc = (stage.getBoundingClientRect().width / stageW) || 1;
       top = (rf.top - r0.top) / sc; bottom = top + rf.height / sc + (!metroOn() && f.classList.contains('is-open') && f.querySelector('.select-pop') ? f.querySelector('.select-pop').getBoundingClientRect().height / sc : 0);
       var card = f.closest ? f.closest('.set-card') : null, ctop = card ? (card.getBoundingClientRect().top - r0.top) / sc : top;
       if (bottom - ctop <= max - 8) top = ctop;
@@ -7165,7 +7209,7 @@
     if (utilsEl.contains(target) && utilsEl.className.indexOf('is-icons') >= 0) { renderUtilFocusLabel(target); focusStatus.className = 'focus-status'; return; }
     target.className += ' has-local-status';
     action = target.getAttribute('data-action');
-    r = target.getBoundingClientRect(); sr = stage.getBoundingClientRect(); scale = sr.width / 1920 || 1;
+    r = target.getBoundingClientRect(); sr = stage.getBoundingClientRect(); scale = sr.width / stageW || 1;
     x = (r.left - sr.left) / scale; y = (r.top - sr.top) / scale; w = r.width / scale;
     if (action.indexOf('home.app.') === 0 || action.indexOf('arrange.tile.') === 0 || action.indexOf('arrange.placeholder.') === 0) y += 171;
     else if (action.indexOf('apps.order.') === 0) y += 86;
@@ -7653,7 +7697,7 @@
       /* Opened from a callback (the backup's pass-phrase), it can be drawn before its first key. */
       if (!t.kb) V.wifitype.norm(t);
       rows = kbModel(t.kb, wifiOk(t));
-      setHTML(el.title, T(t.field === 'ssid' ? 'Network name' : t.field === 'group' ? 'Group name' : t.field === 'swname' ? 'Name on Home' : t.field === 'calname' ? 'Calendar name' : t.field === 'ltname' ? 'Channel name' : t.field === 'lturl' ? 'Playlist or channel address' : t.field === 'lttab' || t.field === 'ltset' ? 'Group name' : t.field === 'bkpass' ? (t.bkmode === 'import' ? 'Pass-phrase of this backup' : 'Pass-phrase for this backup') : 'Password'));
+      setHTML(el.title, T(t.field === 'ssid' ? 'Network name' : t.field === 'group' ? 'Group name' : t.field === 'swname' ? 'Name on Home' : t.field === 'calname' ? 'Calendar name' : t.field === 'ltname' ? 'Channel name' : t.field === 'lturl' ? 'Playlist or channel address' : t.field === 'ltguide' ? 'Programme guide address' : t.field === 'lttab' || t.field === 'ltset' ? 'Group name' : t.field === 'bkpass' ? (t.bkmode === 'import' ? 'Pass-phrase of this backup' : 'Pass-phrase for this backup') : 'Password'));
       setHTML(el.value, '<span class="kb-field"><span class="kb-text' + (t.draft ? '' : ' is-hint') + '">' + esc(wifiDraftDisplay(t)) + '</span><span class="kb-caret"></span></span>');
       setHTML(el.chars, kbHtml(t.kb, rows, true, 96, 10));
       setHTML(el.acts, '<span class="kb-hints"><span><span class="remote-key">OK</span>' + esc(T('Type it')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Cancel')) + '</span>'
@@ -7841,10 +7885,16 @@
     else if (name === 'editor') { openSettings(); openEditor('settings'); }
     after();
   }
+  /* The stage is 1920 × 1080, scaled to the screen. The phone app (LIVE_ONLY) widens it to a screen wider
+     than 16:9 for everything but the picture, so Settings and the keyboard fill a phone held sideways. */
+  var stageW = 1920;
   function fit() {
-    var scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    var w = 1920, scale, t = S.stack && S.stack.length ? top() : null;
+    if (LIVE_ONLY && t && t.id !== 'livetv' && window.innerWidth / window.innerHeight > 16 / 9 + 0.01) w = Math.round(1080 * window.innerWidth / window.innerHeight);
+    if (w !== stageW) { stageW = w; stage.style.width = w + 'px'; stage.classList.toggle('is-wide', w > 1920); }
+    scale = Math.min(window.innerWidth / w, window.innerHeight / 1080);
     stage.style.transform = 'scale(' + scale + ')';
-    stage.style.left = ((window.innerWidth - 1920 * scale) / 2) + 'px';
+    stage.style.left = ((window.innerWidth - w * scale) / 2) + 'px';
     stage.style.top = ((window.innerHeight - 1080 * scale) / 2) + 'px';
   }
   function renderedAction(el) {
@@ -7893,6 +7943,7 @@
   var heldKeys = {};
   document.addEventListener('keydown', function (ev) {
     var code = ev.keyCode, k = KEYS[code];
+    if (appearanceRows) appearanceRows._free = false;
     /* The TV's own keyboard has the keys while its field is focused: Enter, Done (65376), Cancel (65385)
        and Back close it. */
     if (kbNativeOn()) { if (code === 13 || code === 65376 || code === 65385 || k === 'back') { ev.preventDefault(); kbNativeClose(); } return; }
@@ -8023,6 +8074,14 @@
   if (LIVE_ONLY) window.HomeDeckLive = {
     state: function () { var t = top(); return { view: t.id, panel: !!lt.panel, grid: !!lt.grid, menu: !!lt.menu, find: !!lt.find, pick: !!lt.pick, playing: lt.now >= 0, paused: !!lt.paused, shifted: !!lt.shifted, rec: !!lt.recPlay, shift: !!(SHIFT && SHIFT.minutes()), alert: !!(lt.alert || (lt.sleep && lt.sleep.warn)) }; },
     t: function (text) { return T(text); },
+    /* Touch scrolling of a Settings page: by dy stage pixels; false where there is nothing to scroll. */
+    scroll: function (dy) {
+      var box = appearanceRows, el = box && box.querySelector('.set-scroll'), before;
+      if (!isSettingsDetail(top()) || !el || el.offsetHeight <= (box.clientHeight || 740)) return false;
+      if (!dy) return true;
+      before = box._scroll || 0; box._free = true; box._scroll = before + dy; placeDetailRows();
+      return box._scroll !== before;
+    },
     settings: function () { if (top().id === 'livetv' && !lt.menu && !lt.find && !lt.pick) { openAppearance('livetv'); render(); } },
     /* A long press on a channel: its options, as Right on the remote. */
     options: function (i) { if (top().id !== 'livetv' || !lt.panel) return; lt.col = 'channels'; lt.i = i; lt.menu = { i: 0 }; render(); }

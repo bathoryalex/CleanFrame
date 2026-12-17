@@ -3,6 +3,7 @@
 // touch, over a mock of the Android bridge. Taps, drags and long presses go in as real touch events (CDP).
 // No device is contacted.
 import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { openPreview, root } from './browser.mjs';
 
 const results = [];
@@ -35,13 +36,20 @@ try {
   page.on('pageerror', e => errors.push(String(e)));
   const H = { 'Access-Control-Allow-Origin': '*' };
   const names = ['Harbour News', 'City 24', 'Weather Now', 'Cinema One', 'Classic Films', 'Sport Plus', 'Motor TV', 'Kids Club'];
-  const list = '#EXTM3U\n' + names.map((n, i) => '#EXTINF:-1 group-title="' + (i < 3 ? 'News' : 'Other') + '",' + n + '\nhttp://phone.example/live/' + i + '/index.m3u8').join('\n') + '\n';
+  /* Like iptv-org's lists: ids with the country (M1.hu@SD) and no guide file named. */
+  const ids = names.map(n => n.replace(/\s+/g, '') + '.hu@SD');
+  const list = '#EXTM3U\n' + names.map((n, i) => '#EXTINF:-1 tvg-id="' + ids[i] + '" group-title="' + (i < 3 ? 'News' : 'Other') + '",' + n + '\nhttp://phone.example/live/' + i + '/index.m3u8').join('\n') + '\n';
+  const st8 = t => { const d = new Date(t), p = n => String(n).padStart(2, '0'); return d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + p(d.getUTCHours()) + p(d.getUTCMinutes()) + '00 +0000'; };
+  const now = Date.now(), epgAsked = [];
+  const xmltv = '<?xml version="1.0"?><tv>' + names.map((n, i) => '<channel id="' + ids[i].replace('@SD', '') + '"><display-name>' + n + '</display-name></channel>').join('')
+    + names.map((n, i) => '<programme start="' + st8(now - 1800000) + '" stop="' + st8(now + 1800000) + '" channel="' + ids[i].replace('@SD', '') + '"><title>Sample show ' + (i + 1) + '</title></programme>').join('') + '</tv>';
   await page.route('**/home/', async route => { const res = await route.fetch(); await route.fulfill({ response: res, body: mobile(await res.text()) }); });
   await page.route('**/home/device.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/device.js', 'utf8') }));
   await page.route('**/home/android.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/android.js', 'utf8') }));
   await page.route('**/home/mobile.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/mobile.js', 'utf8') }));
   await page.route('http://phone.example/**', route => route.request().url().endsWith('/list.m3u8') ? route.fulfill({ headers: H, contentType: 'text/plain', body: list })
     : route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\ns.ts\n' }));
+  await page.route('https://epgshare01.online/**', route => { epgAsked.push(route.request().url()); return route.fulfill({ headers: H, contentType: 'application/octet-stream', body: gzipSync(Buffer.from(xmltv)) }); });
   await page.addInitScript(mockBridge);
   await page.addInitScript(() => { window.__keys = []; document.addEventListener('keydown', e => window.__keys.push(e.keyCode), true); });
   const cdp = await ctx.newCDPSession(page);
@@ -66,6 +74,10 @@ try {
   s = await st();
   check('With a playlist it starts in Live TV, on the last channel', s.view === 'livetv' && /live\/0\//.test((await page.evaluate(() => __calls.filter(c => c[0] === 'avOpen').pop()[1]))), s);
   check('No Home: the stage has no home screen showing', await page.evaluate(() => getComputedStyle(document.querySelector('.ltv')).display !== 'none'));
+  /* The guide: the playlist names none, so the public guide of its country is read. */
+  await page.waitForFunction(() => FrameIPTV.guide().state === 'ready', null, { timeout: 20000 }).catch(() => {});
+  const g = await page.evaluate(() => FrameIPTV.guide());
+  check('A playlist with no guide file gets the public guide of its country (Hungarian ids: epgshare01 HU1)', g.state === 'ready' && g.channels >= 8 && epgAsked.some(u => /epg_ripper_HU1\.xml\.gz$/.test(u)), [g, epgAsked]);
 
   /* The controls over the picture. */
   await tap(450, 200);
@@ -111,7 +123,7 @@ try {
   await hold(row[0], row[1]);
   s = await st();
   const items = await page.evaluate(() => [...document.querySelectorAll('.ltv-menu.is-on .ltv-mi')].map(e => e.textContent));
-  check('A long press on a channel opens its options, without the TV’s sleep timer', s.menu && items.length > 2 && !items.some(x => /Sleep timer/.test(x)), [s, items]);
+  check('A long press on a channel opens its options, without the TV’s sleep timer, with Programme guide…', s.menu && items.length > 2 && !items.some(x => /Sleep timer/.test(x)) && items.some(x => /Programme guide/.test(x)), [s, items]);
   await page.evaluate(() => { const ev = k => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => k }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => k }); document.dispatchEvent(u); }; ev(10009); });
   await page.waitForTimeout(200);
   const r4 = await center('.ltv-chans .ltv-row:nth-child(4)');
@@ -137,11 +149,27 @@ try {
   const back = await page.evaluate(() => (document.querySelector('#appearanceBack') || {}).textContent);
   check('Settings from the controls: Live TV’s page, its way back to Live TV, the controls gone', s.view === 'appearance' && s.group === 'livetv' && /Live TV/.test(back) && !(await ctl()).on, [s, back]);
   await page.screenshot({ path: root + '.local/qa/mobile-settings.png' });
+  check('Behind the settings the picture and its veil fill the wide screen too', await page.evaluate(() => document.getElementById('sheetBg').getBoundingClientRect().width >= innerWidth - 2));
+  const wide = await page.evaluate(() => ({ stage: document.getElementById('stage').offsetWidth, rows: Math.round(document.querySelector('#appearance .appearance-rows').getBoundingClientRect().width), screen: innerWidth }));
+  check('Settings fill the phone’s wider screen: the stage as wide as it, the rows across it', wide.stage > 2300 && wide.rows > wide.screen * 0.8, wide);
+  const gs = await page.evaluate(() => [...document.querySelectorAll('#appearance [data-action^="livetv.guide"]')].map(e => e.getAttribute('data-action') + ':' + e.textContent));
+  check('Live TV’s settings have the programme guide: the public guide (on, in use) and adding an address', gs.some(x => /^livetv\.guide\.auto:.*In use: epg_ripper_HU1\.xml\.gz/.test(x)) && gs.some(x => /^livetv\.guide\.add:/.test(x)), gs);
+  const tf = () => page.evaluate(() => { const el = document.querySelector('#appearance .set-scroll'); return { y: (/translate3d\(0px?,\s*(-?[\d.]+)px/.exec(el.style.transform) || [0, '0'])[1] * -1, focus: (document.querySelector('#appearance .set-row.is-focus') || {}).getAttribute('data-action') }; });
   const sy = await center('#appearance .appearance-rows');
-  const f0 = await page.evaluate(() => (document.querySelector('#appearance .set-row.is-focus') || {}).getAttribute('data-action'));
-  await drag(sy[0], sy[1] + 60, 0, -110);
-  const f1 = await page.evaluate(() => (document.querySelector('#appearance .set-row.is-focus') || {}).getAttribute('data-action'));
-  check('Dragging up through the settings moves down them', f1 && f1 !== f0, [f0, f1]);
+  const p0 = await tf();
+  await drag(sy[0], sy[1] + 80, 0, -100);
+  const p1 = await tf();
+  check('Dragging up through the settings scrolls the page with the finger, the focus left where it was', p1.y > p0.y + 50 && p1.focus === p0.focus, [p0, p1]);
+  await touch('touchStart', sy[0], sy[1] + 60); await touch('touchMove', sy[0], sy[1] + 30); await touch('touchMove', sy[0], sy[1] - 10); await touch('touchMove', sy[0], sy[1] - 60); await touch('touchEnd');
+  await page.waitForTimeout(900);
+  const p2 = await tf();
+  check('A flick glides on past the finger', p2.y > p1.y + 120 * 0.38, [p1, p2]);
+  await page.evaluate(() => ShoreQA.activate('livetv.type')); await page.waitForTimeout(400);
+  await page.screenshot({ path: root + '.local/qa/mobile-keyboard.png' });
+  const kb = await page.evaluate(() => { const k = document.querySelector('.kb').getBoundingClientRect(); return { view: ShoreQA.state().view, mid: Math.round(k.left + k.width / 2), screen: innerWidth }; });
+  check('The keyboard sits in the middle of the wide screen', kb.view === 'wifitype' && Math.abs(kb.mid - kb.screen / 2) < 20, kb);
+  await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); });
+  await page.waitForTimeout(300);
   await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); });
   await page.waitForTimeout(300);
   check('Back from the settings returns to Live TV', (await st()).view === 'livetv', await st());
@@ -149,6 +177,8 @@ try {
   const [bx, by] = await center('.mb-ui .mb-btn[data-mobile="guide"]');
   await tap(bx, by);
   check('The programme table from the controls', (await st()).grid, await st());
+  const cells = await page.evaluate(() => [...document.querySelectorAll('.ltv-grid .ltg-row')].map(r => r.textContent).join(' | '));
+  check('The programme table shows what is on', /Sample show \d/.test(cells) && !/No programme guide/.test(cells), cells.slice(0, 300));
   await page.screenshot({ path: root + '.local/qa/mobile-guide.png' });
   check('The remote’s hints are left out', await page.evaluate(() => getComputedStyle(document.getElementById('ltvHint')).display === 'none'));
   check('No page errors', !errors.length, errors);

@@ -7,7 +7,8 @@
      list, the programme table and the settings; another tap (or a few quiet seconds) hides them;
    - a tap beside the open channel list closes it (Back);
    - dragging up or down moves through a list, a row's height a step, and a quick flick runs on and slows
-     down; on the picture, dragging up or down changes the channel and dragging right opens the list;
+     down; a Settings page scrolls with the finger itself and glides on; on the picture, dragging up or
+     down changes the channel and dragging right opens the list;
    - dragging left or right moves between tabs, choices and the hours of the programme table;
    - a long press on a channel opens its options (Right on the remote).
    Pause and moving back need timeshift (recording to the device while it plays): on the first start it is
@@ -86,7 +87,11 @@
       + '.mb-fill{position:absolute;left:0;height:6px;border-radius:3px;background:#f6f1e7}.mb-knob{position:absolute;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:#f6f1e7;box-shadow:0 2px 8px rgba(0,0,0,.4)}'
       + '.mb-ui.no-vol .mb-vol{display:none}'
       + 'html.is-mobile,html.is-mobile body{background:#000;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}'
-      + 'html.is-mobile .ltv-hint,html.is-mobile .appearance-desc,html.is-mobile .kb-hints>span:not(.kb-count){display:none!important}';
+      + 'html.is-mobile .ltv-hint,html.is-mobile .appearance-desc,html.is-mobile .kb-hints>span:not(.kb-count){display:none!important}'
+      /* Settings, lists and the keyboard on a stage as wide as the phone (main.js fit, LIVE_ONLY). */
+      + 'html.is-mobile .stage.is-wide .home,html.is-mobile .stage.is-wide .bg,html.is-mobile .stage.is-wide .sheet,html.is-mobile .stage.is-wide .sheet-bg,html.is-mobile .stage.is-wide .sheet-veil,html.is-mobile .stage.is-wide .sheet-curtain,html.is-mobile .stage.is-wide .sheet .view{width:100%!important}'
+      + 'html.is-mobile .appearance.is-metro.settings-v2.no-preview .appearance-rows,html.is-mobile .look-metro .alexa-list{width:calc(100% - 264px)!important}'
+      + 'html.is-mobile .look-metro .alexa-pick .s-sub{max-width:calc(100% - 264px)}';
     document.head.appendChild(css);
     ui = document.createElement('div'); ui.className = 'mb-ui';
     side = document.createElement('div'); side.className = 'mb-side';
@@ -147,7 +152,20 @@
   var start = null, moved = false, longT = null, quietUntil = 0, fling = null;
   /* A row's drawn height under the finger is a step, so the list keeps up with it. */
   function stepFor(el) { var z = zOf(el), h = z ? z.getBoundingClientRect().height : 0; return h >= 16 && h <= 200 ? h : ROW * scale(); }
-  function stopFling() { if (fling) { clearTimeout(fling.t); fling = null; } }
+  function stopFling() { if (fling) { clearTimeout(fling.t); fling = null; } glide = null; }
+  /* A Settings page scrolls with the finger, pixel by pixel, and glides on after a flick, slowing down. */
+  var glide = null;
+  function glideOn(v) {
+    var g = glide = { v: v, at: Date.now() };
+    (function frame() {
+      var now = Date.now(), dt = Math.min(40, now - g.at);
+      if (glide !== g) return;
+      g.at = now;
+      if (!window.HomeDeckLive.scroll(g.v * dt) || Math.abs(g.v) < 0.02) { glide = null; return; }
+      g.v *= Math.pow(0.94, dt / 16);
+      (window.requestAnimationFrame || function (f) { return setTimeout(f, 16); })(frame);
+    }());
+  }
   function flingOn(dir, n) {
     var wait = 28;
     stopFling(); fling = { n: n };
@@ -177,11 +195,12 @@
     tp = e.touches[0];
     if (!moved && Math.abs(tp.clientX - start.x) < MOVE && Math.abs(tp.clientY - start.y) < MOVE) return;
     /* A drag belongs to what it began on, the picture or a list, to its end. */
-    if (!moved) { hide(); start.picture = bare(live()); }
+    if (!moved) { hide(); start.picture = bare(live()); start.page = live().view === 'appearance' && !!window.HomeDeckLive && window.HomeDeckLive.scroll(0) !== false; }
     moved = true; clearTimeout(longT);
     if (e.cancelable) e.preventDefault();
     s = scale(); onPicture = start.picture; step = start.step;
     start.trail.push([tp.clientY, Date.now()]); if (start.trail.length > 6) start.trail.shift();
+    if (start.page) { window.HomeDeckLive.scroll((start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
     dy = tp.clientY - start.ly; dx = tp.clientX - start.lx;
     while (Math.abs(dy) >= step) {
       /* On the picture one drag changes the channel once; in a list each row's height is a step. */
@@ -202,7 +221,10 @@
       quietUntil = Date.now() + 400;
       /* A flick runs on: the faster, the more rows, slowing down as it goes. */
       tr = start ? start.trail : null;
-      if (tr && tr.length > 1 && !start.picture) {
+      if (tr && tr.length > 1 && start.page) {
+        v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);
+        if (Math.abs(v) > 0.25 && Date.now() - tr[tr.length - 1][1] < 80) glideOn(-v / scale());
+      } else if (tr && tr.length > 1 && !start.picture) {
         v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);
         if (Math.abs(v) > 0.45 && Date.now() - tr[tr.length - 1][1] < 80) { n = Math.min(30, Math.round(Math.abs(v) * 140 / start.step)); if (n > 0) flingOn(v < 0 ? 'down' : 'up', n); }
       }
