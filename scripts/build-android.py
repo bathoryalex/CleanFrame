@@ -101,6 +101,11 @@ def tools():
 APPS = {'tv': 'HomeDeck-', 'mobile': 'HomeDeck-LiveTV-'}
 
 
+def mobile_build():
+    """The phone app's own build number (android/mobile-build), raised for each of its releases."""
+    return (PROJECT / 'mobile-build').read_text().strip()
+
+
 def main():
     only = sys.argv[sys.argv.index('--only') + 1] if '--only' in sys.argv else None
     flavors = [only] if only else list(APPS)
@@ -110,13 +115,13 @@ def main():
     key = keystore()
     env = dict(os.environ, ANDROID_HOME=sdk, ANDROID_SDK_ROOT=sdk)
     subprocess.run([gradle, '-p', str(PROJECT), '--no-daemon', '-q'] + ['assemble' + f.capitalize() + 'Release' for f in flavors] + [
-                    '-PhdVersionName=' + v, '-PhdVersionCode=' + str(code),
+                    '-PhdVersionName=' + v, '-PhdVersionCode=' + str(code), '-PhdMobileBuild=' + mobile_build(),
                     '-PhdKeystore=' + key['store'], '-PhdKeyAlias=' + key['alias'],
                     '-PhdStorePassword=' + key['password'], '-PhdKeyPassword=' + key['password']], check=True, env=env)
     DIST.mkdir(exist_ok=True)
     for f in flavors:
         apk = PROJECT / 'app' / 'build' / 'outputs' / 'apk' / f / 'release' / ('app-' + f + '-release.apk')
-        out = DIST / (APPS[f] + v + '.apk')
+        out = DIST / (APPS[f] + v + ('-m' + mobile_build() if f == 'mobile' else '') + '.apk')
         shutil.copyfile(apk, out)
         print(out.relative_to(ROOT), out.stat().st_size // 1024, 'KB')
 

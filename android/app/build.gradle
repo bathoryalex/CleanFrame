@@ -20,7 +20,13 @@ android {
     flavorDimensions 'app'
     productFlavors {
         tv { dimension 'app' }
-        mobile { dimension 'app'; applicationId 'app.homedeck.livetv' }
+        /* The phone app's own build number (android/mobile-build) goes after the shared version, so each of
+           its builds installs as an update: 0.80.46-m2, version code 804602. */
+        mobile {
+            dimension 'app'; applicationId 'app.homedeck.livetv'
+            versionCode Integer.parseInt(prop('hdVersionCode', '1')) * 100 + Integer.parseInt(prop('hdMobileBuild', '1'))
+            versionNameSuffix '-m' + prop('hdMobileBuild', '1')
+        }
     }
     signingConfigs {
         release {

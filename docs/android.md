@@ -73,6 +73,11 @@ same. Its manifest (`src/mobile/AndroidManifest.xml`) makes it a plain phone app
 screen, no Home button service, landscape either way round. The TV app's own entries are in
 `src/tv/AndroidManifest.xml`.
 
+**Its own branch.** The phone app lives on the `livetv-mobile` branch, as an app of its own. What Live TV
+gains in the TV app is merged into that branch, so the phone app has it too. Its build number
+(`android/mobile-build`) goes after the shared version: *0.80.46-m2*, version code 804602, so each build
+installs over the last.
+
 - **Live TV only** (`window.HomeDeckMode = 'livetv'`, read by `main.js` as `LIVE_ONLY`): it starts in Live TV
   on the last channel, or on Live TV's settings while there is no playlist. There is no Home: Back where
   Home would come puts the app in the background, and Live TV opens again when it comes back. The settings
@@ -80,16 +85,27 @@ screen, no Home button service, landscape either way round. The TV app's own ent
   code the phone would have to scan itself), turning the TV off (with Alexa or the TV's service) and the
   sleep timer. *Type an address* opens the keyboard with *Phone keyboard*, which brings up the phone's own
   keyboard to type or paste into.
-- **Touch** (`mobile.js`), with the remote's keys underneath, so every screen behaves as on the TV:
-  - a tap on a row, a tab, a key or a button is the app's own;
-  - a tap on the picture opens the channel list; a tap right of the open list closes it;
-  - dragging up or down moves through a list a row a step; on the picture it changes the channel once;
-  - dragging left or right moves between tabs, choices and the programme table's hours;
+- **The controls over the picture** (`mobile.js`): a tap on the picture shows them, another tap (or five
+  quiet seconds) hides them:
+  - in the middle, back 10 seconds, pause / play and forward 10 seconds (the remote's Left, Play/Pause and
+    Right), and *Live* under them while it plays behind live (the remote's Up);
+  - at the bottom left, the volume: the speaker mutes and brings the sound back, and a drag along the
+    track sets the device's media volume (`HomeDeckAndroid.volume()` and `setVolume()`, Android's
+    `AudioManager`);
+  - at the right edge, with their names: *Channels* (the channel list), *TV guide* (the programme table)
+    and *Settings* (a cog).
+  - Pause and moving back play from the recording, so they need timeshift: on the first start it is set to
+    30 minutes (Live TV's settings change it). Where the device cannot record, Pause says why, as on the TV.
+- **Touch**, with the remote's keys underneath, so every screen behaves as on the TV:
+  - a tap on a row, a tab, a key or a button is the app's own; a tap right of the open channel list closes it;
+  - dragging up or down moves through a list, the height of the row under the finger a step; a quick
+    flick runs on and slows down (up to 30 rows); on the picture it changes the channel once;
+  - dragging right on the picture opens the channel list; elsewhere, dragging left or right moves between
+    tabs, choices and the programme table's hours;
+  - a drag belongs to what it began on, the picture or a list, to its end;
   - a long press on a channel opens its options;
-  - a bar at the right edge (in the dark margin beside the 16:9 picture on a phone): the channel list, the
-    programme table and the settings; it hides four seconds after the last touch.
-  - The remote's hints are left out.
+  - the remote's hints are left out.
 - The screen is the TV's 1920 × 1080 stage, scaled to fit: on a phone the text is small; a tablet suits it
   better.
-- `node scripts/check-mobile.mjs` checks it in Chromium on a phone-sized landscape screen with real touch
-  events, over a mock of the bridge. Not checked on a phone or a tablet.
+- `node scripts/check-mobile.mjs` (`npm run check:mobile`) checks it in Chromium on a phone-sized landscape
+  screen with real touch events, over a mock of the bridge. Not checked on a phone or a tablet.

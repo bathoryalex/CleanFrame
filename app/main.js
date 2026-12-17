@@ -8021,7 +8021,8 @@
   }
   /* The phone app's touch layer (android/web/mobile.js) asks these. */
   if (LIVE_ONLY) window.HomeDeckLive = {
-    state: function () { var t = top(); return { view: t.id, panel: !!lt.panel, grid: !!lt.grid, menu: !!lt.menu, find: !!lt.find, pick: !!lt.pick, playing: lt.now >= 0 }; },
+    state: function () { var t = top(); return { view: t.id, panel: !!lt.panel, grid: !!lt.grid, menu: !!lt.menu, find: !!lt.find, pick: !!lt.pick, playing: lt.now >= 0, paused: !!lt.paused, shifted: !!lt.shifted, rec: !!lt.recPlay, shift: !!(SHIFT && SHIFT.minutes()), alert: !!(lt.alert || (lt.sleep && lt.sleep.warn)) }; },
+    t: function (text) { return T(text); },
     settings: function () { if (top().id === 'livetv' && !lt.menu && !lt.find && !lt.pick) { openAppearance('livetv'); render(); } },
     /* A long press on a channel: its options, as Right on the remote. */
     options: function (i) { if (top().id !== 'livetv' || !lt.panel) return; lt.col = 'channels'; lt.i = i; lt.menu = { i: 0 }; render(); }

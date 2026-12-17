@@ -925,6 +925,7 @@ window.CleanFrameI18n = {
     'Type an address': 'Cím beírása',
     'A playlist or a channel: type it, or paste it with the phone keyboard.': 'Playlist vagy csatorna: írd be, vagy illeszd be a telefon billentyűzetével.',
     'Phone keyboard': 'Telefon billentyűzete',
+    'TV guide': 'Műsor',
     'Nothing playing': 'Most nem szól semmi',
     '{0} devices': '{0} eszköz',
     '{0} values on Home': '{0} érték a kezdőlapon',

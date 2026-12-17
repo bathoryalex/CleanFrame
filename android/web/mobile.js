@@ -2,19 +2,26 @@
    puts it in the mobile APK). It turns the TV app into Live TV alone (window.HomeDeckMode, read by main.js)
    and works it by touch, with the remote's keys underneath, so every screen behaves as on the TV:
    - a tap on a row, a tab, a key or a button is the app's own (main.js points at it);
-   - a tap on the picture opens the channel list; a tap beside the open list closes it (Back);
-   - dragging up or down moves through a list (one row a step); on the picture, it changes the channel;
+   - a tap on the picture shows the controls over it: back and forward 10 seconds and pause in the
+     middle, Live when it plays behind, the volume at the bottom left, and at the right edge the channel
+     list, the programme table and the settings; another tap (or a few quiet seconds) hides them;
+   - a tap beside the open channel list closes it (Back);
+   - dragging up or down moves through a list, a row's height a step, and a quick flick runs on and slows
+     down; on the picture, dragging up or down changes the channel and dragging right opens the list;
    - dragging left or right moves between tabs, choices and the hours of the programme table;
-   - a long press on a channel opens its options (Right on the remote);
-   - a small bar at the right edge: the channel list, the programme table and Live TV's settings. It hides
-     a few seconds after the last touch.
-   Android's Back is the remote's Back (MainActivity). ES5 only, like the rest of the app. */
+   - a long press on a channel opens its options (Right on the remote).
+   Pause and moving back need timeshift (recording to the device while it plays): on the first start it is
+   set to 30 minutes; Live TV's settings change it. Android's Back is the remote's Back (MainActivity).
+   ES5 only, like the rest of the app. */
 (function () {
   'use strict';
   window.HomeDeckMode = 'livetv';
   document.documentElement.className += ' is-mobile';
-  var CODES = { up: 38, down: 40, left: 37, right: 39, ok: 13, back: 10009, chup: 427, chdown: 428, guide: 458 };
-  var ROW = 74, COL = 120, LONG = 550, MOVE = 12;
+  /* Timeshift on from the first start (assets/timeshift.js reads it later). */
+  try { if (localStorage.getItem('cleanframe.shift.v1') === null) localStorage.setItem('cleanframe.shift.v1', JSON.stringify({ minutes: 30 })); } catch (e) { /* off */ }
+  var CODES = { up: 38, down: 40, left: 37, right: 39, ok: 13, back: 10009, chup: 427, chdown: 428, guide: 458, playpause: 10252 };
+  var ROW = 74, COL = 120, LONG = 550, MOVE = 12, SHOW = 5000;
+  var B = window.HomeDeckAndroid;
 
   function key(type, code) {
     var ev;
@@ -25,62 +32,138 @@
   }
   function send(name) { key('keydown', CODES[name]); key('keyup', CODES[name]); }
   function live() { try { return window.HomeDeckLive ? window.HomeDeckLive.state() : {}; } catch (e) { return {}; } }
-  function bare(st) { return st.view === 'livetv' && !st.panel && !st.grid && !st.menu && !st.find && !st.pick; }
-  /* The stage is drawn 1920 × 1080 and scaled to the screen: steps follow a row's drawn height. */
+  function t(text) { try { return window.HomeDeckLive ? window.HomeDeckLive.t(text) : text; } catch (e) { return text; } }
+  function bare(st) { return st.view === 'livetv' && !st.panel && !st.grid && !st.menu && !st.find && !st.pick && !st.alert; }
+  /* The stage is drawn 1920 × 1080 and scaled to the screen. */
   function scale() { return Math.min(window.innerWidth / 1920, window.innerHeight / 1080) || 1; }
   function zOf(el) { while (el && el.getAttribute) { if (el.getAttribute('data-z')) return el; el = el.parentNode; } return null; }
+  function inUi(el) { while (el && el.classList) { if (el.classList.contains('mb-ui')) return true; el = el.parentNode; } return false; }
   /* Right of the channel list's column: the picture beside it. */
   function beside(x) { var c = document.getElementById('ltvChans'), r = c && c.getBoundingClientRect(); return !!r && r.width > 0 && x > r.right + 24; }
 
-  /* ---------- the bar ---------- */
-  var bar, hideT;
+  /* ---------- the controls over the picture ---------- */
   var ICONS = {
     list: '<path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>',
     guide: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9.5h18M9 9.5v10"/>',
-    gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>'
+    gear: '<path d="m9 3-.6 2.4-2 1.2L4 6l-2 3.5L3.8 11v2L2 14.5 4 18l2.4-.6 2 1.2L9 21h6l.6-2.4 2-1.2 2.4.6 2-3.5-1.8-1.5v-2L22 9.5 20 6l-2.4.6-2-1.2L15 3Z"/><circle cx="12" cy="12" r="3.2"/>',
+    play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
+    pause: '<rect x="6.5" y="5.5" width="3.6" height="13" rx="1" fill="currentColor"/><rect x="13.9" y="5.5" width="3.6" height="13" rx="1" fill="currentColor"/>',
+    back: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4.2h4.2"/>',
+    fwd: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.2h-4.2"/>',
+    vol: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+    mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'
   };
-  function button(name, label, act) {
+  var ui, hideT, els = {}, vol = { level: 0, max: 15, before: 0 };
+  function svg(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>'; }
+  function tap(el, act) {
+    el.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); act(); keep(); });
+  }
+  function button(name, cls, inner) {
     var b = document.createElement('button');
-    b.type = 'button'; b.className = 'mb-btn'; b.setAttribute('aria-label', label); b.setAttribute('data-mobile', name);
-    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
-    b.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); act(); showBar(); });
+    b.type = 'button'; b.className = 'mb-btn ' + cls; b.setAttribute('data-mobile', name); b.innerHTML = inner;
     return b;
   }
-  function makeBar() {
-    var css = document.createElement('style');
-    /* The bar stands at the right edge, in the dark margin a phone leaves beside the 16:9 picture. The
-       remote's hints are left out: here a touch does what they name. */
-    css.textContent = '.mb-bar{position:fixed;top:50%;right:10px;z-index:2147483000;display:flex;flex-direction:column;gap:10px;opacity:0;pointer-events:none;transform:translateY(-50%);transition:opacity 220ms linear}'
-      + '.mb-bar.is-on{opacity:1;pointer-events:auto}'
-      + '.mb-btn{width:52px;height:52px;border:0;border-radius:26px;background:rgba(12,14,16,.62);box-shadow:inset 0 0 0 1px rgba(246,241,231,.18);display:flex;align-items:center;justify-content:center;padding:0;-webkit-tap-highlight-color:transparent}'
-      + '.mb-btn:active{background:rgba(246,241,231,.9)}.mb-btn:active svg{stroke:#15181a}'
-      + '.mb-btn svg{width:26px;height:26px;fill:none;stroke:#f6f1e7;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}'
+  function makeUi() {
+    var css = document.createElement('style'), side, mid, volEl;
+    /* The controls sit in the dark margins a phone leaves beside the 16:9 picture where there are any.
+       The remote's hints are left out: here a touch does what they name. */
+    css.textContent = '.mb-ui{position:fixed;inset:0;z-index:2147483000;pointer-events:none;opacity:0;transition:opacity 220ms linear;font-family:Manrope,sans-serif;color:#f6f1e7}'
+      + '.mb-ui.is-on{opacity:1}.mb-ui.is-on .mb-btn,.mb-ui.is-on .mb-track{pointer-events:auto}'
+      + '.mb-ui.is-on::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,.35),rgba(0,0,0,.15) 60%,transparent)}'
+      + '.mb-btn{position:relative;border:0;padding:0;background:rgba(12,14,16,.62);box-shadow:inset 0 0 0 1px rgba(246,241,231,.18);color:#f6f1e7;display:flex;flex-direction:column;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}'
+      + '.mb-btn:active{background:rgba(246,241,231,.9);color:#15181a}'
+      + '.mb-btn svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}'
+      + '.mb-side{position:absolute;top:50%;right:10px;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}'
+      + '.mb-side .mb-btn{width:74px;height:62px;border-radius:18px;gap:3px}.mb-side svg{width:24px;height:24px}.mb-side b{font-size:10px;font-weight:700;line-height:12px;max-width:70px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+      + '.mb-mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:28px}'
+      + '.mb-mid .mb-btn{width:58px;height:58px;border-radius:50%}.mb-mid .mb-btn svg{width:28px;height:28px}.mb-mid .mb-btn b{position:absolute;font-size:9px;font-weight:800;top:23px}'
+      + '.mb-mid .mb-play{width:76px;height:76px}.mb-mid .mb-play svg{width:36px;height:36px}'
+      + '.mb-live{position:absolute;left:50%;top:calc(50% + 62px);transform:translateX(-50%);height:32px;padding:0 16px;border-radius:16px;flex-direction:row;gap:8px;font-size:13px;font-weight:700;display:none}'
+      + '.mb-live i{width:8px;height:8px;border-radius:50%;background:#e5484d}.mb-ui.is-behind .mb-live{display:flex}'
+      + '.mb-vol{position:absolute;left:14px;bottom:14px;display:flex;align-items:center;gap:10px}'
+      + '.mb-vol .mb-btn{width:46px;height:46px;border-radius:50%}.mb-vol svg{width:22px;height:22px}'
+      + '.mb-track{position:relative;width:150px;height:36px;display:flex;align-items:center}.mb-track::before{content:"";position:absolute;left:0;right:0;height:6px;border-radius:3px;background:rgba(246,241,231,.25)}'
+      + '.mb-fill{position:absolute;left:0;height:6px;border-radius:3px;background:#f6f1e7}.mb-knob{position:absolute;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:#f6f1e7;box-shadow:0 2px 8px rgba(0,0,0,.4)}'
+      + '.mb-ui.no-vol .mb-vol{display:none}'
       + 'html.is-mobile,html.is-mobile body{background:#000;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}'
       + 'html.is-mobile .ltv-hint,html.is-mobile .appearance-desc,html.is-mobile .kb-hints>span:not(.kb-count){display:none!important}';
     document.head.appendChild(css);
-    bar = document.createElement('div'); bar.className = 'mb-bar';
-    bar.appendChild(button('list', 'Channels', function () { var st = live(); if (st.view === 'livetv' && !st.panel) send(st.grid || st.menu || st.find || st.pick ? 'back' : 'ok'); }));
-    bar.appendChild(button('guide', 'Programme table', function () { if (live().view === 'livetv') send('guide'); }));
-    bar.appendChild(button('gear', 'Settings', function () { if (window.HomeDeckLive) window.HomeDeckLive.settings(); }));
-    document.body.appendChild(bar);
+    ui = document.createElement('div'); ui.className = 'mb-ui';
+    side = document.createElement('div'); side.className = 'mb-side';
+    els.list = button('list', '', svg('list') + '<b></b>'); tap(els.list, function () { if (bare(live())) { hide(); send('ok'); } });
+    els.guide = button('guide', '', svg('guide') + '<b></b>'); tap(els.guide, function () { if (live().view === 'livetv') { hide(); send('guide'); } });
+    els.gear = button('gear', '', svg('gear') + '<b></b>'); tap(els.gear, function () { hide(); if (window.HomeDeckLive) window.HomeDeckLive.settings(); });
+    side.appendChild(els.list); side.appendChild(els.guide); side.appendChild(els.gear);
+    mid = document.createElement('div'); mid.className = 'mb-mid';
+    els.back = button('back10', '', svg('back') + '<b>10</b>'); tap(els.back, function () { send('left'); });
+    els.play = button('playpause', 'mb-play', svg('pause')); tap(els.play, function () { send('playpause'); setTimeout(paint, 300); });
+    els.fwd = button('fwd10', '', svg('fwd') + '<b>10</b>'); tap(els.fwd, function () { send('right'); });
+    mid.appendChild(els.back); mid.appendChild(els.play); mid.appendChild(els.fwd);
+    els.live = button('live', 'mb-live', '<i></i><span></span>'); tap(els.live, function () { send('up'); setTimeout(paint, 300); });
+    volEl = document.createElement('div'); volEl.className = 'mb-vol';
+    els.mute = button('mute', '', svg('vol')); tap(els.mute, function () { setVol(vol.level ? 0 : vol.before || Math.round(vol.max / 2)); });
+    els.track = document.createElement('div'); els.track.className = 'mb-track'; els.track.setAttribute('data-mobile', 'volume');
+    els.track.innerHTML = '<span class="mb-fill"></span><span class="mb-knob"></span>';
+    volEl.appendChild(els.mute); volEl.appendChild(els.track);
+    ui.appendChild(side); ui.appendChild(mid); ui.appendChild(els.live); ui.appendChild(volEl);
+    document.body.appendChild(ui);
+    /* The volume: a drag along the track sets the device's media volume. */
+    function along(e) { var r = els.track.getBoundingClientRect(), x = e.touches ? e.touches[0].clientX : e.clientX; setVol(Math.round(Math.max(0, Math.min(1, (x - r.left) / r.width)) * vol.max)); keep(); }
+    els.track.addEventListener('touchstart', function (e) { along(e); }, { passive: true });
+    els.track.addEventListener('touchmove', function (e) { if (e.cancelable) e.preventDefault(); along(e); }, { passive: false });
+    els.track.addEventListener('click', function (e) { e.stopPropagation(); along(e); });
   }
-  /* Only over Live TV itself (its settings have their own Back). */
-  function showBar() {
-    if (!bar) return;
-    clearTimeout(hideT);
-    bar.className = 'mb-bar' + (live().view === 'livetv' ? ' is-on' : '');
-    hideT = setTimeout(function () { bar.className = 'mb-bar'; }, 4000);
+  function readVol() {
+    var v = B && B.volume ? String(B.volume() || '') : '', m = /^(\d+)\/(\d+)$/.exec(v);
+    if (m) { vol.level = +m[1]; vol.max = +m[2] || 15; }
+    return !!m;
   }
+  function setVol(level) {
+    if (!B || !B.setVolume) return;
+    if (level && !vol.level) vol.before = level; else if (!level && vol.level) vol.before = vol.level;
+    vol.level = Math.max(0, Math.min(vol.max, level)); B.setVolume(vol.level); paintVol();
+  }
+  function paintVol() {
+    var f = vol.max ? vol.level / vol.max : 0;
+    els.track.firstChild.style.width = (f * 100) + '%'; els.track.lastChild.style.left = (f * 100) + '%';
+    els.mute.innerHTML = svg(vol.level ? 'vol' : 'mute');
+  }
+  function paint() {
+    var st = live();
+    if (!ui) return;
+    els.list.lastChild.textContent = t('Channels'); els.guide.lastChild.textContent = t('TV guide'); els.gear.lastChild.textContent = t('Settings');
+    els.live.lastChild.textContent = t('Live');
+    els.play.innerHTML = svg(st.paused ? 'play' : 'pause');
+    els.play.setAttribute('aria-label', t(st.paused ? 'Play' : 'Pause'));
+    ui.className = 'mb-ui is-on' + (st.shifted ? ' is-behind' : '') + (readVol() ? '' : ' no-vol');
+    if (!/no-vol/.test(ui.className)) paintVol();
+  }
+  function show() { if (!ui) return; paint(); keep(); }
+  function keep() { clearTimeout(hideT); hideT = setTimeout(hide, SHOW); }
+  function hide() { clearTimeout(hideT); if (ui) ui.className = ui.className.replace(' is-on', ''); }
+  function shown() { return !!ui && / is-on/.test(ui.className); }
 
   /* ---------- touch ---------- */
-  var start = null, moved = false, longT = null, quietUntil = 0;
+  var start = null, moved = false, longT = null, quietUntil = 0, fling = null;
+  /* A row's drawn height under the finger is a step, so the list keeps up with it. */
+  function stepFor(el) { var z = zOf(el), h = z ? z.getBoundingClientRect().height : 0; return h >= 16 && h <= 200 ? h : ROW * scale(); }
+  function stopFling() { if (fling) { clearTimeout(fling.t); fling = null; } }
+  function flingOn(dir, n) {
+    var wait = 28;
+    stopFling(); fling = { n: n };
+    (function next() {
+      if (!fling || fling.n-- <= 0) { fling = null; return; }
+      send(dir); wait = Math.min(160, wait * 1.16);
+      fling.t = setTimeout(next, wait);
+    }());
+  }
   document.addEventListener('touchstart', function (e) {
-    var t;
-    clearTimeout(longT);
-    if (e.touches.length !== 1 || (bar && bar.contains(e.target))) { start = null; return; }
-    t = e.touches[0];
-    start = { x: t.clientX, y: t.clientY, lx: t.clientX, ly: t.clientY, target: e.target, zapped: false };
-    moved = false; showBar();
+    var tp;
+    clearTimeout(longT); stopFling();
+    if (e.touches.length !== 1 || inUi(e.target)) { start = null; if (inUi(e.target)) keep(); return; }
+    tp = e.touches[0];
+    start = { x: tp.clientX, y: tp.clientY, lx: tp.clientX, ly: tp.clientY, target: e.target, zapped: false, step: stepFor(e.target), trail: [[tp.clientY, Date.now()]] };
+    moved = false;
     longT = setTimeout(function () {
       var row = start && !moved ? zOf(start.target) : null;
       if (!row || row.getAttribute('data-z') !== 'ltch' || !live().panel || !window.HomeDeckLive) return;
@@ -89,37 +172,57 @@
     }, LONG);
   }, { passive: true });
   document.addEventListener('touchmove', function (e) {
-    var t, dx, dy, s, onPicture;
+    var tp, dx, dy, s, onPicture, step;
     if (!start) return;
-    t = e.touches[0];
-    if (!moved && Math.abs(t.clientX - start.x) < MOVE && Math.abs(t.clientY - start.y) < MOVE) return;
+    tp = e.touches[0];
+    if (!moved && Math.abs(tp.clientX - start.x) < MOVE && Math.abs(tp.clientY - start.y) < MOVE) return;
+    /* A drag belongs to what it began on, the picture or a list, to its end. */
+    if (!moved) { hide(); start.picture = bare(live()); }
     moved = true; clearTimeout(longT);
     if (e.cancelable) e.preventDefault();
-    s = scale(); onPicture = bare(live());
-    dy = t.clientY - start.ly; dx = t.clientX - start.lx;
-    while (Math.abs(dy) >= ROW * s) {
+    s = scale(); onPicture = start.picture; step = start.step;
+    start.trail.push([tp.clientY, Date.now()]); if (start.trail.length > 6) start.trail.shift();
+    dy = tp.clientY - start.ly; dx = tp.clientX - start.lx;
+    while (Math.abs(dy) >= step) {
       /* On the picture one drag changes the channel once; in a list each row's height is a step. */
       if (onPicture) { if (!start.zapped) { send(dy < 0 ? 'chup' : 'chdown'); start.zapped = true; } }
       else send(dy < 0 ? 'down' : 'up');
-      start.ly += dy < 0 ? -ROW * s : ROW * s; dy = t.clientY - start.ly;
+      start.ly += dy < 0 ? -step : step; dy = tp.clientY - start.ly;
     }
     while (Math.abs(dx) >= COL * s) {
-      if (!onPicture) send(dx < 0 ? 'right' : 'left');
-      start.lx += dx < 0 ? -COL * s : COL * s; dx = t.clientX - start.lx;
+      if (onPicture) { if (dx > 0 && !start.zapped) { send('ok'); start.zapped = true; } }
+      else send(dx < 0 ? 'right' : 'left');
+      start.lx += dx < 0 ? -COL * s : COL * s; dx = tp.clientX - start.lx;
     }
   }, { passive: false });
-  document.addEventListener('touchend', function () { clearTimeout(longT); if (moved) quietUntil = Date.now() + 400; start = null; }, { passive: true });
-  /* A tap: the app's own where it points at something; else on the picture it opens the list, and beside
-     the open list it closes it. Before the app's handler, so a drag's or a long press's click is dropped. */
+  document.addEventListener('touchend', function () {
+    var tr, v, n;
+    clearTimeout(longT);
+    if (moved) {
+      quietUntil = Date.now() + 400;
+      /* A flick runs on: the faster, the more rows, slowing down as it goes. */
+      tr = start ? start.trail : null;
+      if (tr && tr.length > 1 && !start.picture) {
+        v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);
+        if (Math.abs(v) > 0.45 && Date.now() - tr[tr.length - 1][1] < 80) { n = Math.min(30, Math.round(Math.abs(v) * 140 / start.step)); if (n > 0) flingOn(v < 0 ? 'down' : 'up', n); }
+      }
+    }
+    start = null;
+  }, { passive: true });
+  /* A tap: the app's own where it points at something; else on the picture it shows or hides the
+     controls, and beside the open list it closes it. Before the app's handler, so a drag's or a long
+     press's click is dropped. */
   document.addEventListener('click', function (e) {
     var st;
     if (Date.now() < quietUntil) { e.stopPropagation(); e.preventDefault(); return; }
-    if ((bar && bar.contains(e.target)) || zOf(e.target)) return;
+    if (inUi(e.target) || zOf(e.target)) return;
     st = live();
     if (st.view !== 'livetv') return;
-    if (bare(st)) send('ok');
+    if (bare(st)) { if (shown()) hide(); else show(); }
     else if (st.panel && !st.menu && beside(e.clientX)) send('back');
   }, true);
+  /* The controls are for the picture alone: anything else on top hides them. */
+  setInterval(function () { if (shown() && !bare(live())) hide(); }, 500);
 
-  if (document.body) makeBar(); else document.addEventListener('DOMContentLoaded', makeBar);
+  if (document.body) makeUi(); else document.addEventListener('DOMContentLoaded', makeUi);
 })();

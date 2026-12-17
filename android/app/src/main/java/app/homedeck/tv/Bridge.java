@@ -1,12 +1,14 @@
 package app.homedeck.tv;
 
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.media.AudioManager;
 import android.media.tv.TvContract;
 import android.media.tv.TvInputInfo;
 import android.media.tv.TvInputManager;
@@ -129,6 +131,16 @@ final class Bridge {
     @JavascriptInterface public String openAccessibility() { return start(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
 
     // ---------- Live TV (android.js turns these into webapis.avplay) ----------
+    /** The media volume (the phone app's slider): "level/max", and setting a level. */
+    @JavascriptInterface public String volume() {
+        AudioManager am = (AudioManager) act.getSystemService(Context.AUDIO_SERVICE);
+        return am == null ? "" : am.getStreamVolume(AudioManager.STREAM_MUSIC) + "/" + am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+    }
+    @JavascriptInterface public void setVolume(int level) {
+        AudioManager am = (AudioManager) act.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        try { am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.max(0, Math.min(level, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC))), 0); } catch (SecurityException e) { /* Do Not Disturb */ }
+    }
     @JavascriptInterface public void avOpen(String url, int gen) { act.player.open(url, gen); }
     @JavascriptInterface public void avPrepare() { act.player.prepare(); }
     @JavascriptInterface public void avAhead(int secs) { act.player.ahead(secs); }
