@@ -75,11 +75,11 @@ screen, no Home button service, landscape either way round. The TV app's own ent
 
 **Its own branch.** The phone app lives on the `livetv-mobile` branch, as an app of its own. What Live TV
 gains in the TV app is merged into that branch, so the phone app has it too. Its build number
-(`android/mobile-build`) goes after the shared version: *0.80.46-m8*, version code 804608, so each build
+(`android/mobile-build`) goes after the shared version: *0.80.46-m9*, version code 804609, so each build
 installs over the last.
 
-- **Its own icon**: HomeDeck's house over its amber line and warm glow, with a play mark in that amber
-  inside the house. An adaptive icon (Android 8 and later: the launcher's own shape, no white frame; a
+- **Its own icon**, in the style of HomeDeck's (a cream outline over an amber line and a warm glow): a
+  television with rabbit ears, a play mark in the amber on its screen, the amber line its stand. An adaptive icon (Android 8 and later: the launcher's own shape, no white frame; a
   one-colour layer for themed icons on Android 13), and the square one for other launchers; made by
   `python3 scripts/make-livetv-icon.py` from `app/icon.png` into `android/app/src/mobile/res/`.
 - **Live TV only** (`window.HomeDeckMode = 'livetv'`, read by `main.js` as `LIVE_ONLY`): it starts in Live TV

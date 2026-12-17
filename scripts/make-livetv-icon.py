@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""The icon of HomeDeck Live TV (the phone and tablet app, the `mobile` flavour): HomeDeck's own icon
-(app/icon.png: the cream outline of a house over its amber line and warm glow) with a play mark in the
-amber of that line inside the house, so it reads as HomeDeck's Live TV.
+"""The icon of HomeDeck Live TV (the phone and tablet app, the `mobile` flavour), in the style of
+HomeDeck's own icon (app/icon.png: a cream outline over an amber line and a warm glow): a television
+with rabbit ears in that cream outline, a play mark in that amber on its screen, and the amber line as
+its stand.
 
-The house and the line are drawn again, sharp at every size (fitted to app/icon.png); the glow is the
-original's, with the house and the line taken out and their place filled smoothly from around them.
+The glow is app/icon.png's, with its house and line taken out and their place filled smoothly from
+around them; the television is drawn sharp at every size, with the house's stroke.
 Writes into android/app/src/mobile/res/:
   mipmap-*dpi/ic_launcher.png              the square icon, for launchers that take it as it is;
   mipmap-*dpi/ic_launcher_background.png   the glow, full bleed (adaptive icon, Android 8 and later);
-  mipmap-*dpi/ic_launcher_foreground.png   the house, the line and the mark on transparent;
+  mipmap-*dpi/ic_launcher_foreground.png   the television, its stand and the mark on transparent;
   mipmap-*dpi/ic_launcher_monochrome.png   the same in one colour, for themed icons (Android 13);
   mipmap-anydpi-v26/ic_launcher.xml        the adaptive icon made of them.
 Run: python3 scripts/make-livetv-icon.py
@@ -24,13 +25,19 @@ RES = ROOT / 'android' / 'app' / 'src' / 'mobile' / 'res'
 BG = (32, 36, 31)
 CREAM = (236, 233, 220)
 AMBER = (255, 182, 72)
-# In app/icon.png's 256 × 256: the house's stroke and corners (fitted to the original), and the line.
+# In app/icon.png's 256 × 256: its house's stroke and corners and its line (fitted to the original; what
+# glow() takes out).
 W = 12.0
 APEX, EAVE_L, EAVE_R = (127.75, 65.5), (64.75, 119.0), (190.75, 119.0)
 BASE_L, BASE_R = (64.75, 188.0), (190.75, 188.0)
 BAR = (76.5, 178.5, 208.0, 9.0)  # from x, to x, middle y, height
-# The play mark: its box's middle and height, inside the house; corners rounded.
-PLAY = (130.0, 153.0, 48.0, 4.0)
+# The television, in the same units: the screen's outer edge and corner radius, the ears (from where
+# they meet to their two tips; their stroke), the stand (as BAR) and the play mark (its box's middle,
+# its height and how round its corners are).
+SCREEN = (40.0, 90.0, 216.0, 194.0, 22.0)
+EARS = ((128.0, 84.0), (100.0, 50.0), (156.0, 50.0), 9.0)
+STAND = (86.0, 170.0, 212.0, 9.0)
+PLAY = (130.0, 142.0, 40.0, 4.0)
 DENSITIES = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
 SS = 4  # drawn this many times larger, then scaled down
 
@@ -59,16 +66,21 @@ def dot(d, x, y, r, fill):
 
 
 def art(d, k, ox, oy, one=None):
-    """The house, the line and the play mark, app/icon.png's 256 units scaled by k and moved by ox, oy."""
+    """The television, its stand and the play mark, in app/icon.png's 256 units scaled by k and moved by
+    ox, oy; one: all in that one colour (the themed icon's layer)."""
     def P(p):
         return (ox + p[0] * k, oy + p[1] * k)
     cream, amber = (one, one) if one else (CREAM, AMBER)
-    w = W * k
-    pts = [P(p) for p in [BASE_L, EAVE_L, APEX, EAVE_R, BASE_R, BASE_L]]
-    d.line(pts, fill=cream, width=round(w), joint='curve')
-    for x, y in pts:
-        dot(d, x, y, w / 2, cream)
-    x0, x1, y, h = BAR
+    x0, y0, x1, y1, rad = SCREEN
+    (ax, ay), (bx, by) = P((x0, y0)), P((x1, y1))
+    d.rounded_rectangle([ax, ay, bx, by], radius=rad * k, outline=cream, width=round(W * k))
+    root, left, right, ew = EARS
+    for tip in (left, right):
+        pts = [P(root), P(tip)]
+        d.line(pts, fill=cream, width=round(ew * k))
+        for x, y in pts:
+            dot(d, x, y, ew * k / 2, cream)
+    x0, x1, y, h = STAND
     (ax, ay), (bx, _) = P((x0, y)), P((x1, y))
     d.rounded_rectangle([ax - h * k / 2, ay - h * k / 2, bx + h * k / 2, ay + h * k / 2], radius=h * k / 2, fill=amber)
     # The play mark: a triangle pointing right, its corners rounded by r.
