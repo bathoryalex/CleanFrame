@@ -785,6 +785,15 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.44
+
+- **A row's list in the panel, in place (Metro).** A Settings row that opens a list (Alexa → *Readings*, *Switches*, *Switch names and icons*, *Groups*, *Device details*; Connections → *Remote buttons*; a calendar of Calendar; Live TV → turning the TV off with Alexa) shows that list in the panel on the right as soon as it is focused, before it is opened.
+  - OK takes the focus into the list there: no page of its own; the page stays on the left, dimmed, with the opened row marked. ▲ ▼ move, OK ticks, chooses or opens, as in the list's own page before; a list it opens (a button's choices, a group's lights) shows in the panel too. Back returns to the list it came from, or to the row; ◀ returns to the row as well. The hints say where Back goes.
+  - What needs the room keeps the full screen: a keyboard (a group's name), a QR code, a sign-in.
+  - The panel shows seven rows at a time, with an arrow where more are above or below.
+  - The Original look keeps the lists on their own pages.
+- Checked in the browser. Not checked on the TV or the box.
+
 ## 0.80.43
 
 - **A row's name at the middle of its icon.** In Metro the icons of the Settings rows sat lower than the names: a row's name stood at the top of the two lines the row has room for. It stands at the middle of the icon now; a description, when the row shows one (beside the Home preview), goes under it.

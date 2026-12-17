@@ -2355,3 +2355,21 @@ html.ltv-av .stage>:not(.ltv){visibility:hidden!important}
 .cm-pane.is-soft{background:rgba(255,255,255,.22)}
 .cm-pane.is-frost{background:rgba(255,255,255,.5)}
 .cm-pane.is-tint{background:rgba(159,208,207,.55)}
+/* ---------- 0.80.44: a row's list in the panel (Metro) ----------
+   Focused, the row's list shows as a preview; after OK it is live in the panel, the page dimmed behind it
+   with the opened row marked. */
+.appearance.is-metro .set-detail.is-live{pointer-events:auto;box-shadow:inset 0 0 0 2px rgba(246,241,231,.30);background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.06))}
+.sd-list{display:flex;flex-direction:column;gap:14px;align-self:stretch;min-width:0}
+.sd-list .sd-body{font-size:23px;line-height:32px}
+.sd-rows{display:flex;flex-direction:column;gap:2px}
+.sd-list .alexa-row{min-height:60px;padding:8px 14px;border-radius:14px;font-size:26px;line-height:32px;gap:14px}
+.sd-list .alexa-value{font-size:21px;line-height:28px;max-width:44%}
+.sd-list .alexa-head{padding:10px 14px 2px;font-size:17px;line-height:22px}
+.sd-list:not(.is-live) .alexa-row{opacity:.78}
+.sd-more{display:flex;justify-content:center;height:22px;opacity:.6}
+.sd-more .ico{width:22px;height:22px}
+.appearance.is-behind .set-row{opacity:.55}
+.appearance.is-behind .set-row.is-focus{opacity:1;background:rgba(246,241,231,.16);color:#f6f1e7;box-shadow:inset 0 0 0 2px rgba(246,241,231,.35)}
+.appearance.is-behind .set-row.is-focus .set-value,.appearance.is-behind .set-row.is-focus .set-status{color:rgba(246,241,231,.75)}
+.appearance.is-behind .set-row.is-focus .set-ico{background:rgba(246,241,231,.12)}
+.sd-list .alexa-tick{width:auto;min-width:28px;flex:none;display:flex;align-items:center;justify-content:center}

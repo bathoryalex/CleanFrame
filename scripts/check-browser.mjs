@@ -1263,6 +1263,30 @@ try {
     check('Right moves to the next picture, and the saved one stays until OK', w.focus === w.applied + 1 && (await stored()).wall === was, w);
     await nav('back'); await current.waitForTimeout(200);
     check('Back returns to the Background page', (await state()).settingsGroup === 'background' && (await state()).view !== 'wallpaper', await state());
+    /* 0.80.44: a row that opens a list shows it in the panel; OK takes the focus into it, on the same page. */
+    await group('connections'); for (let k = 0; k < 8; k++) await nav('down');
+    const pl = () => current.evaluate(() => { const d = document.getElementById('appearanceDetail');
+      return { view: ShoreQA.state().view, page: !document.getElementById('appearance').hidden, behind: document.getElementById('appearance').classList.contains('is-behind'), live: d.classList.contains('is-live'),
+        title: (d.querySelector('.sd-title') || {}).textContent, rows: [...d.querySelectorAll('.alexa-row')].map(r => r.querySelector('.alexa-name').textContent + (r.classList.contains('is-focus') ? '*' : '')),
+        sheet: !document.getElementById('sheetView').hidden && !!document.getElementById('sheetView').textContent.trim(), hint: document.getElementById('appearanceDesc').textContent,
+        row: (document.querySelector('#appearance .set-row.is-focus') || {}).getAttribute('data-action') }; });
+    let p = await pl();
+    check('Focused, Remote buttons shows its list in the panel, before it is opened', p.view === 'appearance' && p.title === 'Remote buttons' && p.rows.length >= 5 && /^Red button$/.test(p.rows[0]) && !p.live, p);
+    await nav('ok');
+    p = await pl();
+    check('OK takes the focus into the list in the panel; the page stays behind it, the row marked', p.view === 'alexalist' && p.page && p.behind && p.live && p.rows[0] === 'Red button*' && !p.sheet && p.row === 'alexa.list.keys' && /Return to Connections/.test(p.hint), p);
+    await nav('down', 'down');
+    p = await pl();
+    check('Down moves in the panel', p.rows[2] === 'Yellow button*', p);
+    await nav('ok');
+    p = await pl();
+    check('A list it opens shows in the panel too, and Back says where it goes', p.view === 'alexalist' && p.title === 'Yellow button' && p.live && p.behind && /Return to Remote buttons/.test(p.hint), p);
+    await nav('back');
+    p = await pl();
+    check('Back returns to the list it came from', p.title === 'Remote buttons' && p.rows[2] === 'Yellow button*', p);
+    await nav('left');
+    p = await pl();
+    check('Left (or Back) returns to the row on the page', p.view === 'appearance' && !p.behind && !p.live && p.row === 'alexa.list.keys', p);
     await nav('back'); await current.waitForTimeout(200);
     await current.evaluate(() => ShoreQA.activate('settings.group.typography')); await current.waitForTimeout(200); await act('choice.settingsLook.original'); await scene('settings'); await current.waitForTimeout(300);
     check('Original brings back the three columns of cards', await current.evaluate(() => /is-columns/.test(document.querySelector('.settings-grid').className) && !document.querySelector('.metro-tile')));

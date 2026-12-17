@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.43';
+  var APP_VERSION = '0.80.44';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -4533,8 +4533,9 @@
   /* One list screen for every Alexa choice. t.mode picks the rows and what OK does. */
   var LIST_NEEDS_DEVICES = { readings: 1, switches: 1, keytarget: 1, members: 1, details: 1, tvoff: 1 };
   function openAlexaList(mode, extra) {
-    var e = { id: 'alexalist', mode: mode, top: 0, f: { i: 0 } }, k;
+    var e = { id: 'alexalist', mode: mode, top: 0, f: { i: 0 } }, k, now = top();
     for (k in extra || {}) if (extra.hasOwnProperty(k)) e[k] = extra[k];
+    if (metroOn() && (now.id === 'appearance' || (now.id === 'alexalist' && now.inline))) e.inline = true;
     push(e);
     if (LIST_NEEDS_DEVICES[mode] && alexaOn()) loadAlexaList();
     if (mode === 'keytarget') refreshCatalog();
@@ -4622,6 +4623,48 @@
       });
     }
     return rows;
+  }
+  function alexaRowHtml(r, i, focus) {
+    if (r.header) return '<div class="alexa-head">' + esc(r.label) + '</div>';
+    return '<button type="button" tabindex="-1" class="alexa-row' + (r.lifted ? ' is-lifted' : '') + (focus ? ' is-focus' : '') + (r.ticked ? ' is-applied' : '') + (r.disabled ? ' is-disabled' : '') + (r.info ? ' is-info' : '') + '" data-z="pick" data-i="' + i + '" data-action="alexa.row.' + i + '"'
+      + (r.ticked !== undefined ? ' role="checkbox" aria-checked="' + !!r.ticked + '"' : '') + '>'
+      + '<span class="alexa-tick" aria-hidden="true">' + (r.lifted ? icon('updown') : r.colour ? keyBadge(r.colour) : r.add ? icon('plus') : r.ticked ? icon('check') : '') + '</span>'
+      + (r.order ? '<span class="alexa-order" aria-hidden="true">' + r.order + '</span>' : '')
+      + (r.icon ? '<span class="alexa-icon" aria-hidden="true">' + icon(r.icon === 'light' ? 'lamp' : r.icon) + '</span>' : '')
+      + (r.swatch ? '<span class="alexa-icon" aria-hidden="true"><span class="cal-swatch" style="background:' + r.swatch + '"></span></span>' : '')
+      + '<span class="alexa-name">' + esc(r.label) + '</span><span class="alexa-value">' + esc(r.value || '') + '</span>' + (r.forward ? icon('right', 'alexa-forward') : '') + '</button>';
+  }
+  /* Metro (0.80.44): a list a Settings row opens shows in the panel beside the rows: as a preview while
+     the row is focused, and in place after OK (an inline list: the page stays on the left, Back or Left
+     returns to the row). PANEL_ROWS rows show at a time. */
+  var PANEL_ROWS = 7;
+  function listOfAction(action) {
+    var m = /^alexa\.list\.(\w+)$/.exec(action || '');
+    if (m) return { mode: m[1] };
+    if (/^calendar\.item\./.test(action || '')) return { mode: 'calendar', cal: action.slice(14) };
+    if (action === 'livetv.poweralexa') return { mode: 'tvoff' };
+    return null;
+  }
+  function alexaPanelHtml(t, live) {
+    var rows = alexaRows(t), words = alexaListText(t), html = '', i, sub, from = 0;
+    sub = LIST_NEEDS_DEVICES[t.mode] && alexaOn() && alexa.loading && !alexa.list ? T('Loading your Alexa devices…') : alexa.listErr && LIST_NEEDS_DEVICES[t.mode] ? alexaErrText(alexa.listErr) : words[1];
+    if (live) {
+      from = clamp(t.top || 0, 0, Math.max(0, rows.length - PANEL_ROWS));
+      if (t.f.i < from) from = t.f.i;
+      if (t.f.i > from + PANEL_ROWS - 1) from = t.f.i - PANEL_ROWS + 1;
+      t.top = from;
+    }
+    for (i = from; i < Math.min(rows.length, from + PANEL_ROWS); i++) html += alexaRowHtml(rows[i], i, live && i === t.f.i);
+    return '<div class="sd-list' + (live ? ' is-live' : '') + '"><h3 class="sd-title">' + esc(words[0]) + '</h3>' + (sub ? '<p class="sd-body">' + esc(sub) + '</p>' : '')
+      + (from > 0 ? '<span class="sd-more is-up">' + icon('up') + '</span>' : '') + '<div class="sd-rows">' + html + '</div>'
+      + (from + PANEL_ROWS < rows.length ? '<span class="sd-more">' + icon('down') + '</span>' : '') + '</div>';
+  }
+  /* The Settings page an inline list belongs to (the appearance under it), or null. */
+  function inlineHost(t) {
+    var i;
+    if (!t || !t.inline) return null;
+    for (i = S.stack.length - 1; i >= 0; i--) if (S.stack[i].id === 'appearance') return S.stack[i];
+    return null;
   }
   function alexaListText(t) {
     var g = t.gid ? groupOf(t.gid) : null;
@@ -4737,7 +4780,7 @@
         for (i = 0; i < rows.length; i++) if (rows[i].id === id) t.f.i = i;
         return;
       }
-      if (k === 'back') pop();
+      if (k === 'back' || (k === 'left' && t.inline)) pop();
       else if (k === 'up' && t.f.i > 0) { t.f.i--; while (t.f.i > 0 && rows[t.f.i].header) t.f.i--; }
       else if (k === 'down' && t.f.i < rows.length - 1) { t.f.i++; while (t.f.i < rows.length - 1 && rows[t.f.i].header) t.f.i++; }
       else if (k === 'ok') alexaListOk(t, rows[t.f.i]);
@@ -5303,7 +5346,8 @@
     }).join('');
   }
   function render() {
-    var t = top(), sheet = !!V[t.id].sheet, shown = wall(S.shown ? S.shown.wall : S.c.wall), palette = ADAPTIVE_INK[shown.id];
+    /* An inline list (0.80.44) draws as its Settings page, the list in the page's panel. */
+    var t = inlineHost(top()) || top(), sheet = !!V[t.id].sheet, shown = wall(S.shown ? S.shown.wall : S.c.wall), palette = ADAPTIVE_INK[shown.id];
     var adaptive = applyAdaptiveInk(palette), tr = adaptive && palette.tr ? palette.tr.pol : shown.ut.tr, br = adaptive && palette.br ? palette.br.pol : shown.ut.br;
     S.c.layoutView = S.c.dockStyle === 'shelf' ? 'dock' : S.c.dockStyle;
     stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + clockPosNow() + (clockPosNow() !== 'corner' ? ' clock-big' : '') + (gridOn() ? ' home-grid' + (S.gridEdit ? ' is-grid-edit' : '') : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '');
@@ -6742,8 +6786,14 @@
      its value and the whole description, which the rows themselves leave out (a section's note stays
      under its rows). */
   function detailPanelHtml(t, selected) {
-    var title = '', value = '', body = '', cur;
+    var title = '', value = '', body = '', cur, list = selected && listOfAction(selected.action), pv;
     if (!selected || selected.action === 'settings.back' || selected.action === 'settings.retry') return '';
+    /* A row that opens a list shows the list itself (0.80.44); OK takes the focus into it. */
+    if (list) {
+      pv = { id: 'alexalist', mode: list.mode, cal: list.cal, top: 0, f: { i: -1 } };
+      if (LIST_NEEDS_DEVICES[list.mode] && alexaOn() && !alexa.list && !alexa.loading && !alexa.listErr) setTimeout(loadAlexaList, 0);
+      return alexaPanelHtml(pv, false);
+    }
     if (selected.select) {
       title = selected.select.title || '';
       cur = selected.select.items.filter(function (x) { return S.c[x.axis] === x.value; })[0];
@@ -6860,7 +6910,7 @@
     if (appearanceRows._group !== t.group) { appearanceRows._group = t.group; appearanceRows._scroll = 0; }
     /* With the Metro look the pivot header (renderPivotHead) shows the page's name instead. */
     appearanceTitle._html = null; appearanceTitle.textContent = T(DETAIL_NAMES[t.group]);
-    var at = detailLocation(t), selected = at.item, error = S.lookError, status = '', hint;
+    var at = detailLocation(t), selected = at.item, error = S.lookError, status = '', hint, live;
     function command(item, inner, cls) {
       var applied = item.axis && S.c[item.axis] === item.value;
       var loading = !!(item.axis && S.pending && S.pending.target[item.axis] === item.value && S.pending.row === item.axis);
@@ -6872,7 +6922,13 @@
     setHTML(appearanceBack, command({ action: 'settings.back', label: backLabel(t) }, icon('left') + '<span>' + backLabel(t) + '</span>', 'setting-back'));
     setHTML(appearanceRows, detailCardsHtml(t, command));
     placeDetailRows();
-    if (appearanceDetail) setHTML(appearanceDetail, metroOn() && !PREVIEW_GROUPS[t.group] && !t.drop ? detailPanelHtml(t, selected) : '');
+    /* An inline list on top of this page (0.80.44) takes the panel; the page stays behind it. */
+    live = top() !== t && top().inline ? top() : null;
+    if (live) appearanceEl.className += ' is-behind';
+    if (appearanceDetail) {
+      setHTML(appearanceDetail, live ? alexaPanelHtml(live, true) : metroOn() && !PREVIEW_GROUPS[t.group] && !t.drop ? detailPanelHtml(t, selected) : '');
+      appearanceDetail.className = 'set-detail' + (live ? ' is-live' : '');
+    }
     if (appearanceChoices) placeChoiceCards(t);
     if (S.pending) status = '<p>' + esc(S.pending.row === 'font' ? T('Loading {0}…', FONTS[S.pending.target.font].name) : T('Loading your choice…')) + '</p><p>' + T('Back cancels this change.') + '</p>';
     else if (error) {
@@ -6882,6 +6938,12 @@
     setHTML(appearanceStatus, status);
     hint = t.drop ? T('Apply · Back closes the list') : selected.select ? T('Show the choices') : selected.ok && !selected.disabled ? T(selected.ok) : '';
     if (!hint) hint = selected.disabled ? '' : selected.action === 'settings.back' ? T('Return to {0}', backLabel(t)) : T(selected.action === 'settings.retry' ? 'Retry this change' : selected.axis ? 'Apply selected setting' : selected.action === 'background.wallpaper' ? 'Choose a wallpaper' : selected.action === 'background.rotation' ? 'Choose a rotation interval' : selected.action === 'background.custom' || selected.action === 'alexa.connect' || selected.action === 'spotify.connect' || selected.action === 'kifli.connect' || selected.action === 'bkk.connect' ? 'Show the QR code' : /^(alexa\.list|conn)\./.test(selected.action) || selected.action === 'region.dateinfo' || selected.action === 'dateinfo.calendars' ? 'Open' : selected.action === 'calendar.connect' ? 'Show the QR code' : selected.action === 'spotify.signout' ? 'Sign out of Spotify' : selected.action === 'kifli.signout' ? 'Sign out of Kifli' : selected.action === 'bkk.signout' ? 'Forget the BKK departures' : selected.action === 'alexa.signout' ? 'Sign out of Alexa' : 'Open');
+    if (live) {
+      /* Back goes to the list it came from, or to the page. */
+      var parent = S.stack[S.stack.length - 2], back = parent && parent.id === 'alexalist' ? alexaListText(parent)[0] : T(DETAIL_NAMES[t.group]);
+      setHTML(appearanceDesc, '<span class="remote-key">OK</span><span>' + esc(T('Choose')) + '</span><span class="remote-key pivot-key">BACK</span><span>' + esc(T('Return to {0}', back)) + '</span>');
+      return;
+    }
     setHTML(appearanceDesc, (hint ? '<span class="remote-key">OK</span><span>' + esc(hint) + '</span>' : '')
       + (metroOn() && !t.drop && pivotOf(t.group).length > 1 ? '<span class="remote-key pivot-key">◀ ▶</span><span>' + esc(T('Other pages')) + '</span>' : ''));
   }
@@ -7475,17 +7537,7 @@
       if (t.f.i < t.top) t.top = t.f.i;
       if (t.f.i > t.top + ALEXA_VISIBLE - 1) t.top = t.f.i - ALEXA_VISIBLE + 1;
       t.top = clamp(t.top, 0, Math.max(0, rows.length - ALEXA_VISIBLE));
-      for (i = t.top; i < Math.min(rows.length, t.top + ALEXA_VISIBLE); i++) {
-        r = rows[i];
-        if (r.header) { html += '<div class="alexa-head">' + esc(r.label) + '</div>'; continue; }
-        html += '<button type="button" tabindex="-1" class="alexa-row' + (r.lifted ? ' is-lifted' : '') + (i === t.f.i ? ' is-focus' : '') + (r.ticked ? ' is-applied' : '') + (r.disabled ? ' is-disabled' : '') + (r.info ? ' is-info' : '') + '" data-z="pick" data-i="' + i + '" data-action="alexa.row.' + i + '"'
-          + (r.ticked !== undefined ? ' role="checkbox" aria-checked="' + !!r.ticked + '"' : '') + '>'
-          + '<span class="alexa-tick" aria-hidden="true">' + (r.lifted ? icon('updown') : r.colour ? keyBadge(r.colour) : r.add ? icon('plus') : r.ticked ? icon('check') : '') + '</span>'
-          + (r.order ? '<span class="alexa-order" aria-hidden="true">' + r.order + '</span>' : '')
-          + (r.icon ? '<span class="alexa-icon" aria-hidden="true">' + icon(r.icon === 'light' ? 'lamp' : r.icon) + '</span>' : '')
-          + (r.swatch ? '<span class="alexa-icon" aria-hidden="true"><span class="cal-swatch" style="background:' + r.swatch + '"></span></span>' : '')
-          + '<span class="alexa-name">' + esc(r.label) + '</span><span class="alexa-value">' + esc(r.value || '') + '</span>' + (r.forward ? icon('right', 'alexa-forward') : '') + '</button>';
-      }
+      for (i = t.top; i < Math.min(rows.length, t.top + ALEXA_VISIBLE); i++) html += alexaRowHtml(rows[i], i, i === t.f.i);
       setHTML(el.list, html);
       el.before.className = 'row-cue alexa-before' + (t.top > 0 ? ' is-on' : '');
       el.after.className = 'row-cue alexa-after' + (t.top + ALEXA_VISIBLE < rows.length ? ' is-on' : '');
@@ -7698,7 +7750,7 @@
     return null;
   }
   function activate(action) {
-    var root = top().id === 'livetv' ? ltEl : isSettingsDetail(top()) ? appearanceEl : sheetEl.hidden ? homeEl : sheetEl, els = root.querySelectorAll('[data-action]'), i;
+    var root = top().id === 'livetv' ? ltEl : isSettingsDetail(top()) || inlineHost(top()) ? appearanceEl : sheetEl.hidden ? homeEl : sheetEl, els = root.querySelectorAll('[data-action]'), i;
     if (action === 'appearance.bg' && top().id === 'appearance' && top().group === 'background') action = 'background.wallpaper';
     if (action === 'settings.appearance' && top().id === 'settings') action = 'settings.group.background';
     for (i = 0; i < els.length; i++) if ((renderedAction(els[i]) || els[i].getAttribute('data-drop')) && els[i].getAttribute('data-action') === action) { pointAt(els[i]); return true; }
@@ -7837,7 +7889,7 @@
   QA.clockFormat = function (f) { S.c.clock = f === '12' ? '12' : '24'; };
   QA.scene = function (name) { if (['home', 'apps', 'settings', 'appearance', 'editor'].indexOf(name) < 0) throw new Error('Unknown view'); goScene(name); return QA.state(); };
   QA.activate = function (action) { return activate(action) ? QA.state() : null; };
-  QA.actions = function () { var view = isSettingsDetail(top()) ? appearanceEl : sheetEl.hidden ? homeEl : sheetEl; return Array.prototype.filter.call(view.querySelectorAll('[data-action]'), function (el) { return renderedAction(el) || !!el.getAttribute('data-drop'); }).map(function (el) { return el.getAttribute('data-action'); }); };
+  QA.actions = function () { var view = isSettingsDetail(top()) || inlineHost(top()) ? appearanceEl : sheetEl.hidden ? homeEl : sheetEl; return Array.prototype.filter.call(view.querySelectorAll('[data-action]'), function (el) { return renderedAction(el) || !!el.getAttribute('data-drop'); }).map(function (el) { return el.getAttribute('data-action'); }); };
 
   /* ---------- Start ---------- */
   cueL.innerHTML = icon('left'); cueR.innerHTML = icon('right');
