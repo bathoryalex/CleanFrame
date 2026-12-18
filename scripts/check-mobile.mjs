@@ -122,8 +122,8 @@ try {
   const y1 = await ly();
   await touch('touchEnd'); await page.waitForTimeout(550);
   s = await st();
-  const lit = await page.evaluate(() => { const r = document.querySelector('.ltv-chans .ltv-row.is-focus'); return r ? getComputedStyle(r).backgroundImage + ' ' + getComputedStyle(r).boxShadow : 'none'; });
-  check('Dragging up scrolls the channel list with the finger itself, no row picked out', Math.abs((y1 - y0) - 120 / k) < 40 && /^none none$|^none$/.test(lit), [y0, y1, before, s.focus, lit]);
+  const lit = await page.evaluate(() => [...document.querySelectorAll('.ltv-chans .ltv-row')].filter(r => getComputedStyle(r).boxShadow !== 'none').map(r => r.classList.contains('is-now')));
+  check('Dragging up scrolls the channel list with the finger itself, no row picked out but the channel watched', Math.abs((y1 - y0) - 120 / k) < 40 && lit.length === 1 && lit[0] === true, [y0, y1, before, s.focus, lit]);
   await touch('touchStart', lx, lcy + 40); await touch('touchMove', lx, lcy + 25); await touch('touchMove', lx, lcy + 5); await touch('touchMove', lx, lcy - 15); await touch('touchEnd');
   await page.waitForTimeout(1600);
   const y2 = await ly();
@@ -187,16 +187,23 @@ try {
   /* Film ratings: no QR code to scan on the phone itself; the OMDb key is typed or pasted. */
   await page.evaluate(() => ShoreQA.activate('livetv.ratings')); await page.waitForTimeout(400);
   const om = await page.evaluate(() => ({ view: ShoreQA.state().view, qr: [...document.querySelectorAll('img, canvas, svg')].some(e => /qr/i.test(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className + ' ' + e.id + ' ' + (e.parentNode && e.parentNode.className)) && e.getBoundingClientRect().width > 20 && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).opacity !== '0'), title: (document.querySelector('.wifi-field-title, .kb-title, #sheetView h1, #sheetView h2') || {}).textContent || '' }));
-  check('Film ratings in the phone app: no QR code, a keyboard for the OMDb key', om.view === 'wifitype' && !om.qr && /OMDb key/.test(om.title), om);
-  await page.evaluate(() => { const k = [...document.querySelectorAll('[data-z="kb"]')].find(e => /Phone keyboard/.test(e.textContent)); k.click(); }); await page.waitForTimeout(200);
-  await page.fill('#kbNative', 'abcd1234'); await page.evaluate(() => document.getElementById('kbNative').blur()); await page.waitForTimeout(200);
-  await page.evaluate(() => { const k = [...document.querySelectorAll('[data-z="kb"]')].find(e => /^\s*Save\s*$/.test(e.textContent)); k.click(); }); await page.waitForTimeout(800);
+  check('Film ratings in the phone app: no QR code, a field for the OMDb key', om.view === 'wifitype' && !om.qr && /OMDb key/.test(om.title), om);
+  const fieldUp = () => page.evaluate(() => { const e = document.getElementById('mbInput'); return { keys: document.querySelectorAll('#sheetView .kb-key[data-action^="kb.char"]').length, input: !!e && e.style.display !== 'none' && document.activeElement === e, type: e && e.type, acts: [...document.querySelectorAll('[data-z="wact"]')].map(b => b.textContent) }; });
+  const fu = await fieldUp();
+  check('No keyboard on the screen: the field takes the phone’s own, focused at once, with Cancel and Save', !fu.keys && fu.input && fu.acts.join() === 'Cancel,Save', fu);
+  await page.fill('#mbInput', 'abcd1234'); await page.waitForTimeout(200);
+  await page.evaluate(() => document.querySelector('[data-z="wact"][data-i="0"]').click()); await page.waitForTimeout(800);
   const omk = await page.evaluate(() => ({ view: ShoreQA.state().view, on: FrameRatings.connected(), row: (document.querySelector('[data-action="livetv.ratings"]') || {}).textContent || '' }));
   check('The typed key is tried with OMDb and kept: ratings on, back on Live TV’s settings', omk.view === 'appearance' && omk.on && omdbAsked.some(u => /apikey=abcd1234/.test(u)) && /: on/.test(omk.row), [omk, omdbAsked]);
   await page.evaluate(() => ShoreQA.activate('livetv.type')); await page.waitForTimeout(400);
   await page.screenshot({ path: root + '.local/qa/mobile-keyboard.png' });
-  const kb = await page.evaluate(() => { const k = document.querySelector('.kb').getBoundingClientRect(); return { view: ShoreQA.state().view, mid: Math.round(k.left + k.width / 2), screen: innerWidth }; });
-  check('The keyboard sits in the middle of the wide screen', kb.view === 'wifitype' && Math.abs(kb.mid - kb.screen / 2) < 20, kb);
+  const kb = await page.evaluate(() => { const k = document.querySelector('#sheetView .kb-field').getBoundingClientRect(), e = document.getElementById('mbInput'), r = e.getBoundingClientRect(); return { view: ShoreQA.state().view, mid: Math.round(k.left + k.width / 2), screen: innerWidth, over: Math.abs(r.left - k.left) < 2 && Math.abs(r.width - k.width) < 2, type: e.type, value: e.value }; });
+  check('The address field sits in the middle of the wide screen, the phone’s keyboard typing an address into it', kb.view === 'wifitype' && Math.abs(kb.mid - kb.screen / 2) < 20 && kb.over && kb.type === 'url' && kb.value === 'https://', kb);
+  await page.fill('#mbInput', 'http://phone.example/list.m3u8');
+  await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'keyCode', { get: () => 13 }); document.getElementById('mbInput').dispatchEvent(e); });
+  await page.waitForTimeout(800);
+  check('Enter on the phone’s keyboard adds the address, as the Add button does', (await page.evaluate(() => ShoreQA.state().view)) !== 'wifitype', await page.evaluate(() => ShoreQA.state().view));
+  await page.evaluate(() => ShoreQA.activate('livetv.type')); await page.waitForTimeout(400);
   await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); });
   await page.waitForTimeout(300);
   await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); });
@@ -283,6 +290,17 @@ try {
   await page.evaluate(() => document.querySelector('[data-z="ltfindbtn"]').click()); await page.waitForTimeout(400);
   const uf = await within('.ltv-find .ltf-side, .ltv-find .ltf-res, .ltv-find .kb');
   check('… and Search, its keyboard and its results', (await page.evaluate(() => HomeDeckLive.state().find)) && !uf.length, uf);
+  /* Search by the phone's keyboard: no keys on the screen, results as one types, scrolled by the finger. */
+  const sk = await page.evaluate(() => ({ keys: document.querySelectorAll('.ltv-find .kb-key').length, input: document.activeElement === document.getElementById('mbInput') }));
+  await page.fill('#mbInput', 'Sample'); await page.waitForTimeout(300);
+  const sr = await page.evaluate(() => document.querySelectorAll('.ltv-find .ltf-row').length);
+  check('Search types with the phone’s keyboard (none on the screen), finding as one types', !sk.keys && sk.input && sr > 20, [sk, sr]);
+  const fy = () => page.evaluate(() => { const m = /translate3d\(0(?:px)?,\s*(-?[\d.]+)px/.exec((document.querySelector('.ltf-slide') || { style: {} }).style.transform || ''); return m ? -m[1] : 0; });
+  const [rx, ry] = await center('.ltv-find .ltf-list');
+  const fy0 = await fy();
+  await touch('touchStart', rx, ry + 100); for (let i = 1; i <= 8; i++) await touch('touchMove', rx, ry + 100 - 160 * i / 8);
+  await page.waitForTimeout(200); await touch('touchEnd'); await page.waitForTimeout(400);
+  check('… and its results scroll with the finger', (await fy()) > fy0 + 200, [fy0, await fy()]);
   for (let i = 0; i < 3; i++) { await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); }); await page.waitForTimeout(250); }
   await page.evaluate(() => HomeDeckLive.settings()); await page.waitForTimeout(500);
   await page.evaluate(() => ShoreQA.activate('livetv.type')); await page.waitForTimeout(400);

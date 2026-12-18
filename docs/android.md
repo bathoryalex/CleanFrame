@@ -75,7 +75,7 @@ screen, no Home button service, landscape either way round. The TV app's own ent
 
 **Its own branch.** The phone app lives on the `livetv-mobile` branch, as an app of its own. What Live TV
 gains in the TV app is merged into that branch, so the phone app has it too. Its build number
-(`android/mobile-build`) goes after the shared version: *0.80.46-m10*, version code 804610, so each build
+(`android/mobile-build`) goes after the shared version: *0.80.46-m11*, version code 804611, so each build
 installs over the last.
 
 - **Its own icon**, in the style of HomeDeck's (a cream outline over an amber line and a warm glow): a
@@ -96,9 +96,13 @@ installs over the last.
 - **It turns every way** the device does (`fullSensor`), upright too. The settings
   are Live TV's page alone (no pivot), whose Back returns to Live TV. Left out: *Add from the phone* (a QR
   code the phone would have to scan itself), turning the TV off (with Alexa or the TV's service) and the
-  sleep timer. *Type an address* opens the keyboard with *Phone keyboard*, which brings up the phone's own
-  keyboard to type or paste into. *Film ratings in the guide* takes the OMDb key the same way, typed or
-  pasted on the device, instead of a QR code (`FrameRatings.setKey`; the key is tried with OMDb first).
+  sleep timer. *Film ratings in the guide* takes the OMDb key typed or pasted on the device instead of a
+  QR code (`FrameRatings.setKey`; the key is tried with OMDb first).
+- **No keyboard on the screen.** Every field (an address, a name, the OMDb key, Search) is a real text field
+  laid over the one drawn, in its look, focused at once so the phone's own keyboard comes up (`main.js`
+  `mbInput`): an address with the keyboard for addresses, names with capitals. Under a field, *Cancel* and
+  its action (*Add*, *Save*); the keyboard's Enter does the action too, Back cancels. Search finds as one
+  types and lists all it finds under the field, scrolled by the finger (`HomeDeckLive.findScroll`).
 - **The controls over the picture** (`mobile.js`): a tap on the picture shows them, another tap (or five
   quiet seconds) hides them. The channel bar (the channel, its programme and the timeline) comes and goes
   with them (`HomeDeckLive.banner`), at the bottom, clear of the buttons:
@@ -114,7 +118,7 @@ installs over the last.
 - **Touch**, with the remote's keys underneath, so every screen behaves as on the TV:
   - a tap on a row, a tab, a key or a button is the app's own; a tap right of the open channel list closes it;
   - the channel list scrolls with the finger itself, pixel by pixel, and glides on after a flick, slowing
-    down; no row is picked out (a tap on one plays it), and a swipe sideways over it shows the next or the
+    down; no row is picked out but the channel being watched (a tap on one plays it), and a swipe sideways over it shows the next or the
     previous group (`HomeDeckLive.listScroll`, `HomeDeckLive.group`; `lt.ly` in `main.js`). On a taller
     screen it shows more rows than the TV's eleven, its scroll bar as long as the list;
   - in other lists dragging up or down moves a row's height a step, and a quick flick runs on and slows

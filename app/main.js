@@ -3970,9 +3970,11 @@
     var f = top().id === 'livetv' ? lt.find : null, el = ltFindEl, keys, rows = '', first, i, o, c, mark, now = Date.now();
     if (!el) { el = ltFindEl = document.createElement('div'); el.className = 'ltv-find'; ltEl.appendChild(el); }
     if (!f) { if (el._on) { el._on = false; el.className = 'ltv-find'; setHTML(el, ''); } return; }
-    keys = kbHtml(f.kb, kbModel(f.kb), f.zone === 'kb', 62, 8);
+    keys = LIVE_ONLY ? '' : kbHtml(f.kb, kbModel(f.kb), f.zone === 'kb', 62, 8);
     first = clamp(f.i - Math.floor(LT_FIND_ROWS / 2), 0, Math.max(0, f.opts.length - LT_FIND_ROWS));
-    for (i = first; i < Math.min(f.opts.length, first + LT_FIND_ROWS); i++) {
+    /* The phone app: all of them (80 at most), on a layer the finger slides (f.ly; ltFindSlide). */
+    if (LIVE_ONLY) first = 0;
+    for (i = first; i < Math.min(f.opts.length, LIVE_ONLY ? f.opts.length : first + LT_FIND_ROWS); i++) {
       o = f.opts[i]; c = FI.channel(o.n);
       mark = !o.p ? LT_ICON.tv : c && recOn() && REC.planned(c.url, o.p.s) ? LT_ICON.rec : FI.reminded(o.n, o.p.s) ? LT_ICON.bell : o.p.s <= now ? LT_ICON.play : '';
       rows += '<div class="ltf-row' + (o.p ? ' is-prog' : ' is-chan') + (f.zone === 'res' && i === f.i ? ' is-focus' : '') + '" data-z="ltfrow" data-i="' + i + '" data-action="livetv.findrow.' + i + '"><span class="ltf-mark">' + mark + '</span>'
@@ -3981,8 +3983,27 @@
     setHTML(el, '<div class="ltf-side"><div class="ltf-field">' + LT_ICON.find + '<span class="ltf-text">' + (f.q ? esc(f.q) : '<em>' + esc(T('A channel or a programme')) + '</em>') + '<span class="ltf-caret' + (f.zone === 'kb' ? ' is-on' : '') + '"></span></span></div>'
       + keys + '<p class="ltf-note">' + esc(T('Accents and capitals do not matter.')) + '</p></div>'
       + '<div class="ltf-res"><div class="ltf-head">' + esc(T('Channels and programmes')) + (f.opts.length ? '<span>' + esc(f.zone === 'res' ? T('{0} of {1}', f.i + 1, f.opts.length) : String(f.opts.length)) + '</span>' : '') + '</div>'
-      + (f.opts.length ? '<div class="ltf-list">' + rows + '</div>' : '<p class="ltf-empty">' + esc(T(!f.q ? 'Type a channel’s name or a programme’s title.' : FI.guide().state === 'loading' ? 'Nothing found yet: the programme guide is still being read.' : 'No channel or programme with this in its name.')) + '</p>') + '</div>');
+      + (f.opts.length ? '<div class="ltf-list">' + (LIVE_ONLY ? '<div class="ltf-slide" style="will-change:transform">' + rows + '</div>' : rows) + '</div>' : '<p class="ltf-empty">' + esc(T(!f.q ? 'Type a channel’s name or a programme’s title.' : FI.guide().state === 'loading' ? 'Nothing found yet: the programme guide is still being read.' : 'No channel or programme with this in its name.')) + '</p>') + '</div>');
     if (!el._on) { el._on = true; el.className = 'ltv-find is-on'; }
+    if (LIVE_ONLY) ltFindSlide(0);
+    /* The phone app: the phone's own keyboard types into the field, found again with every letter. */
+    if (LIVE_ONLY) mbInput(f, el.querySelector('.ltf-field'), {
+      type: 'text', value: f.q, max: 30, hint: T('A channel or a programme'), enter: 'search',
+      input: function (v) { if (lt.find !== f) return; f.q = v.replace(/^\s+/, '').replace(/\s{2,}/g, ' '); f.i = 0; f.ly = 0; f.zone = 'kb'; ltFindRun(); render(); },
+      done: function () { if (mbInputEl) mbInputEl.blur(); },
+      back: function () { if (lt.find === f) ltFindClose(); }
+    });
+  }
+  /* The phone app's results move by dy stage pixels under the finger; false where there is nothing to move. */
+  function ltFindSlide(dy) {
+    var f = lt.find, list = ltFindEl && ltFindEl.querySelector('.ltf-list'), slide = list && list.firstChild, view, max, before;
+    if (!f || !slide || !slide.classList || !slide.classList.contains('ltf-slide')) return false;
+    view = Math.max(200, stageH - list.getBoundingClientRect().top / ((stage.getBoundingClientRect().height / stageH) || 1) + stage.getBoundingClientRect().top / ((stage.getBoundingClientRect().height / stageH) || 1) - 40);
+    list.style.height = view + 'px'; list.style.overflow = 'hidden';
+    max = Math.max(0, slide.offsetHeight - view);
+    before = f.ly || 0; f.ly = clamp(before + dy, 0, max);
+    slide.style.transform = 'translate3d(0,' + (-f.ly) + 'px,0)';
+    return dy ? f.ly !== before : max > 0;
   }
   /* The Search button: a round one at the left end of the row, before Recordings and the groups. */
   var ltFindBtnEl = null;
@@ -5304,11 +5325,44 @@
       if (r.ok) wifiSave(t);
     },
     point: function (t, z, i) {
+      if (z === 'wact') { if (i) pop(); else wifiSave(t); return; }
       if (z !== 'kb') return;
       t.kb.r = Math.floor(i / 100); t.kb.c = i % 100;
       this.key(t, 'ok');
     }
   };
+  /* The phone app (LIVE_ONLY) has no keyboard of its own on the screen: a real text field lies over the
+     field drawn (box), with the same look, and the phone's own keyboard types into it. o: type ('url' or
+     'text'), cap (capitals at the start of sentences), value, max, hint, input(text), done() (Enter or
+     the action button), back() (Back). One at a time; render() takes it away when its owner is gone. */
+  var mbInputEl = null, mbOwner = null;
+  function mbInput(owner, box, o) {
+    var el = mbInputEl, r, text, pad, fresh = !mbOwner || mbOwner.owner !== owner;
+    if (!box) return;
+    if (!el) {
+      el = mbInputEl = document.createElement('input');
+      el.id = 'mbInput'; el.setAttribute('autocomplete', 'off'); el.setAttribute('spellcheck', 'false');
+      el.addEventListener('input', function () { if (mbOwner) mbOwner.o.input(String(el.value)); });
+      document.body.appendChild(el);
+    }
+    mbOwner = { owner: owner, o: o };
+    r = box.getBoundingClientRect(); text = box.querySelector('.kb-text, .ltf-text');
+    pad = text ? Math.max(0, text.getBoundingClientRect().left - r.left) : Math.round(r.height * 0.36);
+    el.style.cssText = 'position:fixed;z-index:9999;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;box-sizing:border-box;padding:0 ' + Math.round(r.height * 0.36) + 'px 0 ' + Math.round(pad) + 'px;'
+      + 'border:0;border-radius:' + Math.round(r.height / 2) + 'px;background:transparent;color:#f6f1e7;caret-color:#f6f1e7;font:600 ' + Math.round(r.height * 0.42) + 'px Manrope,sans-serif;outline:none;-webkit-appearance:none';
+    if (!fresh) return;
+    el.type = o.type === 'url' ? 'url' : 'text';
+    el.setAttribute('autocapitalize', o.cap ? 'sentences' : 'off'); el.setAttribute('autocorrect', o.cap ? 'on' : 'off');
+    el.setAttribute('enterkeyhint', o.enter || 'done');
+    el.maxLength = o.max || 400; el.placeholder = o.hint || ''; el.value = o.value || '';
+    try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch (e) { /* focused all the same */ }
+  }
+  function mbInputOff() {
+    if (!mbOwner) return;
+    mbOwner = null; mbInputEl.style.display = 'none';
+    try { mbInputEl.blur(); } catch (e) { /* gone */ }
+  }
+  function mbInputWanted() { var t = top(); return t.id === 'wifitype' ? t : t.id === 'livetv' && lt.find && !lt.pick ? lt.find : null; }
   /* The TV's own keyboard: a real text field over the typed one, focused so the TV (or the box) opens its
      keyboard; while it is open, the SmartThings app (or the Google TV app) can type or paste into it. Done,
      OK or Back closes it and keeps what it holds. */
@@ -5343,6 +5397,20 @@
   function kbNativeOn() {
     if (kbNativeFor && top() !== kbNativeFor) { kbNativeClose(); return false; }
     return !!kbNativeFor && document.activeElement === kbNativeEl;
+  }
+  /* The phone app: the field takes the phone's own keyboard; under it Cancel and the field's action. */
+  var WIFI_URLISH = { lturl: 1, ltguide: 1, ltomdb: 1, pass: 1, bkpass: 1, ssid: 1 };
+  function wifiPhone(t, el) {
+    setHTML(el.chars, '<div class="kb mb-acts"><div class="kb-row"><span class="kb-key" style="width:300px" data-z="wact" data-i="1" data-action="kb.cancel">' + esc(T('Cancel')) + '</span>'
+      + '<span class="kb-key kb-ok" style="width:300px" data-z="wact" data-i="0" data-action="kb.ok">' + esc(wifiOk(t)) + '</span></div></div>');
+    setHTML(el.acts, '<span class="kb-hints">' + (t.max ? '<span class="kb-count">' + esc(t.draft.length + ' / ' + t.max) + '</span>' : '') + '</span>');
+    mbInput(t, el.value.querySelector('.kb-field'), {
+      type: t.field === 'lturl' || t.field === 'ltguide' ? 'url' : 'text', cap: !WIFI_URLISH[t.field], value: t.draft, max: t.max || 400,
+      hint: t.draft ? '' : wifiDraftDisplay(t), enter: t.field === 'lturl' || t.field === 'ltguide' ? 'go' : 'done',
+      input: function (v) { t.draft = WIFI_URLISH[t.field] ? v.replace(/\s+/g, '') : v.replace(/^\s+/, ''); if (top() === t) render(); },
+      done: function () { wifiSave(t); },
+      back: function () { if (top() === t) pop(); }
+    });
   }
   /* The keyboard's action key: what this field does with the text. */
   function wifiOk(t) { return T(t.field === 'lturl' || t.field === 'ltguide' ? 'Add' : 'Save'); }
@@ -5415,6 +5483,7 @@
   /* The phone app: Live TV, or its settings while there is no playlist. */
   function liveOnlyOpen() { if (FI && FI.connected()) openLiveTv(); else openAppearance('livetv'); }
   function render() {
+    if (mbOwner && mbOwner.owner !== mbInputWanted()) mbInputOff();
     /* The phone app has no Home: what would go there puts the app in the background and opens Live TV again. */
     if (LIVE_ONLY && liveOnlyArmed && top().id === 'home') {
       liveOnlyArmed = false;
@@ -7760,6 +7829,7 @@
       rows = kbModel(t.kb, wifiOk(t));
       setHTML(el.title, T(t.field === 'ssid' ? 'Network name' : t.field === 'group' ? 'Group name' : t.field === 'swname' ? 'Name on Home' : t.field === 'calname' ? 'Calendar name' : t.field === 'ltname' ? 'Channel name' : t.field === 'lturl' ? 'Playlist or channel address' : t.field === 'ltguide' ? 'Programme guide address' : t.field === 'ltomdb' ? 'OMDb key' : t.field === 'lttab' || t.field === 'ltset' ? 'Group name' : t.field === 'bkpass' ? (t.bkmode === 'import' ? 'Pass-phrase of this backup' : 'Pass-phrase for this backup') : 'Password'));
       setHTML(el.value, '<span class="kb-field"><span class="kb-text' + (t.draft ? '' : ' is-hint') + '">' + esc(wifiDraftDisplay(t)) + '</span><span class="kb-caret"></span></span>');
+      if (LIVE_ONLY) { wifiPhone(t, el); return; }
       setHTML(el.chars, kbHtml(t.kb, rows, true, 96, 10));
       setHTML(el.acts, '<span class="kb-hints"><span><span class="remote-key">OK</span>' + esc(T('Type it')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Cancel')) + '</span>'
         + (t.max ? '<span class="kb-count">' + esc(t.draft.length + ' / ' + t.max) + '</span>' : '') + '</span>');
@@ -8022,6 +8092,12 @@
     /* The TV's own keyboard has the keys while its field is focused: Enter, Done (65376), Cancel (65385)
        and Back close it. */
     if (kbNativeOn()) { if (code === 13 || code === 65376 || code === 65385 || k === 'back') { ev.preventDefault(); kbNativeClose(); } return; }
+    /* The phone's keyboard types into the phone field; Enter does its action, Back its own. */
+    if (mbOwner && (ev.target === mbInputEl || document.activeElement === mbInputEl)) {
+      if (code === 13) { ev.preventDefault(); mbOwner.o.done(); render(); }
+      else if (k === 'back') { ev.preventDefault(); mbOwner.o.back(); render(); }
+      return;
+    }
     if (code === 9) { ev.preventDefault(); return; }
     if (!k || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     ev.preventDefault();
@@ -8197,6 +8273,8 @@
       if (top().id !== 'livetv' || !gr || gr.desc) return;
       gr.row = Math.floor(i / 1000); gr.t = gr.cells[i] || gr.t; gr.desc = { y: 0 }; render();
     },
+    /* Touch scrolling of Search's results, as listScroll. */
+    findScroll: function (dy) { return top().id === 'livetv' && !!lt.find && !lt.pick && ltFindSlide(dy); },
     /* A swipe sideways over the channel list: the next or the previous group. */
     group: function (d) {
       var gs;

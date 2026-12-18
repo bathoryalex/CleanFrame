@@ -14,7 +14,8 @@
    - dragging left or right moves between tabs, choices and the hours of the programme table;
    - the programme table goes the same way: no programme picked out, up and down with the finger, sideways
      half an hour a step; a tap acts on a programme (OK), a long press shows it whole (OK held);
-   - a long press on a channel opens its options (Right on the remote).
+   - a long press on a channel opens its options (Right on the remote);
+   - there is no keyboard on the screen: a field takes the phone's own (main.js mbInput), Search too.
    Home while Live TV plays shrinks it to a picture-in-picture window, where only the picture shows; it
    plays on there and stops when the window is closed (MainActivity). The app turns every way the device
    does; held upright, the stage is 1080 across (main.js fit).
@@ -50,6 +51,7 @@
   function zOf(el) { while (el && el.getAttribute) { if (el.getAttribute('data-z')) return el; el = el.parentNode; } return null; }
   function inUi(el) { while (el && el.classList) { if (el.classList.contains('mb-ui')) return true; el = el.parentNode; } return false; }
   function inChans(el) { var p = document.getElementById('ltvPanel'); return !!p && p.contains(el); }
+  function inFind(el) { var f = document.querySelector('.ltv-find.is-on'); return !!f && f.contains(el); }
   function inGrid(el) { var g = document.getElementById('ltvGrid'); return !!g && g.contains(el); }
   /* Half an hour in the programme table, on the screen: the gap between its first two times. */
   function halfHour() { var t = document.querySelectorAll('.ltg-ticks span'); return t.length > 1 ? Math.max(20, t[1].getBoundingClientRect().left - t[0].getBoundingClientRect().left) : COL * scale(); }
@@ -103,6 +105,12 @@
       + '@media (orientation:portrait){.mb-side{top:calc(42% + 128px);right:auto;left:50%;transform:translateX(-50%);flex-direction:row}.mb-ui.is-behind .mb-side{top:calc(42% + 168px)}}'
       + 'html.is-mobile,html.is-mobile body{background:#000;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}'
       + 'html.is-pip .stage>:not(.ltv),html.is-pip .ltv>:not(.ltv-screen){visibility:hidden!important}html.is-pip .mb-ui{display:none}'
+      /* No keyboard on the screen: the phone's own types into a real field over the one drawn (main.js
+         mbInput), whose text is the field's; Search lists what it finds right under its field. */
+      + 'html.is-mobile .kb-field .kb-text,html.is-mobile .kb-field .kb-caret,html.is-mobile .ltf-field .ltf-text{visibility:hidden}'
+      + 'html.is-mobile #mbInput::placeholder{color:rgba(246,241,231,.45);font-weight:400}'
+      + 'html.is-mobile .wifi-char-row .kb.mb-acts .kb-row{justify-content:center;gap:24px}html.is-mobile .kb.mb-acts .kb-key{font-size:30px}html.is-mobile .kb.mb-acts .kb-ok{background:#f3efe6;color:#15181a}'
+      + 'html.is-mobile .ltf-res{left:96px;right:96px;top:230px}html.is-mobile .ltf-note{display:none}'
       /* The phone app has no Home: never drawn, not even for the moment before Live TV opens. */
       + 'html.is-mobile .home,html.is-mobile .bg{visibility:hidden!important}'
       + 'html.is-mobile .ltv-hint,html.is-mobile .appearance-desc,html.is-mobile .kb-hints>span:not(.kb-count){display:none!important}'
@@ -112,6 +120,8 @@
       /* The channel list goes by touch: no row is picked out (a long press's options still mark theirs). */
       + 'html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-focus{background:none!important;box-shadow:none!important;opacity:.78}'
       + 'html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-focus .ltv-logo:not(.is-dark){background:rgba(255,255,255,.14)}'
+      /* … but the channel being watched is, as in the programme table. */
+      + 'html.is-mobile .ltv-chans .ltv-row.is-now,html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-now.is-focus{background:var(--lt-focus)!important;box-shadow:var(--lt-focus-edge)!important;opacity:1}'
       /* Nor in the programme table: a tap acts on a programme, a long press shows it whole. */
       + 'html.is-mobile .ltg-cell.is-focus{background:rgba(246,241,231,.08);box-shadow:none;opacity:1}html.is-mobile .ltg-cell.is-focus.is-live{background:rgba(246,241,231,.15)}html.is-mobile .ltg-cell.is-focus.is-past{opacity:.5}'
       + 'html.is-mobile .ltg-row.is-focus .ltg-ch{background:none;opacity:.78}'
@@ -123,7 +133,7 @@
       + P + '.ltv-banner{left:32px;right:32px}' + P + '.ltv-bmain{flex-wrap:wrap;height:auto;padding:26px 0 22px;row-gap:18px}'
       + P + '.ltv-epg{flex:1 1 100%;margin-left:0;padding:16px 0 0;border-left:0;border-top:2px solid rgba(246,241,231,.08)}'
       + P + '.ltv-panel{width:100%}' + P + '.ltp-card{width:calc(100% - 64px)}' + P + '.ltv-alert{right:32px;width:calc(100% - 64px)}'
-      + P + '.ltf-side{left:40px;width:calc(100% - 80px)}' + P + '.ltf-res{left:40px;right:40px;top:740px}' + P + '.ltv-find{background:rgba(10,10,10,.96)}'
+      + P + '.ltf-side{left:40px;width:calc(100% - 80px)}' + P + '.ltf-res{left:40px;right:40px;top:200px}' + P + '.ltv-find{background:rgba(10,10,10,.96)}'
       + P + '.wifi-char-row .kb{zoom:.76}' + P + '.wifi-field-panel{padding:0 32px;box-sizing:border-box}'
       /* Recordings: the free space beside the title (not over the tabs), the tabs closer and onto a second
          row if they must, the list across the screen and its details card left out. */
@@ -258,7 +268,9 @@
       /* The programme table: up and down scroll it with the finger, sideways moves its hours. */
       start.grid = !start.picture && !start.list && inGrid(start.target) && !!window.HomeDeckLive && !!window.HomeDeckLive.gridScroll && window.HomeDeckLive.gridScroll(0) === true;
       if (start.grid) start.hour = halfHour();
-      if (start.list || start.grid) start.side = Math.abs(tp.clientX - start.x) > Math.abs(tp.clientY - start.y);
+      /* Search's results: up and down with the finger. */
+      start.find = !start.picture && !start.list && !start.grid && inFind(start.target) && !!window.HomeDeckLive && !!window.HomeDeckLive.findScroll && window.HomeDeckLive.findScroll(0) === true;
+      if (start.list || start.grid || start.find) start.side = Math.abs(tp.clientX - start.x) > Math.abs(tp.clientY - start.y);
     }
     moved = true; clearTimeout(longT);
     if (e.cancelable) e.preventDefault();
@@ -267,6 +279,7 @@
     if (start.page) { by(window.HomeDeckLive.scroll, (start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
     if (start.settings) return;
     if (start.list && !start.side) { by(window.HomeDeckLive.listScroll, (start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
+    if (start.find) { if (!start.side) by(window.HomeDeckLive.findScroll, (start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
     if (start.grid && !start.side) { by(window.HomeDeckLive.gridScroll, (start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
     if (start.grid) {
       while (Math.abs(tp.clientX - start.lx) >= start.hour) { window.HomeDeckLive.gridTime(tp.clientX < start.lx ? 1 : -1); start.lx += tp.clientX < start.lx ? -start.hour : start.hour; }
@@ -293,10 +306,10 @@
       quietUntil = Date.now() + 400;
       /* A flick runs on: the faster, the more rows, slowing down as it goes. */
       tr = start ? start.trail : null;
-      if (tr && tr.length > 1 && (start.page || ((start.list || start.grid) && !start.side))) {
+      if (tr && tr.length > 1 && (start.page || ((start.list || start.grid || start.find) && !start.side))) {
         v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);
-        if (Math.abs(v) > 0.25 && Date.now() - tr[tr.length - 1][1] < 80) glideOn(-v / scale(), start.page ? window.HomeDeckLive.scroll : start.grid ? window.HomeDeckLive.gridScroll : window.HomeDeckLive.listScroll);
-      } else if (start && (start.grid || start.list || start.settings)) {
+        if (Math.abs(v) > 0.25 && Date.now() - tr[tr.length - 1][1] < 80) glideOn(-v / scale(), start.page ? window.HomeDeckLive.scroll : start.grid ? window.HomeDeckLive.gridScroll : start.find ? window.HomeDeckLive.findScroll : window.HomeDeckLive.listScroll);
+      } else if (start && (start.grid || start.list || start.find || start.settings)) {
         /* Sideways over the table or the list: done as the finger went. */
       } else if (tr && tr.length > 1 && !start.picture) {
         v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);
