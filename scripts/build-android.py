@@ -32,6 +32,7 @@ DIST = ROOT / 'dist'
 # A WebView widens the page to fit the 1920 px stage before main.js scales it, and then scales it for
 # that width: the app shows zoomed in and runs off the screen. A fixed scale keeps the viewport the screen's.
 VIEWPORT = '<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no">'
+MOBILE_HEAD = '<style>.home,.bg{visibility:hidden!important}</style>'
 
 
 def version():
@@ -70,7 +71,12 @@ def www():
         shutil.rmtree(MOBILE_WWW)
     MOBILE_WWW.mkdir(parents=True)
     shutil.copyfile(PROJECT / 'web' / 'mobile.js', MOBILE_WWW / 'mobile.js')
-    (MOBILE_WWW / 'index.html').write_text(index.read_text().replace('<script src="android.js"></script>', '<script src="android.js"></script>\n<script src="mobile.js"></script>'))
+    # No Home in it, not even drawn for the moment before the scripts run (MOBILE_HEAD, in <head>).
+    mhtml = index.read_text()
+    if mhtml.count('</head>') != 1:
+        raise SystemExit('index.html: </head> not found once')
+    mhtml = mhtml.replace('</head>', MOBILE_HEAD + '\n</head>')
+    (MOBILE_WWW / 'index.html').write_text(mhtml.replace('<script src="android.js"></script>', '<script src="android.js"></script>\n<script src="mobile.js"></script>'))
 
 
 def keystore():

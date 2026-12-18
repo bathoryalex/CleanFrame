@@ -75,7 +75,7 @@ screen, no Home button service, landscape either way round. The TV app's own ent
 
 **Its own branch.** The phone app lives on the `livetv-mobile` branch, as an app of its own. What Live TV
 gains in the TV app is merged into that branch, so the phone app has it too. Its build number
-(`android/mobile-build`) goes after the shared version: *0.80.46-m9*, version code 804609, so each build
+(`android/mobile-build`) goes after the shared version: *0.80.46-m10*, version code 804610, so each build
 installs over the last.
 
 - **Its own icon**, in the style of HomeDeck's (a cream outline over an amber line and a warm glow): a
@@ -84,7 +84,8 @@ installs over the last.
   `python3 scripts/make-livetv-icon.py` from `app/icon.png` into `android/app/src/mobile/res/`.
 - **Live TV only** (`window.HomeDeckMode = 'livetv'`, read by `main.js` as `LIVE_ONLY`): it starts in Live TV
   on the last channel, or on Live TV's settings while there is no playlist. There is no Home: Back where
-  Home would come puts the app in the background, and Live TV opens again when it comes back (from Back or
+  Home would come puts the app in the background (Home is never drawn: `build-android.py` hides it from
+  the page's `<head>`, before any script runs, so it does not show for a moment at the start), and Live TV opens again when it comes back (from Back or
   from the phone's home screen alike).
 - **Picture in picture.** Home while Live TV plays shrinks it to a window in a corner of the phone's
   screen (Android 8 and later): it plays on there, with only the picture showing (the page's overlays are
@@ -145,7 +146,9 @@ installs over the last.
   when the screen held upright is nearly square (an unfolded phone). On the 1080-wide stage what is laid
   out for 1920 is fitted in (`mobile.js`): the channel bar puts the programme on a line of its own, a
   channel's options open over the list's right side, Search puts its results under the keyboard, the
-  keyboards and dialogs are narrowed, and the controls' named buttons sit in a row under the middle ones.
+  keyboards and dialogs are narrowed, the controls' named buttons sit in a row under the middle ones, and
+  Recordings put the free space beside their title (not over the tabs), let the tabs take a second row
+  if they must, and leave out the details card beside the list.
   Settings, its lists, the keyboard, the channel list, the channel bar and the programme table fill it;
   a fold, an unfold or a turn (a resize) redraws them, and lays the picture out again. The picture keeps its
   own shape: Android's player is under the page and fits the whole screen (`NativePlayer.java`).

@@ -24,7 +24,8 @@ function mockBridge() {
   };
 }
 const VIEWPORT = /^VIEWPORT = '(.*)'$/m.exec(readFileSync(root + 'scripts/build-android.py', 'utf8'))[1];
-const mobile = html => html.replace(/<meta name="viewport"[^>]*>/, VIEWPORT)
+const MOBILE_HEAD = /^MOBILE_HEAD = '(.*)'$/m.exec(readFileSync(root + 'scripts/build-android.py', 'utf8'))[1];
+const mobile = html => html.replace(/<meta name="viewport"[^>]*>/, VIEWPORT).replace('</head>', MOBILE_HEAD + '\n</head>')
   .replace('<script src="fork.js"></script>', '<script src="android.js"></script>\n<script src="mobile.js"></script>\n<script src="fork.js"></script>');
 
 const preview = await openPreview();
@@ -44,15 +45,15 @@ try {
   const now = Date.now(), epgAsked = [];
   const xmltv = '<?xml version="1.0"?><tv>' + names.map((n, i) => '<channel id="' + ids[i].replace('@SD', '') + '"><display-name>' + n + '</display-name></channel>').join('')
     + names.map((n, i) => '<programme start="' + st8(now - 1800000) + '" stop="' + st8(now + 1800000) + '" channel="' + ids[i].replace('@SD', '') + '"><title>Sample show ' + (i + 1) + '</title></programme>').join('') + '</tv>';
-  await page.route('**/home/', async route => { const res = await route.fetch(); await route.fulfill({ response: res, body: mobile(await res.text()) }); });
-  await page.route('**/home/device.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/device.js', 'utf8') }));
-  await page.route('**/home/android.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/android.js', 'utf8') }));
-  await page.route('**/home/mobile.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/mobile.js', 'utf8') }));
-  await page.route('http://phone.example/**', route => route.request().url().endsWith('/list.m3u8') ? route.fulfill({ headers: H, contentType: 'text/plain', body: list })
+  await ctx.route('**/home/', async route => { const res = await route.fetch(); await route.fulfill({ response: res, body: mobile(await res.text()) }); });
+  await ctx.route('**/home/device.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/device.js', 'utf8') }));
+  await ctx.route('**/home/android.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/android.js', 'utf8') }));
+  await ctx.route('**/home/mobile.js', route => route.fulfill({ contentType: 'text/javascript', body: readFileSync(root + 'android/web/mobile.js', 'utf8') }));
+  await ctx.route('http://phone.example/**', route => route.request().url().endsWith('/list.m3u8') ? route.fulfill({ headers: H, contentType: 'text/plain', body: list })
     : route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\ns.ts\n' }));
   const omdbAsked = [];
-  await page.route('https://www.omdbapi.com/**', route => { omdbAsked.push(route.request().url()); return route.fulfill({ headers: H, contentType: 'application/json', body: JSON.stringify({ Response: 'True', Title: 'Sample', imdbID: 'tt0111161' }) }); });
-  await page.route('https://epgshare01.online/**', route => { epgAsked.push(route.request().url()); return route.fulfill({ headers: H, contentType: 'application/octet-stream', body: gzipSync(Buffer.from(xmltv)) }); });
+  await ctx.route('https://www.omdbapi.com/**', route => { omdbAsked.push(route.request().url()); return route.fulfill({ headers: H, contentType: 'application/json', body: JSON.stringify({ Response: 'True', Title: 'Sample', imdbID: 'tt0111161' }) }); });
+  await ctx.route('https://epgshare01.online/**', route => { epgAsked.push(route.request().url()); return route.fulfill({ headers: H, contentType: 'application/octet-stream', body: gzipSync(Buffer.from(xmltv)) }); });
   await page.addInitScript(mockBridge);
   await page.addInitScript(() => { window.__keys = []; document.addEventListener('keydown', e => window.__keys.push(e.keyCode), true); });
   const cdp = await ctx.newCDPSession(page);
@@ -315,6 +316,38 @@ try {
   await page.evaluate(() => HomeDeckLive.settings()); await page.waitForTimeout(800);
   check('In the settings it may not', await page.evaluate(() => { const a = __calls.filter(c => c[0] === 'pipAllow'); return a[a.length - 1][1] === false; }));
   check('The remote’s hints are left out', await page.evaluate(() => getComputedStyle(document.getElementById('ltvHint')).display === 'none'));
+  /* No Home in the phone app, not even for the moment before its scripts run: hidden from <head>. */
+  check('Home is never drawn in the phone app, hidden from the page’s head before any script', await page.evaluate(() => /\.home,\.bg\{visibility:hidden/.test(document.head.innerHTML) && getComputedStyle(document.querySelector('.home')).visibility === 'hidden'));
+  /* Recordings held upright, on a device with storage: the free space beside the title, not over the tabs. */
+  const rp = await ctx.newPage();
+  rp.on('pageerror', e => errors.push(String(e)));
+  await rp.setViewportSize({ width: 412, height: 915 });
+  await rp.addInitScript(mockBridge);
+  await rp.addInitScript(() => {
+    const files = {}, enc = t => btoa(unescape(encodeURIComponent(t)));
+    Object.assign(window.HomeDeckAndroid, {
+      fsStorages: () => JSON.stringify([{ label: 'Box storage', type: 'EXTERNAL', state: 'MOUNTED', free: 12e9, total: 64e9 }]),
+      fsOp: (name, args, id) => { const a = JSON.parse(args); let v = '';
+        if (name === 'b64') files[a.path] = a.append && files[a.path] ? btoa(atob(files[a.path]) + atob(a.data)) : a.data;
+        else if (name === 'text') files[a.path] = enc(a.text);
+        else if (name === 'read') v = files[a.path] || '';
+        else if (name === 'size') v = String(files[a.path] ? atob(files[a.path]).length : 0);
+        else if (name === 'del') delete files[a.path];
+        else if (name === 'move') { files[a.to] = files[a.from]; delete files[a.from]; }
+        setTimeout(() => window.HomeDeckIO && HomeDeckIO.done(id, null, v), 5); }
+    });
+  });
+  await rp.goto(preview.baseURL + '/home/');
+  await rp.waitForFunction(() => window.HomeDeckLive && HomeDeckLive.state().view === 'livetv', null, { timeout: 15000 });
+  await rp.waitForTimeout(800);
+  await rp.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 13 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 13 }); document.dispatchEvent(u); });
+  await rp.waitForTimeout(400);
+  await rp.evaluate(() => document.querySelector('[data-z="ltrecbtn"]').click());
+  await rp.waitForFunction(() => !!document.querySelector('.lrv-space svg'), null, { timeout: 8000 }).catch(() => {});
+  await rp.screenshot({ path: root + '.local/qa/mobile-upright-recordings.png' });
+  const rv = await rp.evaluate(() => { const box = e => e.getBoundingClientRect(), sp = document.querySelector('.lrv-space'), tabs = [...document.querySelectorAll('.lrv-tab')], over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return { space: !!(sp && sp.querySelector('svg')), hits: sp ? tabs.filter(t => over(box(t), box(sp))).length : -1, out: [...document.querySelectorAll('.lrv-head, .lrv-head *, .lrv-tab, .lrv-list')].filter(e => { const r = box(e); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map(e => e.className.baseVal !== undefined ? e.className.baseVal : e.className) }; });
+  check('Upright, Recordings show the free space beside the title, over none of the tabs, and nothing sticks out', rv.space && rv.hits === 0 && !rv.out.length, rv);
   check('No page errors', !errors.length, errors);
   await ctx.close();
 } finally {

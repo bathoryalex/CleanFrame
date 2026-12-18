@@ -103,6 +103,8 @@
       + '@media (orientation:portrait){.mb-side{top:calc(42% + 128px);right:auto;left:50%;transform:translateX(-50%);flex-direction:row}.mb-ui.is-behind .mb-side{top:calc(42% + 168px)}}'
       + 'html.is-mobile,html.is-mobile body{background:#000;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}'
       + 'html.is-pip .stage>:not(.ltv),html.is-pip .ltv>:not(.ltv-screen){visibility:hidden!important}html.is-pip .mb-ui{display:none}'
+      /* The phone app has no Home: never drawn, not even for the moment before Live TV opens. */
+      + 'html.is-mobile .home,html.is-mobile .bg{visibility:hidden!important}'
       + 'html.is-mobile .ltv-hint,html.is-mobile .appearance-desc,html.is-mobile .kb-hints>span:not(.kb-count){display:none!important}'
       /* Settings, lists and the keyboard on a stage shaped like the screen (main.js fit, LIVE_ONLY). */
       + FILL.map(function (s) { return 'html.is-mobile .stage.is-wide ' + s + ',html.is-mobile .stage.is-tall ' + s; }).join(',') + '{width:100%!important;height:100%!important}'
@@ -123,6 +125,11 @@
       + P + '.ltv-panel{width:100%}' + P + '.ltp-card{width:calc(100% - 64px)}' + P + '.ltv-alert{right:32px;width:calc(100% - 64px)}'
       + P + '.ltf-side{left:40px;width:calc(100% - 80px)}' + P + '.ltf-res{left:40px;right:40px;top:740px}' + P + '.ltv-find{background:rgba(10,10,10,.96)}'
       + P + '.wifi-char-row .kb{zoom:.76}' + P + '.wifi-field-panel{padding:0 32px;box-sizing:border-box}'
+      /* Recordings: the free space beside the title (not over the tabs), the tabs closer and onto a second
+         row if they must, the list across the screen and its details card left out. */
+      + P + '.lrv-head{left:32px;right:32px}' + P + '.lrv-head>.lrv-space{position:static;margin-left:auto}' + P + '.lrv-space .lrs-copy span{display:none}'
+      + P + '.lrv-tabs{left:32px;right:32px;flex-wrap:wrap;gap:10px}' + P + '.lrv-tab{padding:0 14px 0 20px;font-size:24px}'
+      + P + '.lrv-list{left:32px;width:auto;right:32px;top:372px}' + P + '.lrv-side{display:none}' + P + '.lrv-foot{left:32px;right:32px}'
       + P + '.ltg-info{right:96px}' + P + '.ltv.has-grid .ltv-clock{display:none}' + P + '.ltg-desc{-webkit-line-clamp:3}'
       + 'html.is-mobile .appearance.is-metro.settings-v2.no-preview .appearance-rows,html.is-mobile .look-metro .alexa-list{width:calc(100% - 264px)!important}'
       + 'html.is-mobile .look-metro .alexa-pick .s-sub{max-width:calc(100% - 264px)}';
