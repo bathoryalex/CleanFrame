@@ -3541,6 +3541,8 @@
     },
     point: function (t, z, i) {
       if (z === 'ltpick') { lt.pick.i = i; ltPickKey('ok'); }
+      /* A tab of Recordings, tapped (the phone app; ◀ ▶ on the remote). */
+      else if (z === 'ltrecs' && lt.pick && lt.pick.kind === 'recs' && LT_REC_CATS[i]) { var pk = lt.pick; pk.pos[pk.cat] = pk.i; pk.cat = LT_REC_CATS[i]; pk.opts = ltRecsOf(pk.cat); pk.i = pk.pos[pk.cat] || 0; pk.ly = 0; }
       else if (z === 'ltgroup') { lt.ly = null; lt.g = i; lt.i = Math.max(0, ltPos(ltGroups()[i].list, lt.now)); lt.col = ltGroups()[i].list.length ? 'channels' : 'tabs'; lt.menu = null; }
       else if (z === 'ltch' && lt.multi) { ltMultiToggle(i); }
       else if (z === 'ltmulti') ltMultiDo(i);
@@ -4287,6 +4289,22 @@
       + (d ? '<p class="lrv-desc">' + esc(d) + '</p>' : '') + '</div>';
   }
   function ltRenderRecs(pk) { setHTML(ltPickEl, ltRecsHtml(pk)); }
+  /* The phone app's Recordings move by dy stage pixels under the finger; false where there is nothing to move. */
+  function ltRecsSlide(dy) {
+    var pk = lt.pick, list = ltPickEl && ltPickEl.querySelector('.lrv-list'), slide = list && list.firstChild, sr, k, top, view, max, before, foot;
+    if (!pk || pk.kind !== 'recs' || !slide || !slide.classList || !slide.classList.contains('lrv-slide')) return false;
+    sr = stage.getBoundingClientRect(); k = (sr.height / stageH) || 1;
+    top = (list.getBoundingClientRect().top - sr.top) / k;
+    /* Down to the note at the bottom: laid out for a wide screen it stands where it is; held upright it
+       follows the list, which leaves it room. */
+    foot = ltPickEl.querySelector('.lrv-foot');
+    view = Math.max(160, ltNarrow() || !foot ? stageH - top - 130 : (foot.getBoundingClientRect().top - sr.top) / k - top - 20);
+    list.style.height = view + 'px'; list.style.overflow = 'hidden';
+    max = Math.max(0, slide.offsetHeight - view);
+    before = pk.ly || 0; pk.ly = clamp(before + dy, 0, max);
+    slide.style.transform = 'translate3d(0,' + (-pk.ly) + 'px,0)';
+    return dy ? pk.ly !== before : max > 0;
+  }
   /* How full the drive is (0.80.31): a ring in Recordings' head, the recordings red, the rest of what is
      used grey, the free part empty; asked for when Recordings opens and every half minute while it is open. */
   var ltSpace = null, ltSpaceAt = 0;
@@ -4316,9 +4334,11 @@
     all.forEach(function (x) { if (x.kind === 'done') { made++; bytes += x.bytes || 0; } });
     LT_REC_CATS.forEach(function (cat) {
       var n = ltRecsOf(cat).length, live = cat === 'plan' && all.some(function (x) { return x.kind === 'rec'; });
-      tabs += '<span class="lrv-tab' + (cat === pk.cat ? ' is-sel' : '') + (live ? ' is-live' : '') + '" data-z="ltrecs" data-cat="' + cat + '">' + ltRecIcon(cat) + '<span class="lrv-tname">' + esc(T({ done: 'Finished', plan: 'Scheduled', series: 'Series', failed: 'Not recorded' }[cat])) + '</span><i>' + n + '</i></span>';
+      tabs += '<span class="lrv-tab' + (cat === pk.cat ? ' is-sel' : '') + (live ? ' is-live' : '') + '" data-z="ltrecs" data-i="' + LT_REC_CATS.indexOf(cat) + '" data-cat="' + cat + '">' + ltRecIcon(cat) + '<span class="lrv-tname">' + esc(T({ done: 'Finished', plan: 'Scheduled', series: 'Series', failed: 'Not recorded' }[cat])) + '</span><i>' + n + '</i></span>';
     });
     first = clamp(pk.i - Math.floor(rows / 2), 0, Math.max(0, pk.opts.length - rows));
+    /* The phone app: all of them, on a layer the finger slides (pk.ly; ltRecsSlide). */
+    if (LIVE_ONLY) { first = 0; rows = pk.opts.length; }
     for (i = first; i < Math.min(pk.opts.length, first + rows); i++) {
       o = pk.opts[i];
       html += '<div class="lrv-row is-' + o.kind + (o.rec ? ' is-rec' : '') + (i === pk.i ? ' is-focus' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.recs.' + i + '">' + ltRecDate(o)
@@ -4327,7 +4347,7 @@
     return ('<div class="lrv"><div class="lrv-head"><span class="lrv-ico">' + LT_ICON.rec + '</span><div><h1>' + esc(T('Recordings')) + '</h1><p>' + esc(T(BOX ? SHIFT.status().drive || 'Box storage' : 'USB drive') + ' · ' + T('{0} recordings', made) + (bytes ? ' · ' + ltRecSize(bytes) : '')) + '</p></div>'
       + ltSpaceHtml(bytes) + (pk.opts.length ? '<span class="lrv-count">' + esc(T('{0} of {1}', pk.i + 1, pk.opts.length)) + '</span>' : '') + '</div>'
       + '<div class="lrv-tabs">' + tabs + '</div>'
-      + '<div class="lrv-list">' + (html || '<p class="lrv-empty">' + esc(T({ done: 'Nothing recorded yet. In the programme table, OK on a programme to come records it.', plan: 'No recording is planned. In the programme table, OK on a programme to come records it.', series: 'No series is recorded. In the programme table, OK on a programme: Record every episode.', failed: 'Every recording was made.' }[pk.cat])) + '</p>') + '</div>'
+      + '<div class="lrv-list">' + (html && LIVE_ONLY ? '<div class="lrv-slide" style="will-change:transform">' + html + '</div>' : html || '<p class="lrv-empty">' + esc(T({ done: 'Nothing recorded yet. In the programme table, OK on a programme to come records it.', plan: 'No recording is planned. In the programme table, OK on a programme to come records it.', series: 'No series is recorded. In the programme table, OK on a programme: Record every episode.', failed: 'Every recording was made.' }[pk.cat])) + '</p>') + '</div>'
       + '<div class="lrv-side">' + (pk.opts[pk.i] ? ltRecDetail(pk.opts[pk.i]) : '') + '</div>'
       + '<p class="lrv-foot">' + esc(T(TB('Recordings go to the USB drive while HomeDeck runs, also in the background. HomeDeck asks the TV to start it for a recording.', 'Recordings go to a USB drive or the box’s storage while HomeDeck runs, also in the background. HomeDeck asks the box to start it for a recording.'))) + '</p></div>');
   }
@@ -5933,7 +5953,9 @@
     if (p.kind === 'audio') { ltRenderAudioPick(p); return; }
     if (p.kind === 'prog' || p.kind === 'recs' || p.kind === 'recact') {
       if (p.kind === 'prog') ltRenderProgOpts(p); else if (p.kind === 'recs') ltRenderRecs(p); else ltRenderRecAct(p);
-      ltPickEl._on = true; ltPickEl.className = 'ltv-pick is-on' + (p.kind === 'prog' ? ' is-top' : p.kind === 'recs' || p.kind === 'recact' ? ' is-full' : ''); return;
+      ltPickEl._on = true; ltPickEl.className = 'ltv-pick is-on' + (p.kind === 'prog' ? ' is-top' : p.kind === 'recs' || p.kind === 'recact' ? ' is-full' : '');
+      if (LIVE_ONLY && p.kind === 'recs') ltRecsSlide(0);
+      return;
     }
     c = FI.channel(p.n); cur = FI.pairedGuide(p.n);
     p.i = clamp(p.i, 0, p.opts.length - 1);
@@ -8379,6 +8401,8 @@
       if (top().id !== 'livetv' || !gr || gr.desc) return;
       gr.row = Math.floor(i / 1000); gr.t = gr.cells[i] || gr.t; gr.desc = { y: 0 }; render();
     },
+    /* Touch scrolling of Recordings, as listScroll. */
+    recsScroll: function (dy) { return top().id === 'livetv' && !!lt.pick && lt.pick.kind === 'recs' && ltRecsSlide(dy); },
     /* Touch scrolling of Search's results, as listScroll. */
     findScroll: function (dy) { return top().id === 'livetv' && !!lt.find && !lt.pick && ltFindSlide(dy); },
     /* A swipe sideways over the channel list: the next or the previous group. */

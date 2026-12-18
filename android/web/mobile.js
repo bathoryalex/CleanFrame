@@ -54,6 +54,7 @@
   function zOf(el) { while (el && el.getAttribute) { if (el.getAttribute('data-z')) return el; el = el.parentNode; } return null; }
   function inUi(el) { while (el && el.classList) { if (el.classList.contains('mb-ui')) return true; el = el.parentNode; } return false; }
   function inChans(el) { var p = document.getElementById('ltvPanel'); return !!p && p.contains(el); }
+  function inPick(el) { var p = document.getElementById('ltvPick'); return !!p && p.contains(el); }
   function inFind(el) { var f = document.querySelector('.ltv-find.is-on'); return !!f && f.contains(el); }
   function inGrid(el) { var g = document.getElementById('ltvGrid'); return !!g && g.contains(el); }
   /* Half an hour in the programme table, on the screen: the gap between its first two times. */
@@ -161,9 +162,17 @@
       + P + '.wifi-char-row .kb{zoom:.76}' + P + '.wifi-field-panel{padding:0 32px;box-sizing:border-box}'
       /* Recordings: the free space beside the title (not over the tabs), the tabs closer and onto a second
          row if they must, the list across the screen and its details card left out. */
-      + P + '.lrv-head{left:32px;right:32px}' + P + '.lrv-head>.lrv-space{position:static;margin-left:auto}' + P + '.lrv-space .lrs-copy span{display:none}'
-      + P + '.lrv-tabs{left:32px;right:32px;flex-wrap:wrap;gap:10px}' + P + '.lrv-tab{padding:0 14px 0 20px;font-size:24px}'
-      + P + '.lrv-list{left:32px;width:auto;right:32px;top:372px}' + P + '.lrv-side{display:none}' + P + '.lrv-foot{left:32px;right:32px}'
+      /* Recordings held upright: one under the other (the title, the free space, the tabs, the list, the
+         note at the bottom), not laid out for a wide screen; no details card. */
+      + P + '.lrv{display:flex;flex-direction:column;gap:20px;padding:40px 32px 28px;box-sizing:border-box}'
+      + P + '.lrv-head,' + P + '.lrv-tabs,' + P + '.lrv-list,' + P + '.lrv-foot{position:relative!important;left:auto!important;right:auto!important;top:auto!important;width:auto!important}'
+      + P + '.lrv-head{flex-wrap:wrap;row-gap:14px;gap:22px}' + P + '.lrv-head p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+      + P + '.lrv-head>.lrv-space{position:static;flex-basis:100%;margin-left:0;justify-content:flex-start;text-align:left;max-width:none}' + P + '.lrv-space .lrs-copy span{display:none}'
+      + P + '.lrv-tabs{flex-wrap:wrap;gap:10px}' + P + '.lrv-tab{padding:0 14px 0 20px;font-size:24px}'
+      + P + '.lrv-list{flex:none}' + P + '.lrv-side{display:none}' + P + '.lrv-foot{margin-top:auto}'
+      /* Recordings by touch: no row picked out (a tap opens one's options), no count of where the focus is. */
+      + 'html.is-mobile .lrv-row.is-focus{background:rgba(246,241,231,.045);box-shadow:none}html.is-mobile .lrv-count{display:none}'
+      + 'html.is-mobile .lrv-side{display:none}html.is-mobile .lrv-list{width:auto;right:96px}'
       /* … on a stage 860 across (a quarter larger than 1080): narrower margins, the programme table's channel
          column 250 (main.js ltL, ltgCh). */
       + P + '.ltv-panel{padding-left:32px}' + P + '.ltv-col{width:calc(100% - 32px)}' + P + '.ltv-findbtn{left:32px}' + P + '.ltv-recbtn{left:104px}'
@@ -361,9 +370,11 @@
       /* The programme table: up and down scroll it with the finger, sideways moves its hours. */
       start.grid = !start.picture && !start.list && inGrid(start.target) && !!window.HomeDeckLive && !!window.HomeDeckLive.gridScroll && window.HomeDeckLive.gridScroll(0) === true;
       if (start.grid) start.hour = halfHour();
+      /* Recordings: up and down with the finger. */
+      start.recs = !start.picture && !start.list && !start.grid && inPick(start.target) && !!window.HomeDeckLive && !!window.HomeDeckLive.recsScroll && window.HomeDeckLive.recsScroll(0) === true;
       /* Search's results: up and down with the finger. */
       start.find = !start.picture && !start.list && !start.grid && inFind(start.target) && !!window.HomeDeckLive && !!window.HomeDeckLive.findScroll && window.HomeDeckLive.findScroll(0) === true;
-      if (start.list || start.grid || start.find) start.side = Math.abs(tp.clientX - start.x) > Math.abs(tp.clientY - start.y);
+      if (start.list || start.grid || start.find || start.recs) start.side = Math.abs(tp.clientX - start.x) > Math.abs(tp.clientY - start.y);
     }
     moved = true; clearTimeout(longT);
     if (e.cancelable) e.preventDefault();
@@ -372,6 +383,7 @@
     if (start.page) { by(window.HomeDeckLive.scroll, (start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
     if (start.settings) return;
     if (start.list && !start.side) { by(window.HomeDeckLive.listScroll, (start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
+    if (start.recs) { if (!start.side) by(window.HomeDeckLive.recsScroll, (start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
     if (start.find) { if (!start.side) by(window.HomeDeckLive.findScroll, (start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
     if (start.grid && !start.side) { by(window.HomeDeckLive.gridScroll, (start.ly - tp.clientY) / s); start.ly = tp.clientY; return; }
     if (start.grid) {
@@ -399,10 +411,10 @@
       quietUntil = Date.now() + 400;
       /* A flick runs on: the faster, the more rows, slowing down as it goes. */
       tr = start ? start.trail : null;
-      if (tr && tr.length > 1 && (start.page || ((start.list || start.grid || start.find) && !start.side))) {
+      if (tr && tr.length > 1 && (start.page || ((start.list || start.grid || start.find || start.recs) && !start.side))) {
         v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);
-        if (Math.abs(v) > 0.25 && Date.now() - tr[tr.length - 1][1] < 80) glideOn(-v / scale(), start.page ? window.HomeDeckLive.scroll : start.grid ? window.HomeDeckLive.gridScroll : start.find ? window.HomeDeckLive.findScroll : window.HomeDeckLive.listScroll);
-      } else if (start && (start.grid || start.list || start.find || start.settings)) {
+        if (Math.abs(v) > 0.25 && Date.now() - tr[tr.length - 1][1] < 80) glideOn(-v / scale(), start.page ? window.HomeDeckLive.scroll : start.grid ? window.HomeDeckLive.gridScroll : start.find ? window.HomeDeckLive.findScroll : start.recs ? window.HomeDeckLive.recsScroll : window.HomeDeckLive.listScroll);
+      } else if (start && (start.grid || start.list || start.find || start.recs || start.settings)) {
         /* Sideways over the table or the list: done as the finger went. */
       } else if (tr && tr.length > 1 && !start.picture) {
         v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);

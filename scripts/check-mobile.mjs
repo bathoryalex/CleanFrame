@@ -472,6 +472,22 @@ try {
   const rv = await rp.evaluate(() => { const box = e => e.getBoundingClientRect(), sp = document.querySelector('.lrv-space'), tabs = [...document.querySelectorAll('.lrv-tab')], over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
     return { space: !!(sp && sp.querySelector('svg')), hits: sp ? tabs.filter(t => over(box(t), box(sp))).length : -1, out: [...document.querySelectorAll('.lrv-head, .lrv-head *, .lrv-tab, .lrv-list')].filter(e => { const r = box(e); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map(e => e.className.baseVal !== undefined ? e.className.baseVal : e.className) }; });
   check('Upright, Recordings show the free space beside the title, over none of the tabs, and nothing sticks out', rv.space && rv.hits === 0 && !rv.out.length, rv);
+  /* Recordings by touch: a tab is tapped, the list scrolls with the finger, no row picked out. */
+  await rp.evaluate(() => { const now = Date.now(), items = Array.from({ length: 16 }, (_, i) => ({ id: 'r' + i, kind: 'done', t: 'A sample programme ' + (i + 1), c: 'Sample', s: now - (i + 1) * 3600000, e: now - (i + 1) * 3600000 + 1800000, bytes: 13e6, u: 'http://x/' + i, secs: 1800 })); FrameRecord.list = () => items; });
+  const tabAt = async cat => rp.evaluate(c => { const r = document.querySelector('.lrv-tab[data-cat="' + c + '"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, cat);
+  let ta = await tabAt('plan'); await rp.touchscreen.tap(ta[0], ta[1]); await rp.waitForTimeout(400);
+  const selPlan = await rp.evaluate(() => (document.querySelector('.lrv-tab.is-sel') || {}).getAttribute('data-cat'));
+  ta = await tabAt('done'); await rp.touchscreen.tap(ta[0], ta[1]); await rp.waitForTimeout(400);
+  const rr = await rp.evaluate(() => { const f = document.querySelector('.lrv-row.is-focus'); return { sel: document.querySelector('.lrv-tab.is-sel').getAttribute('data-cat'), rows: document.querySelectorAll('.lrv-row').length, lit: f ? getComputedStyle(f).boxShadow : 'none', count: getComputedStyle(document.querySelector('.lrv-count') || document.body).display }; });
+  const recY = () => rp.evaluate(() => { const m = /translate3d\(0(?:px)?,\s*(-?[\d.]+)px/.exec((document.querySelector('.lrv-slide') || { style: {} }).style.transform || ''); return m ? -m[1] : 0; });
+  const lc = await rp.evaluate(() => { const r = document.querySelector('.lrv-list').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+  const recY0 = await recY();
+  const cdp2 = await ctx.newCDPSession(rp);
+  await cdp2.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: lc[0], y: lc[1] + 80 }] });
+  for (let i = 1; i <= 8; i++) await cdp2.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: lc[0], y: lc[1] + 80 - 160 * i / 8 }] });
+  await rp.waitForTimeout(200); await cdp2.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await rp.waitForTimeout(400);
+  const recY1 = await recY();
+  check('Recordings by touch: a tab is tapped, all of them are listed with no row picked out, and the list scrolls with the finger', selPlan === 'plan' && rr.sel === 'done' && rr.rows === 16 && rr.lit === 'none' && recY1 > recY0 + 100, [selPlan, rr, recY0, recY1]);
   check('No page errors', !errors.length, errors);
   await ctx.close();
 } finally {
