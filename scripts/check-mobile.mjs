@@ -329,7 +329,13 @@ try {
   /* Size (Settings → Live TV): like a computer's display scaling, kept on the device. */
   await page.evaluate(() => HomeDeckLive.settings()); await page.waitForTimeout(500);
   const sz0 = await page.evaluate(() => ({ row: (document.querySelector('[data-action="livetv.scale"]') || {}).textContent || '', w: document.getElementById('stage').offsetWidth }));
+  /* What the rows are drawn from (each time a value changes) must have no row picked out: the old way drew
+     it picked out and took it off at once, after the screen had measured it white (a flash). */
+  await page.evaluate(() => { window.__lit = 0; const el = document.getElementById('appearanceRows'), d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+    Object.defineProperty(el, 'innerHTML', { configurable: true, get() { return d.get.call(this); }, set(v) { if (/class="[^"]*\bset-row\b[^"]*\bis-focus\b/.test(v)) window.__lit++; d.set.call(this, v); } }); });
   for (let i = 0; i < 3; i++) { await page.evaluate(() => ShoreQA.activate('livetv.scale')); await page.waitForTimeout(300); }
+  const litRows = await page.evaluate(() => { delete document.getElementById('appearanceRows').innerHTML; return window.__lit; });
+  check('Drawn again (a value changes), no Settings row is picked out even for a moment (it flashed white)', litRows === 0, litRows);
   const sz1 = await page.evaluate(() => ({ row: (document.querySelector('[data-action="livetv.scale"]') || {}).textContent || '', w: document.getElementById('stage').offsetWidth, kept: localStorage.getItem('homedeck.mobile.scale'), zoom: document.querySelector('.mb-ui').style.zoom }));
   check('Settings → Live TV → Size steps 100 → 110 → 125 → 140%: the stage that much smaller, so all is larger, kept on the device', /^Size/.test(sz0.row) && /100%$/.test(sz0.row) && /140%$/.test(sz1.row) && sz0.w === 860 && sz1.w === Math.round(860 / 1.4) && sz1.kept === '140' && sz1.zoom === '1.15', [sz0, sz1]);
   const so = await within('#appearance .set-row, #appearance .set-card');

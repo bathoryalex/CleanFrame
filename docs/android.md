@@ -80,7 +80,7 @@ then it lived on the `livetv-mobile` branch). What is the phone's alone stays ou
 parts (picture in picture, `AudioService`) are switched on only by its manifest and `mobile.js`. Both
 `npm run check:browser` (the TV) and `npm run check:mobile` (the phone) are run for a change to either.
 Its build number (`android/mobile-build`, from 1 again with each new shared version) goes after the
-shared version: *0.80.47-m8*, version code 804708, so each build installs over the last.
+shared version: *0.80.47-m9*, version code 804709, so each build installs over the last.
 
 - **Its own icon**, in the style of HomeDeck's (a cream outline over an amber line and a warm glow): a
   television with rabbit ears, a play mark in the amber on its screen, the amber line its stand. An adaptive icon (Android 8 and later: the launcher's own shape, no white frame; a
@@ -151,7 +151,8 @@ shared version: *0.80.47-m8*, version code 804708, so each build installs over t
   - the list and the table draw the rows in view and ten more each way on a layer of their own that slides
     (a transform, no new layout), drawn afresh only near its ends; the finger's moves are added up and
     applied once a frame (`requestAnimationFrame`), so a 120 Hz screen gets no half-drawn steps;
-  - Settings pick out no row (an open choice list still shows; the focused row is marked `is-at`), and a
+  - Settings pick out no row (an open choice list still shows; the focused row is drawn marked `is-at`, never
+    `is-focus` for a moment, which made the head card flash white), and a
     drag there only scrolls the page, or does nothing when it all fits: it never moves a focus;
   - a touch's moves and its end are taken on the row it began on as well, since a list draws its rows afresh
     as it scrolls and a touch whose row has left the page no longer reaches the document;

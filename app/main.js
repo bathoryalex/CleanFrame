@@ -7279,7 +7279,9 @@
     function command(item, inner, cls) {
       var applied = item.axis && S.c[item.axis] === item.value;
       var loading = !!(item.axis && S.pending && S.pending.target[item.axis] === item.value && S.pending.row === item.axis);
-      return '<button type="button" tabindex="-1" class="setting-choice' + (cls ? ' ' + cls : '') + (t.f.action === item.action && !t.drop ? ' is-focus' : '') + (item.disabled ? ' is-disabled' : '') + (applied ? ' is-applied' : '') + (loading ? ' is-loading' : '') + '"'
+      /* The phone app picks out no row: the focused one is only marked (is-at), from the start, so it never
+         shows white for a moment when a row's count changes and the rows are drawn again. */
+      return '<button type="button" tabindex="-1" class="setting-choice' + (cls ? ' ' + cls : '') + (t.f.action === item.action && !t.drop ? (LIVE_ONLY ? ' is-at' : ' is-focus') : '') + (item.disabled ? ' is-disabled' : '') + (applied ? ' is-applied' : '') + (loading ? ' is-loading' : '') + '"'
         + (item.axis ? ' role="radio" aria-checked="' + !!applied + '"' : '') + ' aria-label="' + esc(item.axis && item.value === 'both' ? T('Icons and text') : item.label) + '" aria-disabled="' + !!item.disabled + '" aria-busy="' + loading + '"'
         + ' data-z="detail" data-i="0" data-id="' + item.action + '" data-action="' + item.action + '">' + inner
         + (item.axis ? '<span class="setting-tick" aria-hidden="true">' + (applied ? icon('check') : '') + '</span>' : '') + '</button>';
@@ -7287,9 +7289,6 @@
     setHTML(appearanceBack, command({ action: 'settings.back', label: backLabel(t) }, icon('left') + '<span>' + backLabel(t) + '</span>', 'setting-back'));
     setHTML(appearanceRows, detailCardsHtml(t, command));
     placeDetailRows();
-    /* The phone app is worked by touch: no row is picked out (an open choice list still shows). The
-       focused row keeps a mark of its own (is-at) for scrolling to it. */
-    if (LIVE_ONLY) Array.prototype.forEach.call(appearanceRows.querySelectorAll('.set-row.is-focus'), function (r) { if (!r.closest || !r.closest('.set-select-wrap.is-open')) { r.classList.remove('is-focus'); r.classList.add('is-at'); } });
     /* An inline list on top of this page (0.80.44) takes the panel; the page stays behind it. */
     live = top() !== t && top().inline ? top() : null;
     if (live) appearanceEl.className += ' is-behind';
