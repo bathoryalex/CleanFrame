@@ -80,7 +80,7 @@ then it lived on the `livetv-mobile` branch). What is the phone's alone stays ou
 parts (picture in picture, `AudioService`) are switched on only by its manifest and `mobile.js`. Both
 `npm run check:browser` (the TV) and `npm run check:mobile` (the phone) are run for a change to either.
 Its build number (`android/mobile-build`, from 1 again with each new shared version) goes after the
-shared version: *0.80.47-m1*, version code 804701, so each build installs over the last.
+shared version: *0.80.47-m2*, version code 804702, so each build installs over the last.
 
 - **Its own icon**, in the style of HomeDeck's (a cream outline over an amber line and a warm glow): a
   television with rabbit ears, a play mark in the amber on its screen, the amber line its stand. An adaptive icon (Android 8 and later: the launcher's own shape, no white frame; a
@@ -167,9 +167,11 @@ shared version: *0.80.47-m1*, version code 804701, so each build installs over t
 - **Everything takes the screen's shape.** The stage is shaped like the screen (`main.js` `fit()`): wider
   than 16:9 on a phone held sideways (`stage.is-wide`; 1080 high, 2400 wide on a 20:9 phone), taller on a
   tablet or an unfolded phone (`stage.is-tall`; 1920 wide, about 1730 high on a nearly square inner screen),
-  1080 wide held upright (`stage.is-portrait`; about 2400 high on a 20:9 phone), but 1920 wide and taller
-  when the screen held upright is nearly square (an unfolded phone). On the 1080-wide stage what is laid
-  out for 1920 is fitted in (`mobile.js`): the channel bar puts the programme on a line of its own, a
+  860 wide held upright (`stage.is-portrait`, `PORTRAIT_W`; about 1900 high on a 20:9 phone, everything a
+  quarter larger than on a 1080-wide stage, so it reads on a folded phone), but 1920 wide and taller when
+  the screen held upright is nearly square (an unfolded phone). On the narrow stage what is laid out for
+  1920 is fitted in (`mobile.js`; `ltL`, `ltgCh` in `main.js`): margins of 32 instead of 96, the programme
+  table's channel column 250 wide with a smaller logo and no number, the channel bar puts the programme on a line of its own, a
   channel's options open over the list's right side, Search puts its results under the keyboard, the
   keyboards and dialogs are narrowed, the controls' named buttons sit in a row under the middle ones, and
   Recordings put the free space beside their title (not over the tabs), let the tabs take a second row

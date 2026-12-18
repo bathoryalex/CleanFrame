@@ -153,7 +153,12 @@
       + P + '.lrv-head{left:32px;right:32px}' + P + '.lrv-head>.lrv-space{position:static;margin-left:auto}' + P + '.lrv-space .lrs-copy span{display:none}'
       + P + '.lrv-tabs{left:32px;right:32px;flex-wrap:wrap;gap:10px}' + P + '.lrv-tab{padding:0 14px 0 20px;font-size:24px}'
       + P + '.lrv-list{left:32px;width:auto;right:32px;top:372px}' + P + '.lrv-side{display:none}' + P + '.lrv-foot{left:32px;right:32px}'
-      + P + '.ltg-info{right:96px}' + P + '.ltv.has-grid .ltv-clock{display:none}' + P + '.ltg-desc{-webkit-line-clamp:3}'
+      /* … on a stage 860 across (a quarter larger than 1080): narrower margins, the programme table's channel
+         column 250 (main.js ltL, ltgCh). */
+      + P + '.ltv-panel{padding-left:32px}' + P + '.ltv-col{width:calc(100% - 32px)}' + P + '.ltv-findbtn{left:32px}' + P + '.ltv-recbtn{left:104px}'
+      + P + '.ltg-info{left:32px;right:32px}' + P + '.ltg-head,' + P + '.ltg-rows{left:32px;right:32px}' + P + '.ltg-ch{width:250px}' + P + '.ltg-ticks{left:266px}'
+      + P + '.ltg-ch .ltv-num{display:none}' + P + '.ltg-ch .ltv-logo{width:64px;height:44px;padding:5px 7px}' + P + '.ltg-ch{gap:10px;padding-left:2px}'
+      + P + '.pivot-head{left:32px}' + P + '.appearance .settings-back{left:24px!important}' + P + '.appearance .settings-title{left:32px!important}' + P + '.appearance.is-metro.settings-v2 .appearance-rows{left:26px!important;width:calc(100% - 52px)!important}' + P + '.ltv.has-grid .ltv-clock{display:none}' + P + '.ltg-desc{-webkit-line-clamp:3}'
       + 'html.is-mobile .appearance.is-metro.settings-v2.no-preview .appearance-rows,html.is-mobile .look-metro .alexa-list{width:calc(100% - 264px)!important}'
       + 'html.is-mobile .look-metro .alexa-pick .s-sub{max-width:calc(100% - 264px)}';
     document.head.appendChild(css);

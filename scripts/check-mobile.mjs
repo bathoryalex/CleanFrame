@@ -266,12 +266,12 @@ try {
   await page.waitForTimeout(400);
   const up = await page.evaluate(() => { const st = document.getElementById('stage'), l = document.querySelector('.ltv-chans .ltv-list').getBoundingClientRect(); return { w: st.offsetWidth, h: st.offsetHeight, portrait: st.classList.contains('is-portrait'), rows: document.querySelectorAll('.ltv-chans .ltv-row').length, bottom: Math.round(l.bottom), screen: innerHeight, right: Math.round(l.right) }; });
   await page.screenshot({ path: root + '.local/qa/mobile-upright-list.png' });
-  check('Held upright the stage is 1080 across and the channel list fills the screen', up.w === 1080 && up.h > 2300 && up.portrait && up.rows > 25 && up.bottom > up.screen * 0.85 && up.right <= 412, up);
+  check('Held upright the stage is 860 across (everything a quarter larger than at 1080) and the channel list fills the screen', up.w === 860 && up.h > 1800 && up.portrait && up.rows > 18 && up.bottom > up.screen * 0.85 && up.right <= 412, up);
   await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 458 }); document.dispatchEvent(e); });
   await page.waitForTimeout(500);
   const ug = await page.evaluate(() => ({ grid: HomeDeckLive.state().grid, rows: document.querySelectorAll('.ltg-rows .ltg-row').length, right: Math.round(document.querySelector('.ltg-rows').getBoundingClientRect().right) }));
   await page.screenshot({ path: root + '.local/qa/mobile-upright-guide.png' });
-  check('… and the programme table too, more rows than the TV’s seven, within the screen', ug.grid && ug.rows > 20 && ug.right <= 412, ug);
+  check('… and the programme table too, more rows than the TV’s seven, within the screen', ug.grid && ug.rows > 14 && ug.right <= 412, ug);
   await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); });
   await page.waitForTimeout(300);
   await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); });

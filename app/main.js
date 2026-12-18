@@ -5871,9 +5871,9 @@
   }
   /* The group tabs in one row; the row slides so the chosen tab stays in view. */
   function ltTabs(gs) {
-    var row, sel, x, w, view, x0 = recOn() && ltRecBtnEl && ltRecBtnEl.offsetWidth ? ltRecBtnEl.offsetLeft + ltRecBtnEl.offsetWidth + 22 : 96 + 60 + 22;
+    var row, sel, x, w, view, x0 = recOn() && ltRecBtnEl && ltRecBtnEl.offsetWidth ? ltRecBtnEl.offsetLeft + ltRecBtnEl.offsetWidth + 22 : ltL() + 60 + 22;
     /* The groups start after Search and Recordings and reach the panel's right edge. */
-    ltGroupsEl.style.marginLeft = (x0 - 96) + 'px'; ltGroupsEl.style.width = (Math.min(1500, stageW - 40) - x0) + 'px';
+    ltGroupsEl.style.marginLeft = (x0 - ltL()) + 'px'; ltGroupsEl.style.width = (Math.min(1500, stageW - 40) - x0) + 'px';
     setHTML(ltGroupsEl, '<div class="ltv-tabview"><div class="ltv-tabrow">' + gs.map(function (g, i) {
       return '<span class="ltv-tab' + (i === lt.g ? ' is-sel' : '') + (i === lt.g && lt.col === 'tabs' ? ' is-focus' : '') + (i === lt.pg && lt.now >= 0 ? ' is-now' : '') + (g.key === 'fav' ? ' is-fav' : '') + (i === lt.g && lt.moving ? ' is-moving' : '') + '" data-z="ltgroup" data-i="' + i + '" data-action="livetv.group.' + i + '">'
         + (g.key === 'fav' ? LT_ICON.star : g.key === 'hidden' ? LT_ICON.hidden : g.key === 'down' ? '<span class="ltv-mark is-down">!</span>' : '') + (i === lt.g && lt.moving ? '<span class="ltv-arrow">◀</span>' : '') + '<b class="ltv-name">' + esc(g.name) + '</b><i class="ltv-count">' + g.list.length + '</i>' + (i === lt.g && lt.moving ? '<span class="ltv-arrow">▶</span>' : '') + '</span>';
@@ -6054,7 +6054,7 @@
       });
       html += '</div></div>';
     }
-    html += (mob ? '</div>' : '') + '</div>' + (now >= gr.start && now < end ? '<div class="ltg-now" style="left:' + (96 + 340 + 16 + ltGridX(now, gr.start)) + 'px' + (mob ? ';top:' + (LTG_MOB_HEAD + 40) + 'px;bottom:auto;height:' + (mob.view + 12) + 'px' : '') + '"></div>' : '');
+    html += (mob ? '</div>' : '') + '</div>' + (now >= gr.start && now < end ? '<div class="ltg-now" style="left:' + (ltL() + ltgCh() + 16 + ltGridX(now, gr.start)) + 'px' + (mob ? ';top:' + (LTG_MOB_HEAD + 40) + 'px;bottom:auto;height:' + (mob.view + 12) + 'px' : '') + '"></div>' : '');
     if (gr.desc) {
       ch = FI.channel(list[gr.row]);
       html += '<div class="ltg-more"><div class="ltg-more-card"><div class="ltg-more-head">' + ltLogo(ch) + '<div class="ltg-copy"><p class="ltg-when">' + esc(ch.name) + (focus ? ' · ' + esc(ltDayName(focus.s)) + ' ' + esc(ltClock(focus.s) + '–' + ltClock(focus.e)) : '')
@@ -8081,13 +8081,18 @@
      Settings, the keyboard, the channel list and the programme table fill it: wider than 16:9 on a phone
      held sideways, taller on a tablet or an unfolded phone (nearer square), 1080 across held upright. Its picture is the native
      player's, under the page and fitted to the whole screen (NativePlayer.java), so that keeps its shape. */
-  var stageW = 1920, stageH = 1080;
+  /* Upright on a narrow screen the stage is 860 across: everything a quarter larger than at 1080, the
+     margins (LT_L) and the programme table's channel column (LTG_CH) narrower (mobile.js too). */
+  var stageW = 1920, stageH = 1080, PORTRAIT_W = 860;
+  function ltNarrow() { return LIVE_ONLY && stageW < 1920; }
+  function ltL() { return ltNarrow() ? 32 : 96; }
+  function ltgCh() { return ltNarrow() ? 250 : 340; }
   function fit() {
     var w = 1920, h = 1080, scale, iw = window.innerWidth, ih = window.innerHeight, t = S.stack && S.stack.length ? top() : null;
     if (LIVE_ONLY && t && iw && ih) {
       /* Held upright: 1080 across, as tall as the screen's shape; nearly square (an unfolded phone held
          upright), 1920 across like the TV, taller. */
-      if (iw / ih < 0.8) { w = 1080; h = Math.round(1080 * ih / iw); }
+      if (iw / ih < 0.8) { w = PORTRAIT_W; h = Math.round(PORTRAIT_W * ih / iw); }
       else if (ih > iw) h = Math.round(1920 * ih / iw);
       else if (iw / ih > 16 / 9 + 0.01) w = Math.round(1080 * iw / ih);
       else if (iw / ih < 16 / 9 - 0.01) h = Math.round(1920 * ih / iw);
@@ -8097,7 +8102,7 @@
       stage.classList.toggle('is-wide', w > 1920); stage.classList.toggle('is-tall', h > 1080); stage.classList.toggle('is-portrait', w < 1920);
     }
     /* The programme table as wide as the stage: the same width an hour, so more hours on a wider screen. */
-    if (LIVE_ONLY) { GRID_W = Math.max(500, w - 96 * 2 - 340 - 16); GRID_SPAN = Math.max(2, Math.round(GRID_W / 1372 * 5)) * GRID_STEP; }
+    if (LIVE_ONLY) { GRID_W = w < 1920 ? Math.max(300, w - 32 * 2 - 250 - 16) : Math.max(500, w - 96 * 2 - 340 - 16); GRID_SPAN = Math.max(2, Math.round(GRID_W / 1372 * 5)) * GRID_STEP; }
     scale = Math.min(iw / w, ih / h);
     stage.style.transform = 'scale(' + scale + ')';
     stage.style.left = ((iw - w * scale) / 2) + 'px';
