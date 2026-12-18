@@ -80,7 +80,7 @@ then it lived on the `livetv-mobile` branch). What is the phone's alone stays ou
 parts (picture in picture, `AudioService`) are switched on only by its manifest and `mobile.js`. Both
 `npm run check:browser` (the TV) and `npm run check:mobile` (the phone) are run for a change to either.
 Its build number (`android/mobile-build`, from 1 again with each new shared version) goes after the
-shared version: *0.80.47-m3*, version code 804703, so each build installs over the last.
+shared version: *0.80.47-m4*, version code 804704, so each build installs over the last.
 
 - **Its own icon**, in the style of HomeDeck's (a cream outline over an amber line and a warm glow): a
   television with rabbit ears, a play mark in the amber on its screen, the amber line its stand. An adaptive icon (Android 8 and later: the launcher's own shape, no white frame; a
@@ -184,7 +184,8 @@ shared version: *0.80.47-m3*, version code 804703, so each build installs over t
   it is that much larger, held either way; kept on the device (`homedeck.mobile.scale`, not in backups), so
   a phone and a tablet can each have their own. The controls over the picture follow it a little (90 to
   115%: they are large for a finger already), and their named buttons keep clear of the channel bar and
-  the clock (`place()` in `mobile.js`: a column at the right where it fits, else a row above the bar).
+  the clock (`place()` in `mobile.js`, afresh at every turn, fold and unfold: held upright a row in the middle
+  under the middle buttons; sideways a column at the right where it fits, else a row above the bar).
 - **The programme table by touch**: only the programme being watched is picked out, and the box above the
   table tells of it (the table opens on the channel being watched); it shows as many channels as the screen
   holds and as many hours as its width does (the same width an

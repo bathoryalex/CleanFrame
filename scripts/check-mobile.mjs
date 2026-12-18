@@ -332,6 +332,18 @@ try {
   await page.waitForTimeout(400);
   const uu = await page.evaluate(() => ({ view: HomeDeckLive.state().view, w: document.getElementById('stage').offsetWidth, h: document.getElementById('stage').offsetHeight }));
   check('Unfolded and upright the stage is 1920 across, as on the TV, and taller', uu.view === 'livetv' && uu.w === 1920 && uu.h > 2000, uu);
+  /* The named buttons, unfolded and then folded while shown: a row in the middle, under the middle buttons, above the bar. */
+  const sideAt = () => page.evaluate(() => { const s = document.querySelector('.mb-side').getBoundingClientRect(), m = document.querySelector('.mb-mid').getBoundingClientRect(), b = document.getElementById('ltvBanner').getBoundingClientRect();
+    return { W: innerWidth, center: Math.round((s.left + s.right) / 2), left: Math.round(s.left), right: Math.round(s.right), top: Math.round(s.top), bottom: Math.round(s.bottom), midBottom: Math.round(m.bottom), barTop: Math.round(b.top), on: document.querySelector('.mb-ui').classList.contains('is-on') }; });
+  const sideOk = a => a.on && Math.abs(a.center - a.W / 2) <= 3 && a.left >= 0 && a.right <= a.W && a.top >= a.midBottom && a.bottom <= a.barTop;
+  await tap(374, 150); await page.waitForTimeout(400);
+  const sd1 = await sideAt();
+  await page.setViewportSize({ width: 412, height: 915 }); await page.waitForTimeout(500);
+  const sd2 = await sideAt();
+  await page.setViewportSize({ width: 749, height: 832 }); await page.waitForTimeout(500);
+  const sd3 = await sideAt();
+  check('Unfolded, folded and unfolded again with the controls shown, their named buttons stay a row in the middle, between the middle buttons and the channel bar', sideOk(sd1) && sideOk(sd2) && sideOk(sd3), [sd1, sd2, sd3]);
+  await tap(374, 150); await page.waitForTimeout(400);
   /* Settings there: no row picked out, and a drag up or down never moves a focus (keys) through them. */
   await page.evaluate(() => HomeDeckLive.settings()); await page.waitForTimeout(500);
   const sf0 = await page.evaluate(() => ({ lit: document.querySelectorAll('#appearance .set-row.is-focus').length, at: (document.querySelector('#appearance .set-row.is-at') || {}).getAttribute('data-action') }));

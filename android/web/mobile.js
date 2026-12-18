@@ -105,7 +105,6 @@
       + '.mb-track{position:relative;width:150px;height:36px;display:flex;align-items:center}.mb-track::before{content:"";position:absolute;left:0;right:0;height:6px;border-radius:3px;background:rgba(246,241,231,.25)}'
       + '.mb-fill{position:absolute;left:0;height:6px;border-radius:3px;background:#f6f1e7}.mb-knob{position:absolute;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:#f6f1e7;box-shadow:0 2px 8px rgba(0,0,0,.4)}'
       + '.mb-ui.no-vol .mb-vol{display:none}'
-      + '@media (orientation:portrait){.mb-side{top:calc(42% + 128px);right:auto;left:50%;transform:translateX(-50%);flex-direction:row}.mb-ui.is-behind .mb-side{top:calc(42% + 168px)}}'
       + 'html.is-mobile,html.is-mobile body{background:#000;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}'
       + 'html.is-pip .stage>:not(.ltv),html.is-pip .ltv>:not(.ltv-screen){visibility:hidden!important}html.is-pip .mb-ui{display:none}'
       /* What is drawn but not shown (the channel bar, notes, the status, the hints) takes no touch: under it
@@ -223,20 +222,30 @@
   var zoomNow = 1;
   function zoom(v) { zoomNow = Math.max(0.9, Math.min(1.15, (+v || 100) / 100)); if (ui) { ui.style.zoom = String(zoomNow); place(); } }
   window.HomeDeckScale = zoom;
-  /* The named buttons keep clear of the channel bar under them (larger with a larger size) and of the clock:
-     a column at the right where it fits between them, else a row just above the bar; held upright, a row
-     under the middle buttons, above the bar. In the controls' own (zoomed) pixels. */
+  /* The named buttons keep clear of the channel bar under them (larger with a larger size) and of the clock,
+     placed afresh each time (a turn, a fold or an unfold, the controls shown): held upright (folded or
+     not), a row in the middle under the middle buttons (and Live) and above the bar; held sideways, a
+     column at the right where it fits between the clock and the bar, else a row just above the bar. In the
+     controls' own (zoomed) pixels. */
   function place() {
-    var side = ui && ui.querySelector('.mb-side'), b = document.getElementById('ltvBanner'), z = zoomNow, bt = window.innerHeight, r, h, top, upright = window.innerHeight > window.innerWidth * 1.25;
-    if (!side || !/ is-on/.test(ui.className)) return;
+    var side = ui && ui.querySelector('.mb-side'), mid = ui && ui.querySelector('.mb-mid'), b = document.getElementById('ltvBanner'), z = zoomNow,
+      W = window.innerWidth, H = window.innerHeight, bt = H, r, h, w, top, below;
+    if (!side || !mid || !/ is-on/.test(ui.className)) return;
     if (b && b.classList.contains('is-on')) { r = b.getBoundingClientRect(); if (r.height) bt = r.top; }
-    side.className = 'mb-side'; side.style.top = ''; side.style.bottom = '';
+    side.style.cssText = ''; side.className = 'mb-side';
+    if (H > W) {
+      side.className = 'mb-side is-row';
+      r = side.getBoundingClientRect(); h = r.height; w = r.width;
+      below = mid.getBoundingClientRect().bottom;
+      if (/ is-behind/.test(ui.className) && els.live) below = Math.max(below, els.live.getBoundingClientRect().bottom);
+      top = Math.max(below + 8, Math.min(below + 20, bt - h - 12));
+      side.style.cssText = 'top:' + (top / z) + 'px;left:' + (Math.max(0, W - w) / 2 / z) + 'px;right:auto;transform:none';
+      return;
+    }
     r = side.getBoundingClientRect(); h = r.height;
-    if (upright) { top = Math.min(r.top, bt - h - 12); if (top !== r.top) { side.style.top = (top / z) + 'px'; side.style.transform = 'translateX(-50%)'; } return; }
-    side.style.transform = '';
-    if (h <= bt - 12 - 76) { top = Math.max(76, Math.min(r.top, bt - 12 - h)); side.style.top = (top / z) + 'px'; side.style.transform = 'none'; return; }
+    if (h <= bt - 12 - 76) { top = Math.max(76, Math.min(r.top, bt - 12 - h)); side.style.cssText = 'top:' + (top / z) + 'px;transform:none'; return; }
     side.className = 'mb-side is-row'; h = side.getBoundingClientRect().height;
-    side.style.top = ((bt - 12 - h) / z) + 'px';
+    side.style.cssText = 'top:' + ((bt - 12 - h) / z) + 'px;transform:none';
   }
   function keep() { clearTimeout(hideT); hideT = setTimeout(hide, SHOW); if (shown() && bare(live())) bar(SHOW); }
   function hide() { var was = shown(); clearTimeout(hideT); if (ui) ui.className = ui.className.replace(' is-on', ''); if (was && bare(live())) bar(0); }
