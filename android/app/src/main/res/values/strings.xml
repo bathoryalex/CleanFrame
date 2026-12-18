@@ -5,4 +5,10 @@
     <string name="service_description">Brings HomeDeck back when the remote\'s Home button is pressed, instead of the Google TV home screen. It reads no screen content and no typed text: only the Home button and which app comes to the front.</string>
     <string name="recordings_channel">Recordings</string>
     <string name="recordings_running">Recording Live TV, or about to</string>
+    <!-- The phone app: the picture-in-picture window's buttons and Live TV's sound alone (AudioService). -->
+    <string name="pip_play">Play</string>
+    <string name="pip_pause">Pause</string>
+    <string name="pip_audio">Sound only</string>
+    <string name="audio_channel">Live TV sound</string>
+    <string name="audio_running">Live TV, sound only</string>
 </resources>

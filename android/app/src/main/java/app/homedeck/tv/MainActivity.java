@@ -2,7 +2,13 @@ package app.homedeck.tv;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.PendingIntent;
 import android.app.PictureInPictureParams;
+import android.app.RemoteAction;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.graphics.drawable.Icon;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.util.Rational;
@@ -44,6 +50,12 @@ public class MainActivity extends Activity {
     /** The phone app (web/mobile.js) says when Live TV plays on its own, so Home shrinks it to a window
      *  in a corner (picture in picture) instead of stopping it; the TV app never says so. */
     volatile boolean pipAllowed = false;
+    /** Whether Live TV plays (not paused), for the window's play / pause button (the page says). */
+    volatile boolean pipPlaying = true;
+    /** Sound only (the window's headphones): Live TV plays on in the background (AudioService). */
+    boolean soundOnly = false;
+    private BroadcastReceiver pipReceiver;
+    static final String PIP_ACT = "app.homedeck.PIP";
     /** In that window Live TV went on although the activity paused: it stops when the window is closed. */
     private boolean pipKept = false;
 
@@ -106,6 +118,7 @@ public class MainActivity extends Activity {
         });
 
         player = new NativePlayer(this, video);
+        pipListen();
         store = new Store(this);
         bridge = new Bridge(this);
         web.addJavascriptInterface(bridge, "HomeDeckAndroid");
@@ -189,16 +202,51 @@ public class MainActivity extends Activity {
         if (pageReady) js("window.dispatchEvent(new Event('appcontrol'))");
     }
 
-    // ---------- picture in picture (the phone app) ----------
+    // ---------- picture in picture and sound only (the phone app) ----------
+    /** The window's shape and buttons: the headphones (sound only) and play / pause. On Android 12 and
+     *  later it opens by itself when the app goes to the background while the page allows it (also with
+     *  gestures and on a folded phone's outer screen); before that, onUserLeaveHint opens it. */
+    private PictureInPictureParams pipParams() {
+        float ratio = player != null ? player.ratio() : 0;
+        if (ratio <= 0) ratio = 16f / 9f;
+        ratio = Math.max(1f / 2.39f, Math.min(2.39f, ratio));
+        java.util.List<RemoteAction> acts = new java.util.ArrayList<>();
+        acts.add(pipAction(R.drawable.ic_pip_audio, R.string.pip_audio, "sound", 11));
+        acts.add(pipAction(pipPlaying ? R.drawable.ic_pip_pause : R.drawable.ic_pip_play, pipPlaying ? R.string.pip_pause : R.string.pip_play, "playpause", 12));
+        PictureInPictureParams.Builder b = new PictureInPictureParams.Builder().setAspectRatio(new Rational(Math.round(ratio * 1000), 1000)).setActions(acts);
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(pipAllowed).setSeamlessResizeEnabled(true);
+        return b.build();
+    }
+    private RemoteAction pipAction(int icon, int name, String what, int code) {
+        Intent i = new Intent(PIP_ACT).setPackage(getPackageName()).putExtra("what", what);
+        PendingIntent pi = PendingIntent.getBroadcast(this, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new RemoteAction(Icon.createWithResource(this, icon), getString(name), getString(name), pi);
+    }
+    /** The page's word changed (pipAllow, pipState): the window's settings follow. */
+    void updatePip() {
+        if (Build.VERSION.SDK_INT < 26) return;
+        runOnUiThread(new Runnable() { @Override public void run() {
+            try { setPictureInPictureParams(pipParams()); } catch (Exception e) { /* an activity without picture in picture (the TV app) */ }
+        }});
+    }
+    private void pipListen() {
+        if (Build.VERSION.SDK_INT < 26 || pipReceiver != null) return;
+        pipReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                String what = i.getStringExtra("what");
+                if ("sound".equals(what)) soundOnlyStart();
+                else if ("playpause".equals(what)) js("window.HomeDeckKey&&(HomeDeckKey('keydown',10252,false),HomeDeckKey('keyup',10252,false))");
+            }
+        };
+        IntentFilter f = new IntentFilter(PIP_ACT);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(pipReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(pipReceiver, f);
+    }
+
     @Override protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (!pipAllowed || Build.VERSION.SDK_INT < 26) return;
-        try {
-            float ratio = player != null ? player.ratio() : 0;
-            if (ratio <= 0) ratio = 16f / 9f;
-            ratio = Math.max(1f / 2.39f, Math.min(2.39f, ratio));
-            enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(new Rational(Math.round(ratio * 1000), 1000)).build());
-        } catch (Exception e) { /* not allowed here: it stops as before */ }
+        if (!pipAllowed || Build.VERSION.SDK_INT < 26 || Build.VERSION.SDK_INT >= 31) return;
+        try { enterPictureInPictureMode(pipParams()); } catch (Exception e) { /* not allowed here: it stops as before */ }
     }
 
     @Override public void onPictureInPictureModeChanged(boolean in, Configuration c) {
@@ -208,8 +256,31 @@ public class MainActivity extends Activity {
 
     private boolean inPip() { return Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode(); }
 
+    /** The headphones: the window closes, the app goes to the background and Live TV's sound plays on,
+     *  in the phone's media controls; the page is told, so it does not stop it (main.js HomeDeckSound). */
+    void soundOnlyStart() {
+        if (soundOnly || player == null) return;
+        soundOnly = true;
+        js("window.HomeDeckSound&&HomeDeckSound(true)");
+        player.keepAwake(true);
+        AudioService.start(this);
+        moveTaskToBack(true);
+    }
+    /** Back in the app (stop: from the media controls, the sound stops as well). */
+    void soundOnlyEnd(final boolean stop) {
+        runOnUiThread(new Runnable() { @Override public void run() {
+            if (!soundOnly) return;
+            soundOnly = false;
+            AudioService.stop(MainActivity.this);
+            if (player != null) { player.keepAwake(false); if (stop) player.stopForPause(); else player.play(); }
+            js("window.HomeDeckSound&&HomeDeckSound(false," + stop + ")");
+        }});
+    }
+
     @Override protected void onStop() {
-        // The picture-in-picture window closed: now Live TV stops, as it does for any other app in front.
+        // Sound only: it plays on. The picture-in-picture window closed: now Live TV stops, as it does for
+        // any other app in front.
+        if (soundOnly) { pipKept = false; super.onStop(); return; }
         if (pipKept) { pipKept = false; if (player != null) player.stopForPause(); if (web != null) web.onPause(); }
         super.onStop();
     }
@@ -218,12 +289,14 @@ public class MainActivity extends Activity {
         super.onResume();
         current = this;
         pipKept = false;
+        if (soundOnly) soundOnlyEnd(false);
         if (web != null) { web.onResume(); web.resumeTimers(); }
     }
 
     @Override protected void onPause() {
-        // In the picture-in-picture window it plays on, the page too (for timeshift's picture).
-        if (inPip()) { pipKept = true; super.onPause(); return; }
+        // In the picture-in-picture window it plays on, the page too (for timeshift's picture); with
+        // sound only as well.
+        if (inPip() || soundOnly) { pipKept = !soundOnly; super.onPause(); return; }
         // Another app in front: Live TV stops (the page does so too on visibilitychange).
         if (player != null) player.stopForPause();
         if (web != null) web.onPause();
@@ -231,6 +304,8 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (soundOnly) { soundOnly = false; AudioService.stop(this); }
+        if (pipReceiver != null) { try { unregisterReceiver(pipReceiver); } catch (Exception e) { /* gone */ } pipReceiver = null; }
         if (player != null) player.release();
         if (web != null) { web.destroy(); web = null; }
         if (current == this) current = null;

@@ -2,9 +2,11 @@
 <!-- HomeDeck Live TV for phones and tablets: only Live TV and its settings, worked by touch
      (web/mobile.js). A phone app of its own beside HomeDeck: not a home screen, no Home button service.
      It turns with the device every way (upright too), and Home shrinks Live TV to a picture-in-picture
-     window while it plays. -->
+     window while it plays; its headphones play the sound alone in the background (AudioService), shown
+     in the phone's media controls. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <application>
         <activity android:name=".MainActivity"
             android:screenOrientation="fullSensor"
@@ -17,5 +19,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service android:name=".AudioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

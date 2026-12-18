@@ -137,7 +137,13 @@ final class Bridge {
         return am == null ? "" : am.getStreamVolume(AudioManager.STREAM_MUSIC) + "/" + am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
     }
     /** The phone app: whether Home now shrinks Live TV to a picture-in-picture window (MainActivity). */
-    @JavascriptInterface public void pipAllow(boolean on) { act.pipAllowed = on; }
+    @JavascriptInterface public void pipAllow(boolean on) { act.pipAllowed = on; act.updatePip(); }
+    /** The phone app: whether Live TV plays, and what (the channel, its programme), for the picture-in-
+     *  picture window's play / pause and the media controls of sound only (AudioService). */
+    @JavascriptInterface public void pipState(boolean playing, String title, String text) {
+        if (playing != act.pipPlaying) { act.pipPlaying = playing; act.updatePip(); }
+        AudioService.info(title, text);
+    }
     @JavascriptInterface public void setVolume(int level) {
         AudioManager am = (AudioManager) act.getSystemService(Context.AUDIO_SERVICE);
         if (am == null) return;

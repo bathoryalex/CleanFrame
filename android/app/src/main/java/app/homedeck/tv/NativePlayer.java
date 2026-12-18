@@ -230,6 +230,10 @@ final class NativePlayer {
     }
 
     void stopForPause() { close(); }
+    /** Sound only, the screen perhaps off: the player keeps the CPU and the Wi-Fi awake while it plays. */
+    void keepAwake(final boolean on) {
+        main.post(new Runnable() { @Override public void run() { if (exo != null) exo.setWakeMode(on ? C.WAKE_MODE_NETWORK : C.WAKE_MODE_NONE); } });
+    }
     /** The picture's shape (width / height), 0 before the first frame. */
     float ratio() { return videoRatio; }
     /** The screen changed size: the picture is placed again in the same part of the stage. */

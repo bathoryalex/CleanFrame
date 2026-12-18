@@ -19,7 +19,7 @@ function mockBridge() {
     avOpen: (url, gen) => { calls.push(['avOpen', url]); window.__gen = gen; setTimeout(() => window.HomeDeckAV && HomeDeckAV.emit(gen, 'prepared'), 30); },
     avPrepare: () => calls.push(['avPrepare']), avPlay: () => calls.push(['avPlay']), avPause: () => calls.push(['avPause']), avStop: () => calls.push(['avStop']), avClose: () => calls.push(['avClose']),
     avTracks: () => '[]', avCurrent: () => '[]', avSelectAudio: () => false, avShape: () => {}, avAhead: () => {},
-    toBack: () => calls.push(['toBack']), pipAllow: on => calls.push(['pipAllow', on]),
+    toBack: () => calls.push(['toBack']), pipAllow: on => calls.push(['pipAllow', on]), pipState: (playing, t, sub) => calls.push(['pipState', playing, t, sub]),
     volume: () => (window.__vol === undefined ? 7 : window.__vol) + '/15', setVolume: v => { window.__vol = v; calls.push(['setVolume', v]); }
   };
 }
@@ -334,6 +334,50 @@ try {
   await page.evaluate(() => HomeDeckLive.settings()); await page.waitForTimeout(800);
   check('In the settings it may not', await page.evaluate(() => { const a = __calls.filter(c => c[0] === 'pipAllow'); return a[a.length - 1][1] === false; }));
   check('The remote’s hints are left out', await page.evaluate(() => getComputedStyle(document.getElementById('ltvHint')).display === 'none'));
+  const key = (code, up = true) => page.evaluate(([c, u]) => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => c }); document.dispatchEvent(e); if (u) { const v = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(v, 'keyCode', { get: () => c }); document.dispatchEvent(v); } }, [code, up]);
+  for (let i = 0; i < 3 && (await st()).view !== 'livetv'; i++) { await key(10009); await page.waitForTimeout(400); }
+  /* What plays goes to the picture-in-picture window and the media controls. */
+  const ps = await page.evaluate(() => __calls.filter(c => c[0] === 'pipState').pop());
+  check('The page tells Android what plays (for the window’s play / pause and the media controls)', ps && ps[1] === true && /Harbour News|City 24|Weather Now|Cinema One|Classic Films|Sport Plus|Motor TV|Kids Club|Sample/.test(ps[2]) && /Sample show/.test(ps[3]), ps);
+  /* Sound only: away, it is not stopped; back, it is not started afresh. */
+  await page.evaluate(() => { __calls.length = 0; HomeDeckSound(true); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(400);
+  const away = await page.evaluate(() => ({ calls: __calls.map(c => c[0]), view: HomeDeckLive.state().view, playing: HomeDeckLive.state().playing }));
+  await page.evaluate(() => { HomeDeckSound(false, false); Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(1800);
+  const back3 = await page.evaluate(() => ({ calls: __calls.map(c => c[0]), view: HomeDeckLive.state().view, playing: HomeDeckLive.state().playing }));
+  check('Sound only: going away does not stop Live TV, and coming back does not start it afresh', !away.calls.some(c => /avStop|avClose/.test(c)) && away.playing && back3.view === 'livetv' && back3.playing && !back3.calls.some(c => /avOpen|avStop|toBack/.test(c)), [away, back3]);
+  /* Opened again from its icon or the media controls (Android's onNewIntent): it stays as it is. */
+  await page.evaluate(() => { __calls.length = 0; window.dispatchEvent(new Event('appcontrol')); });
+  await page.waitForTimeout(1800);
+  const again = await page.evaluate(() => ({ calls: __calls.map(c => c[0]), view: HomeDeckLive.state().view }));
+  check('Opened again while it runs, the phone app stays on Live TV (no Home, not sent away)', again.view === 'livetv' && !again.calls.includes('toBack') && !again.calls.includes('avOpen'), again);
+  /* Several channels at once: from a channel's options, then tapped; hidden together, or put in a new group together. */
+  await key(13); await page.waitForTimeout(500);
+  const pickRows = async (n, from = 2) => { for (let i = from; i < from + n; i++) { const c = await page.evaluate(i => { const r = document.querySelector('.ltv-chans .ltv-row[data-i="' + i + '"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, i); await tap(c[0], c[1]); } };
+  const r1 = await page.evaluate(() => { const r = document.querySelector('.ltv-chans .ltv-row[data-i="1"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+  await hold(r1[0], r1[1]);
+  await page.waitForTimeout(800); await page.evaluate(() => document.querySelector('[data-action="livetv.menu.multi"]').click()); await page.waitForTimeout(300);
+  await pickRows(2);
+  const ms = await page.evaluate(() => ({ count: (document.querySelector('.ltv-multi-count') || {}).textContent, picked: [...document.querySelectorAll('.ltv-row.is-picked')].map(r => +r.getAttribute('data-n')), btns: [...document.querySelectorAll('.ltv-multi-btn b')].map(b => b.textContent), playing: HomeDeckLive.state().playing }));
+  await page.screenshot({ path: root + '.local/qa/mobile-several.png' });
+  check('Select several…: taps pick channels (not play them), and a bar says how many and what can be done', ms.count === '3 channels selected' && ms.picked.length === 3 && ms.btns.join() === 'Hide,Favourite,Add to a group…,Done', ms);
+  await page.evaluate(() => document.querySelector('.ltv-multi-btn[data-i="0"]').click()); await page.waitForTimeout(400);
+  const hid = await page.evaluate(ns => ({ hidden: ns.map(n => FrameIPTV.isHidden(n)), bar: !!document.querySelector('.ltv-multi.is-on'), shown: [...document.querySelectorAll('.ltv-chans .ltv-row')].map(r => +r.getAttribute('data-n')) }), ms.picked);
+  check('Hide hides all three at once, and the list lets them go', hid.hidden.every(Boolean) && !hid.bar && !ms.picked.some(n => hid.shown.includes(n)), hid);
+  await page.evaluate(ns => ns.forEach(n => FrameIPTV.toggleHidden(n)), ms.picked);
+  await key(10009); await page.waitForTimeout(300); await key(13); await page.waitForTimeout(500);
+  const r2 = await page.evaluate(() => { const r = document.querySelector('.ltv-chans .ltv-row[data-i="1"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+  await hold(r2[0], r2[1]);
+  await page.waitForTimeout(800); await page.evaluate(() => document.querySelector('[data-action="livetv.menu.multi"]').click()); await page.waitForTimeout(300);
+  await pickRows(1);
+  const two = await page.evaluate(() => [...document.querySelectorAll('.ltv-row.is-picked')].map(r => +r.getAttribute('data-n')));
+  await page.evaluate(() => document.querySelector('.ltv-multi-btn[data-i="2"]').click()); await page.waitForTimeout(300);
+  await page.evaluate(() => [...document.querySelectorAll('.ltp-row')].find(r => r.classList.contains('is-new')).click()); await page.waitForTimeout(400);
+  await page.fill('#mbInput', 'Evening'); await page.waitForTimeout(150);
+  await page.evaluate(() => document.querySelector('[data-z="wact"][data-i="0"]').click()); await page.waitForTimeout(600);
+  const grp = await page.evaluate(ns => { const g = FrameIPTV.sets().find(x => x.name === 'Evening'); return { made: !!g, all: !!g && ns.every(n => FrameIPTV.inSet(g.id, n)), count: g ? g.list.length : 0 }; }, two);
+  check('Add to a group… → New group… puts both picked channels in the new group', two.length === 2 && grp.made && grp.all && grp.count === 2, [two, grp]);
   /* No Home in the phone app, not even for the moment before its scripts run: hidden from <head>. */
   check('Home is never drawn in the phone app, hidden from the page’s head before any script', await page.evaluate(() => /\.home,\.bg\{visibility:hidden/.test(document.head.innerHTML) && getComputedStyle(document.querySelector('.home')).visibility === 'hidden'));
   /* Recordings held upright, on a device with storage: the free space beside the title, not over the tabs. */

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android itself shows of the phone app, in Hungarian (the page has its own texts: assets/i18n.js). -->
+<resources>
+    <string name="pip_play">Lejátszás</string>
+    <string name="pip_pause">Szünet</string>
+    <string name="pip_audio">Csak hang</string>
+    <string name="audio_channel">Live TV hang</string>
+    <string name="audio_running">Live TV, csak hang</string>
+</resources>

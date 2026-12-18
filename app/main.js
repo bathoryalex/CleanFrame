@@ -3486,6 +3486,7 @@
       if (lt.menu) { if (lt.menu.tab) ltTabMenuKey(k); else ltMenuKey(k, list[lt.i]); return; }
       if (lt.moving) { ltMoveKey(k); return; }
       if (k !== 'ok') lt.ly = null;
+      if (k === 'back' && lt.multi) { lt.multi = null; return; }
       if (k === 'back') { if (lt.now >= 0) lt.panel = false; else ltLeave(); return; }
       /* The groups are tabs above the channels: Left and Right (or CH ±) change the group at once. */
       /* Search and Recordings at the left end of the row, then the groups (0.80.39). */
@@ -3522,6 +3523,8 @@
     point: function (t, z, i) {
       if (z === 'ltpick') { lt.pick.i = i; ltPickKey('ok'); }
       else if (z === 'ltgroup') { lt.ly = null; lt.g = i; lt.i = Math.max(0, ltPos(ltGroups()[i].list, lt.now)); lt.col = ltGroups()[i].list.length ? 'channels' : 'tabs'; lt.menu = null; }
+      else if (z === 'ltch' && lt.multi) { ltMultiToggle(i); }
+      else if (z === 'ltmulti') ltMultiDo(i);
       else if (z === 'ltch') { lt.col = 'channels'; lt.i = i; lt.menu = null; this.key(t, 'ok'); }
       else if (z === 'ltmenu') { lt.menu.i = i; this.key(t, 'ok'); }
       else if (z === 'ltrecbtn') { lt.col = 'recbtn'; this.key(t, 'ok'); }
@@ -3537,8 +3540,10 @@
      and the programme guide by hand (when the playlist names guide files). */
   function ltMenuItems(n) {
     var rec = recOn() ? ltRecLabel(n) : '', out = rec ? [{ id: 'recnow', label: rec }] : [];
-    out = out.concat([{ id: 'fav', label: T(FI.isFav(n) ? 'Remove from favourites' : 'Add to favourites') }, { id: 'hide', label: T(FI.isHidden(n) ? 'Show in the list again' : 'Hide from the list') },
-      { id: 'name', label: T('Rename') }]);
+    out = out.concat([{ id: 'fav', label: T(FI.isFav(n) ? 'Remove from favourites' : 'Add to favourites') }, { id: 'hide', label: T(FI.isHidden(n) ? 'Show in the list again' : 'Hide from the list') }]);
+    /* The phone app: this channel and others with it, picked by touch (ltMulti). */
+    if (LIVE_ONLY) out.push({ id: 'multi', label: T('Select several…') });
+    out.push({ id: 'name', label: T('Rename') });
     if (FI.guide().files) out.push({ id: 'epg', label: T('Programme guide…') });
     out.push({ id: 'logo', label: T('Logo…') });
     out.push({ id: 'sets', label: T('Add to a group…') });
@@ -3560,6 +3565,7 @@
       if (id === 'shape') { ltNextShape(n); return; }
       if (id === 'sleep') { ltNextSleep(); return; }
       lt.menu = null;
+      if (id === 'multi') { lt.multi = { sel: {} }; lt.multi.sel[n] = 1; return; }
       if (id === 'name') ltRename(n); else if (id === 'epg') ltOpenPick(n); else if (id === 'logo') ltOpenLogoPick(n); else if (id === 'sets') ltOpenSetPick(n); else if (id === 'audio') ltOpenAudio(n); else if (id === 'remove') ltRemoveOwn(n); else if (id === 'recs') ltOpenRecs(); else if (id === 'recnow') ltRecToggle(n); else if (id === 'slow') ltSlowToggle(n); else ltMark(id, n);
     }
   }
@@ -3688,8 +3694,9 @@
   function ltSetPickKey(k) {
     var p = lt.pick, o = p.opts[p.i], kg = (ltGroups()[lt.g] || {}).key, kp = (ltGroups()[lt.pg] || {}).key, gs;
     if (k !== 'ok' || !o) return;
-    if (o.id === '+') { lt.pick = null; ltNewSet(p.n); return; }
-    FI.toggleInSet(o.id, p.n);
+    if (o.id === '+') { lt.pick = null; ltNewSet(p.n, p.ns); return; }
+    if (p.ns) { var allIn = p.ns.every(function (n) { return FI.inSet(o.id, n); }); p.ns.forEach(function (n) { if (FI.inSet(o.id, n) === allIn) FI.toggleInSet(o.id, n); }); }
+    else FI.toggleInSet(o.id, p.n);
     p.opts = ltSetOpts();
     /* The focus and the group being watched follow their tabs. */
     ltCache.at = -1; gs = ltGroups();
@@ -3697,10 +3704,10 @@
     lt.g = ltGroupAt(kg); if (lt.g < 0) lt.g = ltAll();
     lt.i = Math.max(0, ltPos(gs[lt.g].list, p.n));
   }
-  function ltNewSet(n) {
+  function ltNewSet(n, ns) {
     lt.back = { n: lt.now, pg: lt.pg, g: lt.g, i: lt.i, col: 'channels' };
     ltHalt();
-    push({ id: 'wifitype', field: 'ltset', target: '', channel: n, draft: '', chars: NAME_CHARS, max: LT_NAME_MAX, f: { zone: 'char', ci: 0, ai: 0 } });
+    push({ id: 'wifitype', field: 'ltset', target: '', channel: n, channels: ns || null, draft: '', chars: NAME_CHARS, max: LT_NAME_MAX, f: { zone: 'char', ci: 0, ai: 0 } });
   }
   /* Saving a new group opens it, on the channel that started it. */
   function ltSaveSet(t) {
@@ -3708,6 +3715,7 @@
     if (t.target) { FI.renameSet(t.target, t.draft); ltCache.at = -1; return true; }
     id = FI.addSet(t.draft, t.channel);
     if (!id) return false;
+    if (t.channels) t.channels.forEach(function (m) { if (!FI.inSet(id, m)) FI.toggleInSet(id, m); });
     ltCache.at = -1;
     if (lt.back) { at = ltGroupAt('set:' + id); if (at >= 0) { lt.back.g = at; lt.back.i = Math.max(0, ltPos(ltGroups()[at].list, t.channel)); } }
     return true;
@@ -5622,7 +5630,7 @@
   /* The phone app (LIVE_ONLY): the channel list is as tall as its screen allows and scrolls under the
      finger (lt.ly, stage pixels from its top; null: around the focused row, as on the TV). */
   var LT_PITCH = 74;
-  function ltViewRows() { return LIVE_ONLY ? Math.max(LT_ROWS, Math.floor((stageH - 56 - 72 - 52 - 60) / LT_PITCH)) : LT_ROWS; }
+  function ltViewRows() { return LIVE_ONLY ? Math.max(lt.multi ? 4 : LT_ROWS, Math.floor((stageH - 56 - 72 - 52 - 60 - (lt.multi ? 190 : 0)) / LT_PITCH)) : LT_ROWS; }
   /* The rows in view and ten more each way are drawn on a layer of their own that slides (a transform, no
      new layout): a move of the finger only slides it, and the rows are drawn afresh only near its ends. */
   var LT_BUF = 10;
@@ -5762,12 +5770,13 @@
       ltWindow(chans, g.list.length, lt.i, function (i) {
         var ch = FI.channel(g.list[i]), down = ltDownLine(ch), prog = down ? '' : ltProgLine(ch.n);
         shown.push(ch.n);
-        return '<div class="ltv-row' + (ch.n === lt.now ? ' is-now' : '') + (prog || down ? ' has-prog' : '') + (down ? ' is-down' : '') + '" data-z="ltch" data-i="' + i + '" data-n="' + ch.n + '" data-action="livetv.channel.' + ch.n + '"><span class="ltv-num">' + esc(String(ltNum(ch))) + '</span>' + ltLogo(ch)
+        return '<div class="ltv-row' + (ch.n === lt.now ? ' is-now' : '') + (prog || down ? ' has-prog' : '') + (down ? ' is-down' : '') + (lt.multi ? ' is-picking' + (lt.multi.sel[ch.n] ? ' is-picked' : '') : '') + '" data-z="ltch" data-i="' + i + '" data-n="' + ch.n + '" data-action="livetv.channel.' + ch.n + '">' + (lt.multi ? '<span class="ltv-pickbox">' + (lt.multi.sel[ch.n] ? LT_ICON.tick : '') + '</span>' : '') + '<span class="ltv-num">' + esc(String(ltNum(ch))) + '</span>' + ltLogo(ch)
           + '<span class="ltv-copy"><span class="ltv-name">' + esc(ch.name) + '</span>' + (down ? '<span class="ltv-prog is-down">' + esc(down) + '</span>' : prog ? '<span class="ltv-prog">' + prog + '</span>' : '') + '</span>'
           + ltDownMark(ch) + (FI.isFav(ch.n) ? '<span class="ltv-mark is-fav">' + LT_ICON.star + '</span>' : '') + (FI.isHidden(ch.n) ? '<span class="ltv-mark">' + LT_ICON.hidden + '</span>' : '') + (recUrls[ch.url] ? '<span class="ltv-recdot" title="' + esc(T('Recording')) + '"></span>' : '') + (ch.n === lt.now ? '<span class="ltv-live"></span>' : '') + '</div>';
       });
       ltCheckShown(shown, g.list[lt.i]);
     }
+    ltRenderMulti();
     ltRenderMenu(gs, groupsCol);
     ltRenderGrid();
     ltRenderPick();
@@ -5808,6 +5817,43 @@
     setHTML(ltRecBtnEl, LT_ICON.rec + '<b class="ltv-name">' + esc(T('Recordings')) + '</b>' + (n ? '<i class="ltv-count">' + n + '</i>' : ''));
   }
   /* Beside the focused channel row. */
+  /* ---------- several channels at once (the phone app) ----------
+     From a channel's options, Select several…: a tap picks channels or lets them go, and a bar under the
+     list hides (or shows) them, makes them favourites (or not) or puts them in a group of one's own;
+     Done or Back leaves it. */
+  var ltMultiEl = null;
+  function ltMultiList() { var out = [], n; for (n in lt.multi.sel) if (lt.multi.sel.hasOwnProperty(n) && FI.channel(+n)) out.push(+n); return out; }
+  function ltMultiToggle(i) {
+    var g = ltGroups()[lt.g], n = g && g.list[i];
+    if (n === undefined) return;
+    if (lt.multi.sel[n]) delete lt.multi.sel[n]; else lt.multi.sel[n] = 1;
+  }
+  function ltMultiDo(i) {
+    var ns = ltMultiList(), gs = ltGroups(), kg = (gs[lt.g] || {}).key, kp = (gs[lt.pg] || {}).key, all;
+    if (i === 3 || !ns.length) { lt.multi = null; return; }
+    if (i === 2) { lt.multi = null; lt.pick = { n: ns[0], ns: ns, kind: 'sets', opts: ltSetOpts(), i: 0 }; return; }
+    all = ns.every(function (n) { return i ? FI.isFav(n) : FI.isHidden(n); });
+    ns.forEach(function (n) { if ((i ? FI.isFav(n) : FI.isHidden(n)) === all) { if (i) FI.toggleFav(n); else FI.toggleHidden(n); } });
+    lt.multi = null; ltCache.at = -1; gs = ltGroups();
+    lt.g = ltGroupAt(kg); if (lt.g < 0) lt.g = ltAll();
+    lt.pg = ltGroupAt(kp); if (lt.pg < 0) lt.pg = ltAll();
+    lt.i = clamp(lt.i, 0, Math.max(0, gs[lt.g].list.length - 1)); lt.ly = null;
+    ltNote(T(i ? (all ? '{0} channels are no longer favourites' : '{0} channels are favourites') : (all ? '{0} channels are in the list again' : '{0} channels are hidden'), ns.length));
+  }
+  function ltRenderMulti() {
+    var on = top().id === 'livetv' && lt.multi && lt.panel && !lt.grid && !lt.pick && !lt.find, ns, hid, fav;
+    if (!LIVE_ONLY) return;
+    if (!lt.panel || lt.grid) lt.multi = null;
+    if (!ltMultiEl) { ltMultiEl = document.createElement('div'); ltMultiEl.className = 'ltv-multi'; ltEl.appendChild(ltMultiEl); }
+    if (!on) { if (ltMultiEl._on) { ltMultiEl._on = false; ltMultiEl.className = 'ltv-multi'; setHTML(ltMultiEl, ''); } return; }
+    ns = ltMultiList();
+    hid = ns.length && ns.every(function (n) { return FI.isHidden(n); }); fav = ns.length && ns.every(function (n) { return FI.isFav(n); });
+    setHTML(ltMultiEl, '<p class="ltv-multi-count">' + esc(ns.length ? T(ns.length === 1 ? '{0} channel selected' : '{0} channels selected', ns.length) : T('Tap the channels to select them')) + '</p><div class="ltv-multi-acts">'
+      + [hid ? 'Show again' : 'Hide', fav ? 'Not favourite' : 'Favourite', 'Add to a group…', 'Done'].map(function (l, i) {
+        return '<span class="ltv-multi-btn' + (i === 3 ? ' is-done' : '') + (i < 3 && !ns.length ? ' is-off' : '') + '" data-z="ltmulti" data-i="' + i + '" data-action="livetv.multi.' + i + '">' + (i === 0 ? (hid ? LT_ICON.play : LT_ICON.hidden) : i === 1 ? LT_ICON.star : i === 2 ? LT_ICON.plus || '' : LT_ICON.tick) + '<b>' + esc(T(l)) + '</b></span>';
+      }).join('') + '</div>');
+    ltMultiEl._on = true; ltMultiEl.className = 'ltv-multi is-on';
+  }
   /* The group tabs in one row; the row slides so the chosen tab stays in view. */
   function ltTabs(gs) {
     var row, sel, x, w, view, x0 = recOn() && ltRecBtnEl && ltRecBtnEl.offsetWidth ? ltRecBtnEl.offsetLeft + ltRecBtnEl.offsetWidth + 22 : 96 + 60 + 22;
@@ -5888,10 +5934,10 @@
     first = clamp(p.i - Math.floor(PICK_ROWS / 2), 0, Math.max(0, p.opts.length - PICK_ROWS));
     for (i = first; i < Math.min(p.opts.length, first + PICK_ROWS); i++) {
       o = p.opts[i];
-      html += '<div class="ltp-row' + (i === p.i ? ' is-focus' : '') + (o.id === '+' ? ' is-new' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.pick.' + i + '"><span class="ltp-tick">' + (o.id !== '+' && FI.inSet(o.id, p.n) ? LT_ICON.tick : o.id === '+' ? LT_ICON.plus : '') + '</span>'
+      html += '<div class="ltp-row' + (i === p.i ? ' is-focus' : '') + (o.id === '+' ? ' is-new' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.pick.' + i + '"><span class="ltp-tick">' + (o.id !== '+' && (p.ns ? p.ns.every(function (n) { return FI.inSet(o.id, n); }) : FI.inSet(o.id, p.n)) ? LT_ICON.tick : o.id === '+' ? LT_ICON.plus : '') + '</span>'
         + '<b>' + esc(o.name) + '</b>' + (o.note ? '<i>' + esc(o.note) + '</i>' : '') + '</div>';
     }
-    setHTML(ltPickEl, '<div class="ltp-card"><div class="ltp-head">' + ltLogo(c) + '<div><p>' + esc(T('Groups of your own')) + '</p><h2>' + esc(c.name) + '</h2></div></div>'
+    setHTML(ltPickEl, '<div class="ltp-card"><div class="ltp-head">' + ltLogo(c) + '<div><p>' + esc(T('Groups of your own')) + '</p><h2>' + esc(p.ns && p.ns.length > 1 ? T('{0} channels', p.ns.length) : c.name) + '</h2></div></div>'
       + '<div class="ltp-list">' + html + '</div><p class="ltp-note">' + esc(T('OK puts the channel in a group or takes it out; it stays in its own group too.')) + '</p></div>');
     ltPickEl._on = true;
     ltPickEl.className = 'ltv-pick is-on';
@@ -8123,7 +8169,20 @@
     }
     return true;
   }
+  /* The phone app's sound only (MainActivity, the picture-in-picture window's headphones): Live TV plays on
+     while the app is away, so going away does not stop it and coming back does not start it afresh. */
+  var ltSound = false, ltSoundBack = false;
+  if (LIVE_ONLY) window.HomeDeckSound = function (on, stopped) {
+    if (on) { ltSound = true; return; }
+    ltSound = false; ltSoundBack = !stopped;
+    if (stopped && document.hidden) ltHalt();
+  };
   document.addEventListener('visibilitychange', function () {
+    if (LIVE_ONLY && (ltSound || ltSoundBack)) {
+      if (!document.hidden) { ltSound = ltSoundBack = false; render(); return; }
+      if (ltSound) return;
+      ltSoundBack = false;
+    }
     heldKeys = {};
     if (!document.hidden) shownAt = Date.now();
     if (!document.hidden && recWake()) return;
@@ -8154,7 +8213,8 @@
     render(); syncRotation();
   }
   /* Tizen relaunches a running app with an app control when it is started again (Home button). */
-  function relaunched(ev) { if (ev && ev.__home) return; if (ev) ev.__home = true; if (ev && recWake()) return; if (!document.hidden) { goHome(); focusStage(); } }
+  /* The phone app has no Home: opened again (its icon, the media controls), it stays as it is. */
+  function relaunched(ev) { if (LIVE_ONLY) return; if (ev && ev.__home) return; if (ev) ev.__home = true; if (ev && recWake()) return; if (!document.hidden) { goHome(); focusStage(); } }
   window.addEventListener('appcontrol', relaunched);
   document.addEventListener('appcontrol', relaunched);
   window.addEventListener('tizenhwkey', function (ev) { if (/home/i.test(ev.keyName || '')) relaunched(); });
@@ -8225,7 +8285,7 @@
   }
   /* The phone app's touch layer (android/web/mobile.js) asks these. */
   if (LIVE_ONLY) window.HomeDeckLive = {
-    state: function () { var t = top(); return { view: t.id, panel: !!lt.panel, grid: !!lt.grid, menu: !!lt.menu, find: !!lt.find, pick: !!lt.pick, playing: lt.now >= 0, paused: !!lt.paused, shifted: !!lt.shifted, rec: !!lt.recPlay, shift: !!(SHIFT && SHIFT.minutes()), alert: !!(lt.alert || (lt.sleep && lt.sleep.warn)) }; },
+    state: function () { var t = top(), c = lt.now >= 0 && FI ? FI.channel(lt.now) : null, on = c ? FI.onAir(lt.now) : null; return { name: c ? c.name : '', prog: on && on.now ? on.now.t : '', view: t.id, panel: !!lt.panel, grid: !!lt.grid, menu: !!lt.menu, find: !!lt.find, pick: !!lt.pick, playing: lt.now >= 0, paused: !!lt.paused, shifted: !!lt.shifted, rec: !!lt.recPlay, shift: !!(SHIFT && SHIFT.minutes()), alert: !!(lt.alert || (lt.sleep && lt.sleep.warn)) }; },
     t: function (text) { return T(text); },
     /* Touch scrolling of a Settings page: by dy stage pixels; false where there is nothing to scroll. */
     scroll: function (dy) {

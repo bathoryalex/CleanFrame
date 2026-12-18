@@ -75,7 +75,7 @@ screen, no Home button service, landscape either way round. The TV app's own ent
 
 **Its own branch.** The phone app lives on the `livetv-mobile` branch, as an app of its own. What Live TV
 gains in the TV app is merged into that branch, so the phone app has it too. Its build number
-(`android/mobile-build`) goes after the shared version: *0.80.46-m11*, version code 804611, so each build
+(`android/mobile-build`) goes after the shared version: *0.80.46-m12*, version code 804612, so each build
 installs over the last.
 
 - **Its own icon**, in the style of HomeDeck's (a cream outline over an amber line and a warm glow): a
@@ -87,12 +87,25 @@ installs over the last.
   Home would come puts the app in the background (Home is never drawn: `build-android.py` hides it from
   the page's `<head>`, before any script runs, so it does not show for a moment at the start), and Live TV opens again when it comes back (from Back or
   from the phone's home screen alike).
-- **Picture in picture.** Home while Live TV plays shrinks it to a window in a corner of the phone's
-  screen (Android 8 and later): it plays on there, with only the picture showing (the page's overlays are
-  hidden, `html.is-pip`); a tap on the window brings the app back, closing the window stops it. The page
-  says when it may (`HomeDeckAndroid.pipAllow`: Live TV playing on its own); `MainActivity`
-  `onUserLeaveHint`, `onPictureInPictureModeChanged`, and `onPause` / `onStop`, which keep it playing in the
-  window and stop it once the window is gone. Back from Live TV still puts the app away and stops it.
+- **Picture in picture.** Leaving the app while Live TV plays (Home, a swipe home, another app) shrinks it
+  to a window in a corner of the screen (Android 8 and later): it plays on there, with only the picture
+  showing (the page's overlays are hidden, `html.is-pip`); a tap on the window brings the app back,
+  closing the window stops it. On Android 12 and later the window opens by itself
+  (`setAutoEnterEnabled`, which also works with gestures and on a folded phone's outer screen); before
+  that `onUserLeaveHint` opens it. The window has two buttons: the headphones (sound only) and play /
+  pause (the remote's Play/Pause, so timeshift works as in the app). The page says when the window may
+  open and what plays (`HomeDeckAndroid.pipAllow`, `pipState`: Live TV playing on its own). Back from Live
+  TV still puts the app away and stops it.
+- **Sound only.** The window's headphones close it and put the app in the background with Live TV's sound
+  playing on, the screen may go off: `AudioService`, a foreground service of the media kind, shows it in
+  the phone's media controls (the notification shade, the quick settings' player) with the channel and
+  its programme and a play / pause button (the player's own); a tap on it brings the app back, on the
+  same channel, without starting it afresh (`HomeDeckSound` in `main.js`); swiping it away stops the
+  sound. The player keeps the CPU and the Wi-Fi awake while it plays (`NativePlayer.keepAwake`). Live TV
+  played from the timeshift recording plays in the page, which Android may hold back in the background:
+  sound only is surest live.
+- **Opened again** while it runs (its icon, the media controls), the app stays as it is: the TV app's
+  Home button handling (`relaunched`) does nothing in it.
 - **It turns every way** the device does (`fullSensor`), upright too. The settings
   are Live TV's page alone (no pivot), whose Back returns to Live TV. Left out: *Add from the phone* (a QR
   code the phone would have to scan itself), turning the TV off (with Alexa or the TV's service) and the
@@ -133,7 +146,9 @@ installs over the last.
   - a touch's moves and its end are taken on the row it began on as well, since a list draws its rows afresh
     as it scrolls and a touch whose row has left the page no longer reaches the document;
   - a drag belongs to what it began on, the picture or a list, to its end;
-  - a long press on a channel opens its options;
+  - a long press on a channel opens its options; *Select several…* there picks more channels by tapping
+    (a ring on each row), and a bar under the list hides (or shows) them, makes them favourites (or not)
+    or puts them in a group of one's own, a new one too (`ltRenderMulti`); Done or Back leaves it;
   - the remote's hints are left out.
 - **The programme guide.** A playlist that names no guide file (as iptv-org's lists) gets the public guide
   of its country from epgshare01 (`epg_ripper_HU1.xml.gz` for Hungarian channels; the country comes from

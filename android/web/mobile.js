@@ -14,10 +14,13 @@
    - dragging left or right moves between tabs, choices and the hours of the programme table;
    - the programme table goes the same way: no programme picked out, up and down with the finger, sideways
      half an hour a step; a tap acts on a programme (OK), a long press shows it whole (OK held);
-   - a long press on a channel opens its options (Right on the remote);
+   - a long press on a channel opens its options (Right on the remote); Select several… there picks more
+     channels by tapping, to hide them, make them favourites or put them in a group together;
    - there is no keyboard on the screen: a field takes the phone's own (main.js mbInput), Search too.
    Home while Live TV plays shrinks it to a picture-in-picture window, where only the picture shows; it
-   plays on there and stops when the window is closed (MainActivity). The app turns every way the device
+   plays on there and stops when the window is closed (MainActivity). The window's headphones play the
+   sound alone in the background, in the phone's media controls (AudioService); its play / pause is
+   the remote's. The app turns every way the device
    does; held upright, the stage is 1080 across (main.js fit).
    Pause and moving back need timeshift (recording to the device while it plays): on the first start it is
    set to 30 minutes; Live TV's settings change it. Android's Back is the remote's Back (MainActivity).
@@ -120,6 +123,15 @@
       /* The channel list goes by touch: no row is picked out (a long press's options still mark theirs). */
       + 'html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-focus{background:none!important;box-shadow:none!important;opacity:.78}'
       + 'html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-focus .ltv-logo:not(.is-dark){background:rgba(255,255,255,.14)}'
+      /* Several channels at once (main.js ltRenderMulti): a ring on each row, filled when picked, and a bar
+         under the list with what to do with them. */
+      + '.ltv-pickbox{flex:none;width:40px;height:40px;border-radius:50%;box-shadow:inset 0 0 0 2.5px rgba(246,241,231,.5);display:flex;align-items:center;justify-content:center}.ltv-pickbox .ltv-ico{width:26px;height:26px;margin:0}'
+      + 'html.is-mobile .ltv-chans .ltv-row.is-picked,html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-picked.is-focus{background:rgba(246,241,231,.16)!important;box-shadow:none!important;opacity:1}.ltv-row.is-picked .ltv-pickbox{background:#f3efe6;color:#15181a;box-shadow:none}'
+      + '.ltv-multi{position:absolute;z-index:3;left:96px;bottom:36px;width:860px;display:none;flex-direction:column;gap:14px;padding:20px 22px;box-sizing:border-box;border-radius:28px;background:rgba(28,27,25,.97);box-shadow:0 18px 50px rgba(0,0,0,.5);color:#f6f1e7}.ltv-multi.is-on{display:flex}'
+      + '.ltv-multi-count{margin:0 6px;font-size:26px;font-weight:600;opacity:.8}.ltv-multi-acts{display:flex;gap:12px}'
+      + '.ltv-multi-btn{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:104px;padding:0 6px;border-radius:20px;background:rgba(246,241,231,.09);font-size:22px;text-align:center}.ltv-multi-btn b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}'
+      + '.ltv-multi-btn .ltv-ico{width:30px;height:30px;margin:0}.ltv-multi-btn.is-done{background:#f3efe6;color:#15181a}.ltv-multi-btn.is-off{opacity:.4}'
+      + P + '.ltv-multi{left:32px;right:32px;width:auto}'
       /* … but the channel being watched is, as in the programme table. */
       + 'html.is-mobile .ltv-chans .ltv-row.is-now,html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-now.is-focus{background:var(--lt-focus)!important;box-shadow:var(--lt-focus-edge)!important;opacity:1}'
       /* Nor in the programme table: a tap acts on a programme, a long press shows it whole. */
@@ -344,11 +356,14 @@
   }, true);
   /* The controls are for the picture alone: anything else on top hides them. While Live TV plays, Home
      shrinks it to a picture-in-picture window (MainActivity); in there only the picture shows. */
-  var pipCan = null;
+  var pipCan = null, pipNow = '';
   setInterval(function () {
     var st = live(), can = st.view === 'livetv' && !!st.playing && !document.hidden;
     if (shown() && !bare(st)) hide();
     if (can !== pipCan && B && B.pipAllow) { pipCan = can; try { B.pipAllow(can); } catch (e) { /* older app */ } }
+    /* What plays, for the window's play / pause and the media controls of sound only. */
+    var now = (st.paused ? 'p' : 'r') + '|' + (st.name || '') + '|' + (st.prog || '');
+    if (now !== pipNow && B && B.pipState) { pipNow = now; try { B.pipState(!st.paused, st.name || '', st.prog || ''); } catch (e) { /* older app */ } }
   }, 500);
   window.HomeDeckPip = function (on) {
     if (on) hide();
