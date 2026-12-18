@@ -93,7 +93,7 @@
       + '.mb-btn{position:relative;border:0;padding:0;background:rgba(12,14,16,.62);box-shadow:inset 0 0 0 1px rgba(246,241,231,.18);color:#f6f1e7;display:flex;flex-direction:column;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}'
       + '.mb-btn:active{background:rgba(246,241,231,.9);color:#15181a}'
       + '.mb-btn svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}'
-      + '.mb-side{position:absolute;top:42%;right:10px;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}'
+      + '.mb-side{position:absolute;top:42%;right:10px;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}.mb-side.is-row{flex-direction:row;transform:none}'
       + '.mb-side .mb-btn{width:74px;height:62px;border-radius:18px;gap:3px}.mb-side svg{width:24px;height:24px}.mb-side b{font-size:10px;font-weight:700;line-height:12px;max-width:70px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
       + '.mb-mid{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:28px}'
       + '.mb-mid .mb-btn{width:58px;height:58px;border-radius:50%}.mb-mid .mb-btn svg{width:28px;height:28px}.mb-mid .mb-btn b{position:absolute;font-size:9px;font-weight:800;top:23px}'
@@ -121,8 +121,9 @@
       + 'html.is-mobile .home,html.is-mobile .bg{visibility:hidden!important}'
       + 'html.is-mobile .ltv-hint,html.is-mobile .appearance-desc,html.is-mobile .kb-hints>span:not(.kb-count){display:none!important}'
       /* Settings, lists and the keyboard on a stage shaped like the screen (main.js fit, LIVE_ONLY). */
-      + FILL.map(function (s) { return 'html.is-mobile .stage.is-wide ' + s + ',html.is-mobile .stage.is-tall ' + s; }).join(',') + '{width:100%!important;height:100%!important}'
-      + 'html.is-mobile .stage.is-tall .appearance.settings-v2 .appearance-rows{height:calc(100% - 334px)!important}'
+      + FILL.map(function (s) { return 'html.is-mobile .stage.is-shaped ' + s; }).join(',') + '{width:100%!important;height:100%!important}'
+      + 'html.is-mobile .stage.is-shaped .appearance.settings-v2 .appearance-rows{height:calc(100% - 334px)!important}'
+      + 'html.is-mobile .stage.is-small .lrv-space .lrs-copy,html.is-mobile .stage.is-small .lrv-space.is-none{display:none}' + P + '.ltv-menu{max-width:calc(100% - 32px)}'
       /* The channel list goes by touch: no row is picked out (a long press's options still mark theirs). */
       + 'html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-focus{background:none!important;box-shadow:none!important;opacity:.78}'
       + 'html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-focus .ltv-logo:not(.is-dark){background:rgba(255,255,255,.14)}'
@@ -181,6 +182,8 @@
     volEl.appendChild(els.mute); volEl.appendChild(els.track);
     ui.appendChild(side); ui.appendChild(mid); ui.appendChild(els.live); ui.appendChild(volEl);
     document.body.appendChild(ui);
+    try { zoom(localStorage.getItem('homedeck.mobile.scale')); } catch (e) { /* as it is */ }
+    window.addEventListener('resize', function () { setTimeout(place, 50); });
     /* The volume: a drag along the track sets the device's media volume. */
     function along(e) { var r = els.track.getBoundingClientRect(), x = e.touches ? e.touches[0].clientX : e.clientX; setVol(Math.round(Math.max(0, Math.min(1, (x - r.left) / r.width)) * vol.max)); keep(); }
     els.track.addEventListener('touchstart', function (e) { along(e); }, { passive: true });
@@ -214,7 +217,27 @@
   }
   /* The channel bar (the banner: the channel, its programme and the timeline) comes and goes with them. */
   function bar(ms) { try { if (window.HomeDeckLive && window.HomeDeckLive.banner) window.HomeDeckLive.banner(ms); } catch (e) { /* none */ } }
-  function show() { if (!ui) return; paint(); keep(); }
+  function show() { if (!ui) return; paint(); keep(); setTimeout(place, 0); }
+  /* The controls follow the app's size a little (Settings → Live TV → Size; main.js mbScale): they are large
+     for a finger already, and the picture should stay in sight. */
+  var zoomNow = 1;
+  function zoom(v) { zoomNow = Math.max(0.9, Math.min(1.15, (+v || 100) / 100)); if (ui) { ui.style.zoom = String(zoomNow); place(); } }
+  window.HomeDeckScale = zoom;
+  /* The named buttons keep clear of the channel bar under them (larger with a larger size) and of the clock:
+     a column at the right where it fits between them, else a row just above the bar; held upright, a row
+     under the middle buttons, above the bar. In the controls' own (zoomed) pixels. */
+  function place() {
+    var side = ui && ui.querySelector('.mb-side'), b = document.getElementById('ltvBanner'), z = zoomNow, bt = window.innerHeight, r, h, top, upright = window.innerHeight > window.innerWidth * 1.25;
+    if (!side || !/ is-on/.test(ui.className)) return;
+    if (b && b.classList.contains('is-on')) { r = b.getBoundingClientRect(); if (r.height) bt = r.top; }
+    side.className = 'mb-side'; side.style.top = ''; side.style.bottom = '';
+    r = side.getBoundingClientRect(); h = r.height;
+    if (upright) { top = Math.min(r.top, bt - h - 12); if (top !== r.top) { side.style.top = (top / z) + 'px'; side.style.transform = 'translateX(-50%)'; } return; }
+    side.style.transform = '';
+    if (h <= bt - 12 - 76) { top = Math.max(76, Math.min(r.top, bt - 12 - h)); side.style.top = (top / z) + 'px'; side.style.transform = 'none'; return; }
+    side.className = 'mb-side is-row'; h = side.getBoundingClientRect().height;
+    side.style.top = ((bt - 12 - h) / z) + 'px';
+  }
   function keep() { clearTimeout(hideT); hideT = setTimeout(hide, SHOW); if (shown() && bare(live())) bar(SHOW); }
   function hide() { var was = shown(); clearTimeout(hideT); if (ui) ui.className = ui.className.replace(' is-on', ''); if (was && bare(live())) bar(0); }
   function shown() { return !!ui && / is-on/.test(ui.className); }

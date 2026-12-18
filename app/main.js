@@ -1465,6 +1465,7 @@
     else if (item.action === 'livetv.refresh') livetvRefresh();
     else if (item.action === 'livetv.buffer') { FI.nextBuffer(); render(); }
     else if (item.action === 'livetv.reclate') { REC.nextLate(); render(); }
+    else if (item.action === 'livetv.scale') { mbScaleNext(); render(); }
     else if (item.action === 'livetv.shift') { SHIFT.nextMinutes(); if (SHIFT.minutes() && lt.now >= 0 && FI.channel(lt.now)) SHIFT.record(FI.channel(lt.now).url); render(); }
     else if (item.action === 'livetv.usbprobe') openUsbProbe();
     /* The phone app has no other phone to scan a code with: the key is typed or pasted on it. */
@@ -2672,8 +2673,12 @@
      off. */
   var LIVE_ONLY_OFF = { 'livetv.connect': 1, 'livetv.power': 1, 'livetv.poweralexa': 1 };
   function liveOnlySections(list) {
-    return list.map(function (sec) { var c = {}, k; for (k in sec) if (sec.hasOwnProperty(k)) c[k] = sec[k]; c.items = (sec.items || []).filter(function (it) { return it && !LIVE_ONLY_OFF[it.action]; }); return c; })
+    var out = list.map(function (sec) { var c = {}, k; for (k in sec) if (sec.hasOwnProperty(k)) c[k] = sec[k]; c.items = (sec.items || []).filter(function (it) { return it && !LIVE_ONLY_OFF[it.action]; }); return c; })
       .filter(function (sec) { return sec.items.length; });
+    /* How large everything is on this device, before the address (the last section). */
+    out.splice(Math.max(0, out.length - 1), 0, { id: 'livetv-display', title: T('Display'), items: [{ action: 'livetv.scale', ok: 'Change', label: T('Size: {0}', mbScale() + '%'),
+      description: T('How large everything is on this phone or tablet: larger reads more easily, smaller fits more. OK: the next size (75 to 140%).') }] });
+    return out;
   }
   function livetvSections() {
     if (!liveOn()) return [{ id: 'livetv-connect', title: T('Live TV'), items: [{ action: 'livetv.connect', label: T('Add a playlist'), description: T('On your phone: the M3U address from your TV provider') }, livetvTypeItem()],
@@ -5516,7 +5521,7 @@
       fitNow = LIVE_ONLY && fit(), shown = wall(S.shown ? S.shown.wall : S.c.wall), palette = ADAPTIVE_INK[shown.id];
     var adaptive = applyAdaptiveInk(palette), tr = adaptive && palette.tr ? palette.tr.pol : shown.ut.tr, br = adaptive && palette.br ? palette.br.pol : shown.ut.br;
     S.c.layoutView = S.c.dockStyle === 'shelf' ? 'dock' : S.c.dockStyle;
-    stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + clockPosNow() + (clockPosNow() !== 'corner' ? ' clock-big' : '') + (gridOn() ? ' home-grid' + (S.gridEdit ? ' is-grid-edit' : '') : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '') + (stageW > 1920 ? ' is-wide' : '') + (stageH > 1080 ? ' is-tall' : '') + (stageW < 1920 ? ' is-portrait' : '');
+    stage.className = 'stage bg-' + S.c.bg + ' l-dock dock-' + S.c.dockStyle + ' clockstyle-' + S.c.clockStyle + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' i-' + S.c.iconStyle + ' u-' + S.c.controls + ' clock-' + clockPosNow() + (clockPosNow() !== 'corner' ? ' clock-big' : '') + (gridOn() ? ' home-grid' + (S.gridEdit ? ' is-grid-edit' : '') : '') + ' top-' + S.c.topStyle + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + (Date.now() < sheetOpenUntil ? ' sheet-opening' : '') + ' look-' + S.c.settingsLook + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (t.id === 'wifiqr' ? ' is-wifi-qr' : '') + (t.id === 'appearance' && !PREVIEW_GROUPS[t.group] ? ' no-preview' : '') + (S.hdmiInApp ? ' is-hdmi-input' : '') + (S.reflow ? ' is-reflow' : '') + (stageW > 1920 ? ' is-wide' : '') + (stageH > 1080 ? ' is-tall' : '') + (stageNarrow ? ' is-portrait' : '') + (stageW !== 1920 || stageH !== 1080 ? ' is-shaped' : '') + (stageW < 760 ? ' is-small' : '');
     if (!adaptive && shown.clockInk) stage.style.setProperty('--clock-ink', shown.clockInk);
     else stage.style.removeProperty('--clock-ink');
     if (!adaptive && shown.dockClockInk) stage.style.setProperty('--dock-clock-ink', shown.dockClockInk);
@@ -5642,7 +5647,7 @@
   /* The phone app (LIVE_ONLY): the channel list is as tall as its screen allows and scrolls under the
      finger (lt.ly, stage pixels from its top; null: around the focused row, as on the TV). */
   var LT_PITCH = 74;
-  function ltViewRows() { return LIVE_ONLY ? Math.max(lt.multi ? 4 : LT_ROWS, Math.floor((stageH - 56 - 72 - 52 - 60 - (lt.multi ? 190 : 0)) / LT_PITCH)) : LT_ROWS; }
+  function ltViewRows() { return LIVE_ONLY ? Math.max(4, Math.floor((stageH - 56 - 72 - 52 - 60 - (lt.multi ? 190 : 0)) / LT_PITCH)) : LT_ROWS; }
   /* The rows in view and ten more each way are drawn on a layer of their own that slides (a transform, no
      new layout): a move of the finger only slides it, and the rows are drawn afresh only near its ends. */
   var LT_BUF = 10;
@@ -5906,7 +5911,7 @@
     /* Beside the focused row, kept above the hints at the bottom. */
     ltMenuEl.style.top = Math.min(56 + (groupsCol ? 72 : 0) + 52 + (LIVE_ONLY && lt.ly !== null && lt.ly !== undefined ? lt.i * LT_PITCH - lt.ly : (lt.i - first) * 74), stageH - 120 - (items.length * 62 + 20)) + 'px';
     /* Beside the list; on a narrower stage (a phone held upright) over its right side. */
-    ltMenuEl.style.left = Math.min(96 + 860 + 20, stageW - 640 - 32) + 'px';
+    ltMenuEl.style.left = Math.max(16, Math.min(96 + 860 + 20, stageW - Math.min(640, stageW - 32) - 32)) + 'px';
     }
     lt.menu.i = clamp(lt.menu.i, 0, items.length - 1);
     ltMenuEl._top = parseInt(ltMenuEl.style.top, 10) || 0;
@@ -7027,7 +7032,7 @@
     'home.arrange': 'arrange', 'home.widths': 'layout', 'region.dateinfo': 'calendar',
     'livetv.open': 'tv', 'livetv.refresh': 'refresh', 'livetv.buffer': 'clock', 'livetv.connect': 'phone', 'livetv.type': 'keyboard', 'livetv.usbprobe': 'usb', 'livetv.shift': 'record',
     'livetv.sort': 'sort', 'livetv.tabs': 'apps', 'livetv.check': 'check', 'livetv.power': 'power', 'livetv.poweralexa': 'alexa', 'livetv.ratings': 'star', 'livetv.ratingsForget': 'trash',
-    'livetv.reclate': 'record', 'livetv.forget': 'trash', 'livetv.list': 'list',
+    'livetv.reclate': 'record', 'livetv.scale': 'type', 'livetv.forget': 'trash', 'livetv.list': 'list',
     'livetv.guide': 'calendar', 'livetv.guide.add': 'plus', 'livetv.guide.auto': 'calendar'
   };
   var PAGE_ICONS = { background: 'art', layout: 'layout', typography: 'type', focus: 'type', region: 'clock', dateinfo: 'calendar', rotation: 'refresh', wifiqr: 'wifiqr', system: 'settings',
@@ -8083,26 +8088,39 @@
      player's, under the page and fitted to the whole screen (NativePlayer.java), so that keeps its shape. */
   /* Upright on a narrow screen the stage is 860 across: everything a quarter larger than at 1080, the
      margins (LT_L) and the programme table's channel column (LTG_CH) narrower (mobile.js too). */
-  var stageW = 1920, stageH = 1080, PORTRAIT_W = 860;
-  function ltNarrow() { return LIVE_ONLY && stageW < 1920; }
+  var stageW = 1920, stageH = 1080, PORTRAIT_W = 860, stageNarrow = false;
+  function ltNarrow() { return LIVE_ONLY && stageNarrow; }
   function ltL() { return ltNarrow() ? 32 : 96; }
   function ltgCh() { return ltNarrow() ? 250 : 340; }
+  /* The phone app's size (Settings → Live TV → Size, like a computer's display scaling): the stage is that
+     much smaller, so everything on it is that much larger; kept on the device. */
+  var MB_SCALES = [100, 110, 125, 140, 75, 90], MB_SCALE_KEY = 'homedeck.mobile.scale';
+  function mbScale() { var v = 0; try { v = +localStorage.getItem(MB_SCALE_KEY); } catch (e) { v = 0; } return MB_SCALES.indexOf(v) >= 0 ? v : 100; }
+  function mbScaleNext() {
+    var v = MB_SCALES[(MB_SCALES.indexOf(mbScale()) + 1) % MB_SCALES.length];
+    try { localStorage.setItem(MB_SCALE_KEY, String(v)); } catch (e) { /* this time only */ }
+    fit();
+    try { if (window.HomeDeckScale) window.HomeDeckScale(v); } catch (e) { /* the controls keep theirs */ }
+  }
   function fit() {
-    var w = 1920, h = 1080, scale, iw = window.innerWidth, ih = window.innerHeight, t = S.stack && S.stack.length ? top() : null;
+    var w = 1920, h = 1080, scale, iw = window.innerWidth, ih = window.innerHeight, t = S.stack && S.stack.length ? top() : null, f = LIVE_ONLY ? mbScale() / 100 : 1, narrow = false;
     if (LIVE_ONLY && t && iw && ih) {
-      /* Held upright: 1080 across, as tall as the screen's shape; nearly square (an unfolded phone held
+      /* Held upright: 860 across, as tall as the screen's shape; nearly square (an unfolded phone held
          upright), 1920 across like the TV, taller. */
-      if (iw / ih < 0.8) { w = PORTRAIT_W; h = Math.round(PORTRAIT_W * ih / iw); }
+      if (iw / ih < 0.8) { w = PORTRAIT_W; h = Math.round(PORTRAIT_W * ih / iw); narrow = true; }
       else if (ih > iw) h = Math.round(1920 * ih / iw);
       else if (iw / ih > 16 / 9 + 0.01) w = Math.round(1080 * iw / ih);
       else if (iw / ih < 16 / 9 - 0.01) h = Math.round(1920 * ih / iw);
+      w = Math.round(w / f); h = Math.round(h / f);
     }
-    if (w !== stageW || h !== stageH) {
+    stageNarrow = narrow;
+    if (w !== stageW || h !== stageH || stage.classList.contains('is-portrait') !== narrow) {
       stageW = w; stageH = h; stage.style.width = w + 'px'; stage.style.height = h + 'px';
-      stage.classList.toggle('is-wide', w > 1920); stage.classList.toggle('is-tall', h > 1080); stage.classList.toggle('is-portrait', w < 1920);
+      stage.classList.toggle('is-wide', w > 1920); stage.classList.toggle('is-tall', h > 1080); stage.classList.toggle('is-portrait', narrow);
+      stage.classList.toggle('is-shaped', w !== 1920 || h !== 1080); stage.classList.toggle('is-small', w < 760);
     }
     /* The programme table as wide as the stage: the same width an hour, so more hours on a wider screen. */
-    if (LIVE_ONLY) { GRID_W = w < 1920 ? Math.max(300, w - 32 * 2 - 250 - 16) : Math.max(500, w - 96 * 2 - 340 - 16); GRID_SPAN = Math.max(2, Math.round(GRID_W / 1372 * 5)) * GRID_STEP; }
+    if (LIVE_ONLY) { GRID_W = narrow ? Math.max(300, w - 32 * 2 - 250 - 16) : Math.max(500, w - 96 * 2 - 340 - 16); GRID_SPAN = Math.max(2, Math.round(GRID_W / 1372 * 5)) * GRID_STEP; }
     scale = Math.min(iw / w, ih / h);
     stage.style.transform = 'scale(' + scale + ')';
     stage.style.left = ((iw - w * scale) / 2) + 'px';

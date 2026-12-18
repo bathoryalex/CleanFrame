@@ -310,6 +310,23 @@ try {
   const uk = await within('.kb, .kb-row');
   check('… and the keyboard for an address', (await page.evaluate(() => ShoreQA.state().view)) === 'wifitype' && !uk.length, uk);
   for (let i = 0; i < 2; i++) { await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 10009 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 10009 }); document.dispatchEvent(u); }); await page.waitForTimeout(300); }
+  const key = (code, up = true) => page.evaluate(([c, u]) => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => c }); document.dispatchEvent(e); if (u) { const v = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(v, 'keyCode', { get: () => c }); document.dispatchEvent(v); } }, [code, up]);
+  /* Size (Settings → Live TV): like a computer's display scaling, kept on the device. */
+  await page.evaluate(() => HomeDeckLive.settings()); await page.waitForTimeout(500);
+  const sz0 = await page.evaluate(() => ({ row: (document.querySelector('[data-action="livetv.scale"]') || {}).textContent || '', w: document.getElementById('stage').offsetWidth }));
+  for (let i = 0; i < 3; i++) { await page.evaluate(() => ShoreQA.activate('livetv.scale')); await page.waitForTimeout(300); }
+  const sz1 = await page.evaluate(() => ({ row: (document.querySelector('[data-action="livetv.scale"]') || {}).textContent || '', w: document.getElementById('stage').offsetWidth, kept: localStorage.getItem('homedeck.mobile.scale'), zoom: document.querySelector('.mb-ui').style.zoom }));
+  check('Settings → Live TV → Size steps 100 → 110 → 125 → 140%: the stage that much smaller, so all is larger, kept on the device', /^Size/.test(sz0.row) && /100%$/.test(sz0.row) && /140%$/.test(sz1.row) && sz0.w === 860 && sz1.w === Math.round(860 / 1.4) && sz1.kept === '140' && sz1.zoom === '1.15', [sz0, sz1]);
+  const so = await within('#appearance .set-row, #appearance .set-card');
+  for (let i = 0; i < 2 && (await st()).view !== 'livetv'; i++) { await key(10009); await page.waitForTimeout(300); }
+  await key(13); await page.waitForTimeout(500);
+  const sl = await within('.ltv-chans .ltv-row, .ltv-tabs, .ltv-findbtn');
+  await page.evaluate(() => HomeDeckLive.options(1)); await page.waitForTimeout(300);
+  const sm = await within('.ltv-menu.is-on, .ltv-menu.is-on *');
+  await page.screenshot({ path: root + '.local/qa/mobile-size-140.png' });
+  check('At 140% held upright Settings, the channel list and a channel’s options stay within the screen', !so.length && !sl.length && !sm.length, [so, sl, sm]);
+  await key(10009); await page.waitForTimeout(200); await key(10009); await page.waitForTimeout(300);
+  await page.evaluate(() => { localStorage.setItem('homedeck.mobile.scale', '100'); window.dispatchEvent(new Event('resize')); HomeDeckScale(100); }); await page.waitForTimeout(400);
   /* An unfolded phone held upright, nearly square: 1920 across like the TV, taller. */
   await page.setViewportSize({ width: 749, height: 832 });
   await page.waitForTimeout(400);
@@ -337,7 +354,6 @@ try {
   await page.evaluate(() => HomeDeckLive.settings()); await page.waitForTimeout(800);
   check('In the settings it may not', await page.evaluate(() => { const a = __calls.filter(c => c[0] === 'pipAllow'); return a[a.length - 1][1] === false; }));
   check('The remote’s hints are left out', await page.evaluate(() => getComputedStyle(document.getElementById('ltvHint')).display === 'none'));
-  const key = (code, up = true) => page.evaluate(([c, u]) => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => c }); document.dispatchEvent(e); if (u) { const v = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(v, 'keyCode', { get: () => c }); document.dispatchEvent(v); } }, [code, up]);
   for (let i = 0; i < 3 && (await st()).view !== 'livetv'; i++) { await key(10009); await page.waitForTimeout(400); }
   /* What plays goes to the picture-in-picture window and the media controls. */
   const ps = await page.evaluate(() => __calls.filter(c => c[0] === 'pipState').pop());
