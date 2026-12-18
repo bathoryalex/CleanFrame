@@ -3552,10 +3552,8 @@
      and the programme guide by hand (when the playlist names guide files). */
   function ltMenuItems(n) {
     var rec = recOn() ? ltRecLabel(n) : '', out = rec ? [{ id: 'recnow', label: rec }] : [];
-    out = out.concat([{ id: 'fav', label: T(FI.isFav(n) ? 'Remove from favourites' : 'Add to favourites') }, { id: 'hide', label: T(FI.isHidden(n) ? 'Show in the list again' : 'Hide from the list') }]);
-    /* This channel and others with it (ltRenderMulti). */
-    out.push({ id: 'multi', label: T('Select several…') });
-    out.push({ id: 'name', label: T('Rename') });
+    out = out.concat([{ id: 'fav', label: T(FI.isFav(n) ? 'Remove from favourites' : 'Add to favourites') }, { id: 'hide', label: T(FI.isHidden(n) ? 'Show in the list again' : 'Hide from the list') },
+      { id: 'name', label: T('Rename') }]);
     if (FI.guide().files) out.push({ id: 'epg', label: T('Programme guide…') });
     out.push({ id: 'logo', label: T('Logo…') });
     out.push({ id: 'sets', label: T('Add to a group…') });
@@ -3565,6 +3563,8 @@
     /* A channel whose server is late without the TV noticing: from the recording by hand. */
     if (ltSmoothOn() && FI.channel(n)) out.push({ id: 'slow', label: T(FI.isSlow(FI.channel(n).url) ? 'Play live, not from the recording' : 'Play from the recording (late server)') });
     if ((FI.channel(n) || {}).own) out.push({ id: 'remove', label: T('Remove this channel') });
+    /* Last, so the others keep their places: this channel and others with it (ltRenderMulti). */
+    out.push({ id: 'multi', label: T('Select several…') });
     return out;
   }
   function ltMenuKey(k, n) {
@@ -5698,6 +5698,8 @@
     pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1.4" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1.4" fill="currentColor"/></svg>',
     name: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     epg: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 9h4M14 9h3M7 13h7M17 13h0M7 16.5h3M13 16.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    /* Select several…: a list with ticks. */
+    multi: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5l1.8 1.8 3.2-3.3M3.5 12.5l1.8 1.8 3.2-3.3M3.5 18.5l1.8 1.8 3.2-3.3M12 7h8.5M12 13h8.5M12 19h8.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     tick: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     plus: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     sets: '<svg class="ltv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2.5h5.5A2.5 2.5 0 0 1 20 10v6.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
@@ -8154,7 +8156,8 @@
     /* The phone's keyboard types into the phone field; Enter does its action, Back its own. */
     if (mbOwner && (ev.target === mbInputEl || document.activeElement === mbInputEl)) {
       if (code === 13) { ev.preventDefault(); mbOwner.o.done(); render(); }
-      else if (k === 'back') { ev.preventDefault(); mbOwner.o.back(); render(); }
+      /* Backspace (8) deletes in the field; only Android's Back (10009) or Esc leave it. */
+      else if (k === 'back' && code !== 8) { ev.preventDefault(); mbOwner.o.back(); render(); }
       return;
     }
     if (code === 9) { ev.preventDefault(); return; }

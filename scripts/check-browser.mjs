@@ -2039,7 +2039,7 @@ try {
     await current.waitForFunction(() => !document.querySelector('.ltv-status').classList.contains('is-on'), null, { timeout: 5000 });
     await current.evaluate(() => { __av.delay = 10; });
     await nav('ok'); await nav('right');
-    check('Right in the channel list offers favourite, hide, a name of one’s own and the programme guide for that channel', await current.evaluate(() => document.querySelector('.ltv-menu').classList.contains('is-on') && [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent).join('|') === 'Add to favourites|Hide from the list|Rename|Programme guide…|Logo…|Add to a group…|Pictureas it comes|Sleep timeroff'));
+    check('Right in the channel list offers favourite, hide, a name of one’s own and the programme guide for that channel', await current.evaluate(() => document.querySelector('.ltv-menu').classList.contains('is-on') && [...document.querySelectorAll('.ltv-mi')].map(e => e.textContent).join('|') === 'Add to favourites|Hide from the list|Rename|Programme guide…|Logo…|Add to a group…|Pictureas it comes|Sleep timeroff|Select several…'));
     await current.screenshot({ path: out + 'livetv-options.jpg', quality: 90 });
     await nav('ok');
     const names = () => current.evaluate(() => ({ groups: [...document.querySelectorAll('.ltv-tabs:not([hidden]) .ltv-tab .ltv-name')].map(e => e.textContent), chans: [...document.querySelectorAll('.ltv-chans .ltv-row .ltv-name')].map(e => e.textContent), fav: [...document.querySelectorAll('.ltv-chans .ltv-row')].filter(r => r.querySelector('.ltv-mark.is-fav')).map(r => r.querySelector('.ltv-name').textContent) }));

@@ -191,7 +191,10 @@ try {
   const fieldUp = () => page.evaluate(() => { const e = document.getElementById('mbInput'); return { keys: document.querySelectorAll('#sheetView .kb-key[data-action^="kb.char"]').length, input: !!e && e.style.display !== 'none' && document.activeElement === e, type: e && e.type, acts: [...document.querySelectorAll('[data-z="wact"]')].map(b => b.textContent) }; });
   const fu = await fieldUp();
   check('No keyboard on the screen: the field takes the phone’s own, focused at once, with Cancel and Save', !fu.keys && fu.input && fu.acts.join() === 'Cancel,Save', fu);
-  await page.fill('#mbInput', 'abcd1234'); await page.waitForTimeout(200);
+  await page.fill('#mbInput', 'abcd12345'); await page.waitForTimeout(200);
+  await page.focus('#mbInput'); await page.keyboard.press('Backspace'); await page.waitForTimeout(300);
+  const bs = await page.evaluate(() => ({ view: ShoreQA.state().view, value: document.getElementById('mbInput').value }));
+  check('Backspace in a field deletes a letter, and stays in it (it is not Back)', bs.view === 'wifitype' && bs.value === 'abcd1234', bs);
   await page.evaluate(() => document.querySelector('[data-z="wact"][data-i="0"]').click()); await page.waitForTimeout(800);
   const omk = await page.evaluate(() => ({ view: ShoreQA.state().view, on: FrameRatings.connected(), row: (document.querySelector('[data-action="livetv.ratings"]') || {}).textContent || '' }));
   check('The typed key is tried with OMDb and kept: ratings on, back on Live TV’s settings', omk.view === 'appearance' && omk.on && omdbAsked.some(u => /apikey=abcd1234/.test(u)) && /: on/.test(omk.row), [omk, omdbAsked]);
