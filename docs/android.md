@@ -70,13 +70,17 @@ named *HomeDeck Live TV*), installed beside HomeDeck. It has only Live TV and it
 touch. Its APK is the TV app's files with `android/web/mobile.js` loaded after `android.js`
 (`src/mobile/assets/www/index.html` and `mobile.js` take the place of the main ones); the Java code is the
 same. Its manifest (`src/mobile/AndroidManifest.xml`) makes it a plain phone app: a launcher icon, no home
-screen, no Home button service, landscape either way round. The TV app's own entries are in
+screen, no Home button service, every way round. The TV app's own entries are in
 `src/tv/AndroidManifest.xml`.
 
-**Its own branch.** The phone app lives on the `livetv-mobile` branch, as an app of its own. What Live TV
-gains in the TV app is merged into that branch, so the phone app has it too. Its build number
-(`android/mobile-build`) goes after the shared version: *0.80.46-m13*, version code 804613, so each build
-installs over the last.
+**Same code, an app of its own.** Since 0.80.47 the phone app is built from `main` with the TV app (until
+then it lived on the `livetv-mobile` branch). What is the phone's alone stays out of the TV app:
+`android/web/mobile.js` and the phone's `index.html` go into the phone's APK only; in the shared
+`main.js` the phone's ways are behind `LIVE_ONLY`, which only `mobile.js` turns on; the phone's Android
+parts (picture in picture, `AudioService`) are switched on only by its manifest and `mobile.js`. Both
+`npm run check:browser` (the TV) and `npm run check:mobile` (the phone) are run for a change to either.
+Its build number (`android/mobile-build`, from 1 again with each new shared version) goes after the
+shared version: *0.80.47-m1*, version code 804701, so each build installs over the last.
 
 - **Its own icon**, in the style of HomeDeck's (a cream outline over an amber line and a warm glow): a
   television with rabbit ears, a play mark in the amber on its screen, the amber line its stand. An adaptive icon (Android 8 and later: the launcher's own shape, no white frame; a

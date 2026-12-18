@@ -785,6 +785,13 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.47
+
+- **Several channels at once.** A channel's options (▶ in the channel list) have *Select several…*: the channel is picked, and a card beside the list says how many and what can be done with them. In the list OK picks the focused channel or lets it go (a ring on each row, filled when picked); ▶ goes to the card, where ▲ ▼ choose and OK does it: *Hide* (or *Show again*, when all of them are hidden), *Favourite* (or *Not favourite*), *Add to a group…* (the groups of one's own, a new one too, for all of them together) and *Done*. ◀ returns to the list; Back in the list leaves it all.
+- **The programme guide in Live TV's settings.** A *Programme guide* section: a public guide (epgshare01, for the playlist's country) for a playlist that names none, off on the TV (on by default in the phone app), with the file in use and how it did; *Add a guide address* (an XMLTV file, read beside the playlist's own, up to five) and the ones added (OK twice removes one). A channel id with a country after it (`M1.hu@SD`, as iptv-org's lists have them) counts for the country.
+- **HomeDeck Live TV, the phone and tablet app, is built from the same code** (see [android.md](android.md#homedeck-live-tv-the-phone-and-tablet-app)); what is the phone's alone stays out of the TV app.
+- Checked in the browser. Not checked on the TV or the box.
+
 ## 0.80.46
 
 - **A connection's page starts with a card of how it stands (Metro).** Alexa, Spotify, Calendar, BKK departures and Kifli open with a head card like Live TV's: the name and its icon, *Connected* (with a green dot) or *Not connected*, and what matters there: Alexa's devices, values and switches on Home and groups; what Spotify is playing (or *Nothing playing*); how many calendars; how many departures are followed; Kifli's next delivery. It is not focused; the rows under it are.

@@ -126,14 +126,12 @@
       /* The channel list goes by touch: no row is picked out (a long press's options still mark theirs). */
       + 'html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-focus{background:none!important;box-shadow:none!important;opacity:.78}'
       + 'html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-focus .ltv-logo:not(.is-dark){background:rgba(255,255,255,.14)}'
-      /* Several channels at once (main.js ltRenderMulti): a ring on each row, filled when picked, and a bar
-         under the list with what to do with them. */
-      + '.ltv-pickbox{flex:none;width:40px;height:40px;border-radius:50%;box-shadow:inset 0 0 0 2.5px rgba(246,241,231,.5);display:flex;align-items:center;justify-content:center}.ltv-pickbox .ltv-ico{width:26px;height:26px;margin:0}'
-      + 'html.is-mobile .ltv-chans .ltv-row.is-picked,html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-picked.is-focus{background:rgba(246,241,231,.16)!important;box-shadow:none!important;opacity:1}.ltv-row.is-picked .ltv-pickbox{background:#f3efe6;color:#15181a;box-shadow:none}'
-      + '.ltv-multi{position:absolute;z-index:3;left:96px;bottom:36px;width:860px;display:none;flex-direction:column;gap:14px;padding:20px 22px;box-sizing:border-box;border-radius:28px;background:rgba(28,27,25,.97);box-shadow:0 18px 50px rgba(0,0,0,.5);color:#f6f1e7}.ltv-multi.is-on{display:flex}'
-      + '.ltv-multi-count{margin:0 6px;font-size:26px;font-weight:600;opacity:.8}.ltv-multi-acts{display:flex;gap:12px}'
-      + '.ltv-multi-btn{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:104px;padding:0 6px;border-radius:20px;background:rgba(246,241,231,.09);font-size:22px;text-align:center}.ltv-multi-btn b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}'
-      + '.ltv-multi-btn .ltv-ico{width:30px;height:30px;margin:0}.ltv-multi-btn.is-done{background:#f3efe6;color:#15181a}.ltv-multi-btn.is-off{opacity:.4}'
+      /* Several channels at once (main.js ltRenderMulti; the ring on each row in style.css): the bar under the
+         list instead of the TV's card beside it. */
+      + 'html.is-mobile .ltv-chans .ltv-row.is-picked,html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-picked.is-focus{background:rgba(246,241,231,.16)!important;box-shadow:none!important;opacity:1}'
+      + 'html.is-mobile .ltv-multi{left:96px;top:auto;bottom:36px;width:860px;gap:14px;padding:20px 22px}html.is-mobile .ltv-multi-count{margin:0 6px;font-size:26px}html.is-mobile .ltv-multi-acts{flex-direction:row;gap:12px}'
+      + 'html.is-mobile .ltv-multi-btn{flex:1;min-width:0;flex-direction:column;justify-content:center;gap:6px;height:104px;padding:0 6px;border-radius:20px;background:rgba(246,241,231,.09);font-size:22px;text-align:center}'
+      + 'html.is-mobile .ltv-multi-btn .ltv-ico{width:30px;height:30px}html.is-mobile .ltv-multi-btn b{max-width:100%}html.is-mobile .ltv-multi-btn.is-done{background:#f3efe6;color:#15181a}'
       + P + '.ltv-multi{left:32px;right:32px;width:auto}'
       /* … but the channel being watched is, as in the programme table. */
       + 'html.is-mobile .ltv-chans .ltv-row.is-now,html.is-mobile .ltv-panel:not(.has-menu) .ltv-chans .ltv-row.is-now.is-focus{background:var(--lt-focus)!important;box-shadow:var(--lt-focus-edge)!important;opacity:1}'

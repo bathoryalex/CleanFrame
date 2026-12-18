@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.46';
+  var APP_VERSION = '0.80.47';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -3486,6 +3486,18 @@
       if (lt.menu) { if (lt.menu.tab) ltTabMenuKey(k); else ltMenuKey(k, list[lt.i]); return; }
       if (lt.moving) { ltMoveKey(k); return; }
       if (k !== 'ok') lt.ly = null;
+      /* Several channels: OK picks the focused one or lets it go; Right goes to what to do with them, where
+         Up and Down choose, OK does it, Left or Back return to the list. Back in the list leaves it all. */
+      if (lt.multi && lt.col === 'channels') {
+        if (lt.multi.at >= 0) {
+          if (k === 'up' || k === 'down') lt.multi.at = clamp(lt.multi.at + (k === 'up' ? -1 : 1), 0, 3);
+          else if (k === 'ok') ltMultiDo(lt.multi.at);
+          else if (k === 'left' || k === 'back') lt.multi.at = -1;
+          return;
+        }
+        if (k === 'ok' && list.length) { ltMultiToggle(lt.i); return; }
+        if (k === 'right') { lt.multi.at = 0; return; }
+      }
       if (k === 'back' && lt.multi) { lt.multi = null; return; }
       if (k === 'back') { if (lt.now >= 0) lt.panel = false; else ltLeave(); return; }
       /* The groups are tabs above the channels: Left and Right (or CH ±) change the group at once. */
@@ -3541,8 +3553,8 @@
   function ltMenuItems(n) {
     var rec = recOn() ? ltRecLabel(n) : '', out = rec ? [{ id: 'recnow', label: rec }] : [];
     out = out.concat([{ id: 'fav', label: T(FI.isFav(n) ? 'Remove from favourites' : 'Add to favourites') }, { id: 'hide', label: T(FI.isHidden(n) ? 'Show in the list again' : 'Hide from the list') }]);
-    /* The phone app: this channel and others with it, picked by touch (ltMulti). */
-    if (LIVE_ONLY) out.push({ id: 'multi', label: T('Select several…') });
+    /* This channel and others with it (ltRenderMulti). */
+    out.push({ id: 'multi', label: T('Select several…') });
     out.push({ id: 'name', label: T('Rename') });
     if (FI.guide().files) out.push({ id: 'epg', label: T('Programme guide…') });
     out.push({ id: 'logo', label: T('Logo…') });
@@ -3565,7 +3577,7 @@
       if (id === 'shape') { ltNextShape(n); return; }
       if (id === 'sleep') { ltNextSleep(); return; }
       lt.menu = null;
-      if (id === 'multi') { lt.multi = { sel: {} }; lt.multi.sel[n] = 1; return; }
+      if (id === 'multi') { lt.multi = { sel: {}, at: -1 }; lt.multi.sel[n] = 1; return; }
       if (id === 'name') ltRename(n); else if (id === 'epg') ltOpenPick(n); else if (id === 'logo') ltOpenLogoPick(n); else if (id === 'sets') ltOpenSetPick(n); else if (id === 'audio') ltOpenAudio(n); else if (id === 'remove') ltRemoveOwn(n); else if (id === 'recs') ltOpenRecs(); else if (id === 'recnow') ltRecToggle(n); else if (id === 'slow') ltSlowToggle(n); else ltMark(id, n);
     }
   }
@@ -5791,6 +5803,8 @@
       : lt.grid ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">◀ ▶</span>' + esc(T('Programmes')) + '</span><span><span class="remote-key">OK</span>' + esc(ltGridOk()) + '</span><span><span class="remote-key">OK</span>' + esc(T('Held: about the programme')) + '</span>' + ltRedHint() + '<span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.pick ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span>' + (lt.pick.kind ? '' : '<span><span class="remote-key">◀ ▶</span>' + esc(T('Letters')) + '</span>') + '<span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
       : lt.menu ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Close')) + '</span>'
+      : lt.panel && lt.multi && lt.multi.at >= 0 ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Choose')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Apply')) + '</span><span><span class="remote-key">◀</span>' + esc(T('Channels')) + '</span>'
+      : lt.panel && lt.multi ? '<span><span class="remote-key">▲ ▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Select')) + '</span><span><span class="remote-key">▶</span>' + esc(T('What to do')) + '</span><span><span class="remote-key">BACK</span>' + esc(T('Done')) + '</span>'
       : lt.panel && lt.moving ? '<span><span class="remote-key">◀ ▶</span>' + esc(T('Move the group')) + '</span><span><span class="remote-key">OK</span>' + esc(T('Done')) + '</span>'
       : lt.panel && lt.col === 'findbtn' ? '<span><span class="remote-key">OK</span>' + esc(T('Search channels and programmes')) + '</span><span><span class="remote-key">▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
       : lt.panel && lt.col === 'recbtn' ? '<span><span class="remote-key">OK</span>' + esc(T('Open Recordings')) + '</span>' + '<span><span class="remote-key">◀</span>' + esc(T('Search')) + '</span>' + '<span><span class="remote-key">▼</span>' + esc(T('Channels')) + '</span><span><span class="remote-key">BACK</span>' + esc(T(lt.now >= 0 ? 'Close the list' : 'Home')) + '</span>'
@@ -5817,10 +5831,10 @@
     setHTML(ltRecBtnEl, LT_ICON.rec + '<b class="ltv-name">' + esc(T('Recordings')) + '</b>' + (n ? '<i class="ltv-count">' + n + '</i>' : ''));
   }
   /* Beside the focused channel row. */
-  /* ---------- several channels at once (the phone app) ----------
-     From a channel's options, Select several…: a tap picks channels or lets them go, and a bar under the
-     list hides (or shows) them, makes them favourites (or not) or puts them in a group of one's own;
-     Done or Back leaves it. */
+  /* ---------- several channels at once ----------
+     From a channel's options, Select several…: OK (a tap on the phone) picks channels or lets them go, and
+     a card beside the list (a bar under it on the phone) hides (or shows) them, makes them favourites (or
+     not) or puts them in a group of one's own; Done or Back leaves it. */
   var ltMultiEl = null;
   function ltMultiList() { var out = [], n; for (n in lt.multi.sel) if (lt.multi.sel.hasOwnProperty(n) && FI.channel(+n)) out.push(+n); return out; }
   function ltMultiToggle(i) {
@@ -5842,7 +5856,6 @@
   }
   function ltRenderMulti() {
     var on = top().id === 'livetv' && lt.multi && lt.panel && !lt.grid && !lt.pick && !lt.find, ns, hid, fav;
-    if (!LIVE_ONLY) return;
     if (!lt.panel || lt.grid) lt.multi = null;
     if (!ltMultiEl) { ltMultiEl = document.createElement('div'); ltMultiEl.className = 'ltv-multi'; ltEl.appendChild(ltMultiEl); }
     if (!on) { if (ltMultiEl._on) { ltMultiEl._on = false; ltMultiEl.className = 'ltv-multi'; setHTML(ltMultiEl, ''); } return; }
@@ -5850,7 +5863,7 @@
     hid = ns.length && ns.every(function (n) { return FI.isHidden(n); }); fav = ns.length && ns.every(function (n) { return FI.isFav(n); });
     setHTML(ltMultiEl, '<p class="ltv-multi-count">' + esc(ns.length ? T(ns.length === 1 ? '{0} channel selected' : '{0} channels selected', ns.length) : T('Tap the channels to select them')) + '</p><div class="ltv-multi-acts">'
       + [hid ? 'Show again' : 'Hide', fav ? 'Not favourite' : 'Favourite', 'Add to a group…', 'Done'].map(function (l, i) {
-        return '<span class="ltv-multi-btn' + (i === 3 ? ' is-done' : '') + (i < 3 && !ns.length ? ' is-off' : '') + '" data-z="ltmulti" data-i="' + i + '" data-action="livetv.multi.' + i + '">' + (i === 0 ? (hid ? LT_ICON.play : LT_ICON.hidden) : i === 1 ? LT_ICON.star : i === 2 ? LT_ICON.plus || '' : LT_ICON.tick) + '<b>' + esc(T(l)) + '</b></span>';
+        return '<span class="ltv-multi-btn' + (i === 3 ? ' is-done' : '') + (i < 3 && !ns.length ? ' is-off' : '') + (lt.multi.at === i ? ' is-focus' : '') + '" data-z="ltmulti" data-i="' + i + '" data-action="livetv.multi.' + i + '">' + (i === 0 ? (hid ? LT_ICON.play : LT_ICON.hidden) : i === 1 ? LT_ICON.star : i === 2 ? LT_ICON.plus || '' : LT_ICON.tick) + '<b>' + esc(T(l)) + '</b></span>';
       }).join('') + '</div>');
     ltMultiEl._on = true; ltMultiEl.className = 'ltv-multi is-on';
   }

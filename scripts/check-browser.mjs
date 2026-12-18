@@ -2379,6 +2379,60 @@ try {
     await act('livetv.sort');
     check('…and change it', (await saved()).sort === 'list' && await current.evaluate(() => /Channel order: As in the playlist/.test(document.querySelector('[data-action="livetv.sort"]').textContent)));
   });
+  await run('Live TV: several channels at once with the remote: picked with OK, hidden together, put in a group together', async () => {
+    await page();
+    await current.route('**/webapis/webapis.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.__av = { url: '' };
+      window.webapis = { avplay: { open(u) { __av.url = u; }, setDisplayRect() {}, setDisplayMethod() {}, prepareAsync(ok) { setTimeout(ok, 10); }, setListener(l) { __av.l = l; },
+        setStreamingProperty() {}, setBufferingParam() {}, play() {}, pause() {}, stop() {}, close() {}, getCurrentStreamInfo() { return []; } } };` }));
+    const names = ['Harbour News', 'Film Night', 'Kids Corner', 'Sport Plus', 'Motor TV'];
+    const playlist = '#EXTM3U\n' + names.map((n, i) => '#EXTINF:-1 group-title="All",' + n + '\nhttp://multi.example/live/' + i + '.m3u8').join('\n') + '\n';
+    const H = { 'Access-Control-Allow-Origin': '*' };
+    await current.route('http://multi.example/**', route => route.request().url().endsWith('/list.m3u8') ? route.fulfill({ headers: H, contentType: 'text/plain', body: playlist })
+      : route.fulfill({ headers: H, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\ns.ts\n' }));
+    await current.evaluate(() => { localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'http://multi.example/list.m3u8', last: '' }));
+      const s = JSON.parse(localStorage.getItem('cleanframe.home.v1')); s.alexaKeys = Object.assign({}, s.alexaKeys, { yellow: { id: 'frame:livetv', name: '' } }); localStorage.setItem('cleanframe.home.v1', JSON.stringify(s)); });
+    await current.reload(); await ready();
+    const key = code => current.evaluate(c => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: c, bubbles: true })); }, code);
+    await key(405);
+    await current.waitForFunction(() => document.querySelectorAll('.ltv.has-panel .ltv-chans .ltv-row').length === 5);
+    const st = () => current.evaluate(() => ({ picked: [...document.querySelectorAll('.ltv-chans .ltv-row.is-picked .ltv-name')].map(e => e.textContent), rings: document.querySelectorAll('.ltv-chans .ltv-row .ltv-pickbox').length,
+      card: document.querySelector('.ltv-multi.is-on') ? document.querySelector('.ltv-multi-count').textContent : null, btns: [...document.querySelectorAll('.ltv-multi.is-on .ltv-multi-btn')].map(b => b.textContent + (b.classList.contains('is-focus') ? '*' : '')),
+      focus: (document.querySelector('.ltv-chans .ltv-row.is-focus .ltv-name') || {}).textContent, hint: document.getElementById('ltvHint').textContent, panel: !!document.querySelector('.ltv.has-panel') }));
+    const items = () => current.evaluate(() => [...document.querySelectorAll('.ltv-menu.is-on .ltv-mi')].map(m => m.textContent));
+    const pickMulti = async () => { await nav('right'); await current.waitForFunction(() => document.querySelector('.ltv-menu.is-on')); const at = (await items()).findIndex(t => /Select several/.test(t)); await nav(...Array(at).fill('down')); await nav('ok'); return at; };
+    const at = await pickMulti();
+    let s = await st();
+    check('A channel’s options offer Select several…; it picks that channel, rings on every row and a card beside the list', at >= 0 && same(s.picked, ['Harbour News']) && s.rings === 5 && s.card === '1 channel selected' && same(s.btns, ['Hide', 'Favourite', 'Add to a group…', 'Done']), s);
+    await nav('down', 'ok', 'down', 'ok', 'up', 'ok');
+    s = await st();
+    check('OK picks the focused channel or lets it go; ▲ ▼ move as ever, nothing plays', same(s.picked, ['Harbour News', 'Kids Corner']) && s.card === '2 channels selected' && s.focus === 'Film Night' && /Select/.test(s.hint) && /What to do/.test(s.hint) && !(await current.evaluate(() => __av.url)), s);
+    await nav('right');
+    s = await st();
+    check('▶ goes to the card, its first button focused, the hints say so', same(s.btns, ['Hide*', 'Favourite', 'Add to a group…', 'Done']) && /Apply/.test(s.hint), s);
+    await current.screenshot({ path: out + 'livetv-several.png' });
+    await nav('ok');
+    s = await st();
+    const hid = await current.evaluate(() => [0, 2].map(n => FrameIPTV.isHidden(n)));
+    check('Hide hides both at once; the card goes, the list stays, a note says so', hid.every(Boolean) && s.card === null && s.panel && await current.evaluate(() => /2 channels are hidden/.test(document.querySelector('.ltv-note').textContent)), [hid, s]);
+    await current.evaluate(() => { [0, 2].forEach(n => FrameIPTV.toggleHidden(n)); FrameIPTV.addSet('Evening', 4); });
+    await nav('down', 'up');
+    await current.waitForFunction(() => document.querySelectorAll('.ltv.has-panel .ltv-chans .ltv-row').length >= 5);
+    for (let i = 0; i < 6 && (await st()).focus !== 'Film Night'; i++) await nav((await st()).focus && names.indexOf((await st()).focus) > 1 ? 'up' : 'down');
+    await pickMulti();
+    await nav('down', 'ok', 'right', 'down', 'down');
+    s = await st();
+    await nav('ok');
+    await current.waitForFunction(() => document.querySelector('.ltv-pick.is-on'));
+    const pick = await current.evaluate(() => ({ head: document.querySelector('.ltv-pick .ltp-head h2').textContent, rows: [...document.querySelectorAll('.ltv-pick .ltp-row b')].map(b => b.textContent) }));
+    await nav('ok');
+    const inSet = await current.evaluate(() => { const g = FrameIPTV.sets().find(x => x.name === 'Evening'); return [1, 2, 4].map(n => FrameIPTV.inSet(g.id, n)); });
+    check('Add to a group… lists the groups for both channels together; OK puts both in it', same(s.btns, ['Hide', 'Favourite', 'Add to a group…*', 'Done']) && pick.head === '2 channels' && pick.rows[0] === 'Evening' && same(inSet, [true, true, true]), [s.btns, pick, inSet]);
+    await nav('back');
+    await pickMulti();
+    await nav('back');
+    s = await st();
+    check('Back in the list leaves Select several…, the list still open', s.card === null && s.rings === 0 && s.panel, s);
+  });
   await run('Live TV: Search and Recordings at the left, then the groups; a row longer than the screen shows there is more', async () => {
     await page();
     const H = { 'Access-Control-Allow-Origin': '*' }, lines = ['#EXTM3U'];

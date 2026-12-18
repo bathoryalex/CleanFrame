@@ -882,6 +882,7 @@ window.CleanFrameI18n = {
     'Scores of {0} programmes known · {1} lookups today. OK: type another key.': '{0} műsor pontszáma ismert · ma {1} lekérdezés. OK: írj be másik kulcsot.',
     'OMDb key': 'OMDb-kulcs',
     'Select several…': 'Több kijelölése…',
+    'What to do': 'Művelet',
     '{0} channel selected': '{0} csatorna kijelölve',
     '{0} channels selected': '{0} csatorna kijelölve',
     'Tap the channels to select them': 'Koppints a csatornákra a kijelöléshez',

@@ -1,14 +1,5 @@
 # CleanFrame (HomeDeck)
 
-> **This branch (`livetv-mobile`) is a separate app: HomeDeck Live TV for Android phones and tablets.**
-> It is built from the same code as the TV app but holds Live TV and its settings alone, worked by touch,
-> and installs beside it as an app of its own (`app.homedeck.livetv`, *HomeDeck Live TV*). It is an
-> extra, not part of the TV app: the Samsung widget and the Android TV / Google TV app are on `main`.
-> What Live TV gains on `main` is merged into this branch. Its versions are the shared code's version
-> with the phone app's own build number after it (*0.80.46-m7*). How it works, how it is built and what
-> has been checked: [docs/android.md → HomeDeck Live TV](docs/android.md#homedeck-live-tv-the-phone-and-tablet-app).
-> Not checked on a phone or a tablet.
-
 > Personal fork of [nthnclrk/CleanFrame](https://github.com/nthnclrk/CleanFrame) — [bathoryalex/CleanFrame](https://github.com/bathoryalex/CleanFrame). See [FORK.md](FORK.md) and [docs/alex-tv-setup.md](docs/alex-tv-setup.md) for this installation.
 
 A home screen for Samsung TVs, shaped around your own needs and highly customizable. Alongside your apps, a photograph, the time and the weather forecast, it brings Live TV from your provider's M3U playlist (channel list, programme guide, reminders, timeshift and recordings to a USB drive), smart-home control through Alexa (lights, switches, groups and sensor readings), a Spotify widget with lyrics and song facts, your next [kifli.hu](https://www.kifli.hu) grocery delivery, Budapest BKK departures, Hungarian name days and holidays and your calendars to the TV, with an interface made for the remote. Layout, look, icons, widgets and remote buttons are all yours to choose, and settings move to a new install with an encrypted backup. As an experiment it also builds as an Android app (APK) for Google TV and Android TV boxes; see [Android TV and Google TV (experimental)](#android-tv-and-google-tv-experimental).
@@ -101,6 +92,10 @@ It has the same features as the Samsung version: Home, the widgets (Spotify, Ale
 - **The Home button** opens Google TV's own home screen until the *HomeDeck Home button* accessibility service is turned on; Google Play Protect may block installing an app with such a service. Settings → System opens Google TV's home screen and Android's settings in place of Samsung's.
 
 **It is experimental:** the Android version has not been tried on a real device yet. The checks here run it in the browser with a stand-in for the Android side (storage, downloads, alarms, keys, inputs) and build the APK; how Android treats a recording in the background, the alarms and the HDMI inputs can only be seen on a device.
+
+## HomeDeck Live TV on a phone or tablet
+
+A separate Android app from the same code: *HomeDeck Live TV* (`app.homedeck.livetv`) has Live TV and its settings alone, worked by touch, and installs beside HomeDeck as an app of its own (`python3 scripts/build-android.py --only mobile` → `dist/HomeDeck-LiveTV-<version>-m<build>.apk`). It takes the shape of the screen, held sideways or upright, folded or unfolded; the channel list, the programme table, Search and Settings scroll under the finger; fields use the phone's own keyboard; leaving it while Live TV plays shrinks it to a picture-in-picture window, whose headphones play the sound alone in the phone's media controls. How it is built and what it does differently: [docs/android.md → HomeDeck Live TV](docs/android.md#homedeck-live-tv-the-phone-and-tablet-app). The checks run it in the browser on phone-sized screens with touch (`npm run check:mobile`).
 
 ## Your picture
 
