@@ -80,7 +80,7 @@ then it lived on the `livetv-mobile` branch). What is the phone's alone stays ou
 parts (picture in picture, `AudioService`) are switched on only by its manifest and `mobile.js`. Both
 `npm run check:browser` (the TV) and `npm run check:mobile` (the phone) are run for a change to either.
 Its build number (`android/mobile-build`, from 1 again with each new shared version) goes after the
-shared version: *0.80.47-m4*, version code 804704, so each build installs over the last.
+shared version: *0.80.47-m5*, version code 804705, so each build installs over the last.
 
 - **Its own icon**, in the style of HomeDeck's (a cream outline over an amber line and a warm glow): a
   television with rabbit ears, a play mark in the amber on its screen, the amber line its stand. An adaptive icon (Android 8 and later: the launcher's own shape, no white frame; a
@@ -113,7 +113,7 @@ shared version: *0.80.47-m4*, version code 804704, so each build installs over t
 - **Opened again** while it runs (its icon, the media controls), the app stays as it is: the TV app's
   Home button handling (`relaunched`) does nothing in it.
 - **It turns every way** the device does (`fullSensor`), upright too. The settings
-  are Live TV's page alone (no pivot), whose Back returns to Live TV. Left out: *Add from the phone* (a QR
+  are Live TV's page alone (no pivot), called *Settings* there (`detailName`), whose Back returns to Live TV. Left out: *Add from the phone* (a QR
   code the phone would have to scan itself), turning the TV off (with Alexa or the TV's service) and the
   sleep timer. *Film ratings in the guide* takes the OMDb key typed or pasted on the device instead of a
   QR code (`FrameRatings.setKey`; the key is tried with OMDb first).

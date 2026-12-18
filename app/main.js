@@ -1249,7 +1249,9 @@
   var pivotSlide = { dir: '', n: 0, until: 0 };
   /* Short page names for the pivot strip (the page titles can be longer). */
   var PIVOT_NAMES = { editor: 'Apps on Home', wifiqr: 'Wi‑Fi QR', region: 'Date and time' };
-  function pivotName(id) { return T(PIVOT_NAMES[id] || DETAIL_NAMES[id]); }
+  /* A Settings page's name; in the phone app (LIVE_ONLY) Live TV's page is its only one: Settings. */
+  function detailName(g) { return T(LIVE_ONLY && g === 'livetv' ? 'Settings' : DETAIL_NAMES[g]); }
+  function pivotName(id) { return LIVE_ONLY && id === 'livetv' ? detailName(id) : T(PIVOT_NAMES[id] || DETAIL_NAMES[id]); }
   var METRO_PIVOTS = [['background', 'layout', 'typography'], ['editor', 'wifiqr', 'region'], ['system', 'connections'], ['alexa', 'spotify', 'calendar', 'kifli', 'bkk', 'livetv']];
   function pivotAvailable(id) { return id === 'connections' ? !!(FA || FS || FC || FK || FT || FI) : id === 'livetv' ? !!FI : id === 'kifli' ? !!FK : id === 'bkk' ? !!FT : id === 'alexa' ? !!FA : id === 'spotify' ? !!FS : id === 'calendar' ? !!FC : true; }
   function pivotOf(group) { var g = group === 'focus' ? 'typography' : group, out = [g]; if (LIVE_ONLY) return out; METRO_PIVOTS.forEach(function (p) { if (p.indexOf(g) >= 0) out = p.filter(pivotAvailable); }); return out; }
@@ -7250,7 +7252,7 @@
     appearanceRows.className = 'appearance-rows';
     if (appearanceRows._group !== t.group) { appearanceRows._group = t.group; appearanceRows._scroll = 0; }
     /* With the Metro look the pivot header (renderPivotHead) shows the page's name instead. */
-    appearanceTitle._html = null; appearanceTitle.textContent = T(DETAIL_NAMES[t.group]);
+    appearanceTitle._html = null; appearanceTitle.textContent = detailName(t.group);
     var at = detailLocation(t), selected = at.item, error = S.lookError, status = '', hint, live;
     function command(item, inner, cls) {
       var applied = item.axis && S.c[item.axis] === item.value;
@@ -7285,7 +7287,7 @@
     if (!hint) hint = selected.disabled ? '' : selected.action === 'settings.back' ? T('Return to {0}', backLabel(t)) : T(selected.action === 'settings.retry' ? 'Retry this change' : selected.axis ? 'Apply selected setting' : selected.action === 'background.wallpaper' ? 'Choose a wallpaper' : selected.action === 'background.rotation' ? 'Choose a rotation interval' : selected.action === 'background.custom' || selected.action === 'alexa.connect' || selected.action === 'spotify.connect' || selected.action === 'kifli.connect' || selected.action === 'bkk.connect' ? 'Show the QR code' : /^(alexa\.list|conn)\./.test(selected.action) || selected.action === 'region.dateinfo' || selected.action === 'dateinfo.calendars' ? 'Open' : selected.action === 'calendar.connect' ? 'Show the QR code' : selected.action === 'spotify.signout' ? 'Sign out of Spotify' : selected.action === 'kifli.signout' ? 'Sign out of Kifli' : selected.action === 'bkk.signout' ? 'Forget the BKK departures' : selected.action === 'alexa.signout' ? 'Sign out of Alexa' : 'Open');
     if (live) {
       /* Back goes to the list it came from, or to the page. */
-      var parent = S.stack[S.stack.length - 2], back = parent && parent.id === 'alexalist' ? alexaListText(parent)[0] : T(DETAIL_NAMES[t.group]);
+      var parent = S.stack[S.stack.length - 2], back = parent && parent.id === 'alexalist' ? alexaListText(parent)[0] : detailName(t.group);
       setHTML(appearanceDesc, '<span class="remote-key">OK</span><span>' + esc(T('Choose')) + '</span><span class="remote-key pivot-key">BACK</span><span>' + esc(T('Return to {0}', back)) + '</span>');
       return;
     }
@@ -7877,7 +7879,7 @@
     alexalist: function (t, el) {
       var rows = alexaRows(t), words = alexaListText(t), html = '', i, r, sub, below = S.stack[S.stack.indexOf(t) - 1];
       /* Metro (0.80.45): the way there in the title, as Settings › its page › this list. */
-      setHTML(el.title, metroOn() && below ? '<span class="crumb-up">' + esc(below.id === 'alexalist' ? alexaListText(below)[0] : below.id === 'appearance' ? T(DETAIL_NAMES[below.group]) : T('Settings')) + '</span><em class="crumb-sep">›</em>' + esc(words[0]) : esc(words[0]));
+      setHTML(el.title, metroOn() && below ? '<span class="crumb-up">' + esc(below.id === 'alexalist' ? alexaListText(below)[0] : below.id === 'appearance' ? detailName(below.group) : T('Settings')) + '</span><em class="crumb-sep">›</em>' + esc(words[0]) : esc(words[0]));
       sub = LIST_NEEDS_DEVICES[t.mode] && alexaOn() && alexa.loading && !alexa.list ? T('Loading your Alexa devices…') : alexa.listErr && LIST_NEEDS_DEVICES[t.mode] ? alexaErrText(alexa.listErr) : words[1];
       setHTML(el.sub, esc(sub));
       if (t.f.i < t.top) t.top = t.f.i;

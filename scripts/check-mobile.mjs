@@ -69,6 +69,8 @@ try {
   let s = await st();
   const rows = await page.evaluate(() => [...document.querySelectorAll('#appearance [data-action]')].map(e => e.getAttribute('data-action')));
   const pivot = await page.evaluate(() => [...document.querySelectorAll('.pivot-item')].map(e => e.textContent));
+  const title = await page.evaluate(() => [...document.querySelectorAll('.pivot-head .pivot-item, #appearanceTitle')].map(e => e.textContent.trim()));
+  check('The phone app’s one Settings page is called Settings (not Live TV)', title.length && title.every(x => x === 'Settings'), title);
   check('Without a playlist it starts on Live TV’s settings, the only page, with no QR code to scan with itself', s.view === 'appearance' && s.group === 'livetv' && rows.includes('livetv.type') && !rows.includes('livetv.connect') && pivot.length <= 1, [s, rows, pivot]);
   check('The address is typed or pasted on the phone', await page.evaluate(() => /Type an address/.test(document.querySelector('[data-action="livetv.type"]').textContent) && !/on the TV/.test(document.querySelector('[data-action="livetv.type"]').textContent)));
 
