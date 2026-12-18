@@ -80,7 +80,7 @@ then it lived on the `livetv-mobile` branch). What is the phone's alone stays ou
 parts (picture in picture, `AudioService`) are switched on only by its manifest and `mobile.js`. Both
 `npm run check:browser` (the TV) and `npm run check:mobile` (the phone) are run for a change to either.
 Its build number (`android/mobile-build`, from 1 again with each new shared version) goes after the
-shared version: *0.80.47-m5*, version code 804705, so each build installs over the last.
+shared version: *0.80.47-m6*, version code 804706, so each build installs over the last.
 
 - **Its own icon**, in the style of HomeDeck's (a cream outline over an amber line and a warm glow): a
   television with rabbit ears, a play mark in the amber on its screen, the amber line its stand. An adaptive icon (Android 8 and later: the launcher's own shape, no white frame; a
@@ -132,6 +132,10 @@ shared version: *0.80.47-m5*, version code 804705, so each build installs over t
     `AudioManager`);
   - at the right edge, with their names: *Channels* (the channel list), *TV guide* (the programme table)
     and *Settings* (a cog).
+  - at the top in the middle (held upright: under the volume), *Record* (the remote's red key: what plays
+    is recorded, and the button says *Stop recording* while it is; only with storage to record to), the
+    picture's shape (its name on it; a tap goes round: as it comes, fill the screen, zoomed in) and *Sound
+    track* (only when the stream has more than one; it opens the list of them).
   - Pause and moving back play from the recording, so they need timeshift: on the first start it is set to
     30 minutes (Live TV's settings change it). Where the device cannot record, Pause says why, as on the TV.
 - **Touch**, with the remote's keys underneath, so every screen behaves as on the TV:

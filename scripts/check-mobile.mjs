@@ -91,6 +91,14 @@ try {
     labels: [...document.querySelectorAll('.mb-side b')].map(b => b.textContent), vol: !document.querySelector('.mb-ui').classList.contains('no-vol') }));
   let c = await ctl();
   check('A tap on the picture shows the controls: back 10 s, pause, forward 10 s, the volume, and the channels, programme table and settings with their names', c.on && ['back10', 'playpause', 'fwd10', 'mute', 'list', 'guide', 'gear'].every(b => c.btns.includes(b)) && c.labels.join() === 'Channels,TV guide,Settings' && c.vol, c);
+  const ex = () => page.evaluate(() => [...document.querySelectorAll('.mb-extra .mb-btn')].map(b => b.getAttribute('data-mobile') + (getComputedStyle(b).display === 'none' ? ':off' : ':' + b.textContent)));
+  const ex0 = await ex();
+  const [shx, shy] = await (async () => page.evaluate(() => { const r = document.querySelector('.mb-extra [data-mobile="shape"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }))();
+  await page.touchscreen.tap(shx, shy); await page.waitForTimeout(400);
+  const ex1 = await ex();
+  const shp = await page.evaluate(() => FrameIPTV.shape(HomeDeckLive.state && 0) || JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).shape);
+  check('A tap shows the picture’s shape too, a tap on it goes round (as it comes → fill the screen); without storage no Record, with one sound track no Sound track', ex0.includes('shape:as it comes') && ex1.includes('shape:fill the screen') && ex0.includes('record:off') && ex0.includes('sound:off'), [ex0, ex1, shp]);
+  await page.touchscreen.tap(shx, shy); await page.waitForTimeout(300); await page.touchscreen.tap(shx, shy); await page.waitForTimeout(300);
   const press = async name => { const [x, y] = await center('.mb-ui .mb-btn[data-mobile="' + name + '"]'); await page.evaluate(() => { window.__keys.length = 0; }); await tap(x, y); return page.evaluate(() => window.__keys.slice()); };
   check('Pause is the remote’s Play/Pause', (await press('playpause')).includes(10252));
   check('Back 10 s is the remote’s Left, which plays from the recording 10 s back', (await press('back10')).includes(37));
@@ -226,6 +234,11 @@ try {
       lit: [...document.querySelectorAll('.ltg-cell')].filter(e => getComputedStyle(e).boxShadow !== 'none').map(e => e.classList.contains('is-watch') + ':' + e.querySelector('b').textContent),
       info: (document.querySelector('.ltg-info h2') || {}).textContent || '', day: (document.querySelector('.ltg-ticks span') || {}).textContent }; });
   let gs0 = await gstate();
+  await page.evaluate(() => { if (window.FrameRatings) FrameRatings.of = () => ({ imdb: '7.5', meta: '81' }); });
+  await page.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 40 }); document.dispatchEvent(e); const u = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 38 }); document.dispatchEvent(u); });
+  await page.waitForTimeout(300);
+  const meta = await page.evaluate(() => { const m = document.querySelector('.ltg-info .ltg-score.is-meta'), w = document.querySelector('.ltg-info .ltg-when'); const r = m && m.getBoundingClientRect(); return { wrap: w && getComputedStyle(w).flexWrap, shown: !!r && r.width > 0 && r.right <= innerWidth && r.left >= 0 }; });
+  check('The programme’s line above the table wraps on the phone, so Metacritic (last after IMDb) stays on the screen', meta.wrap === 'wrap' && meta.shown, meta);
   check('The programme table picks out only the programme being watched, and the box above tells of it', gs0.lit.length === 1 && /^true:/.test(gs0.lit[0]) && gs0.lit[0].slice(5) === gs0.info, gs0);
   const [tx, ty] = await center('.ltg-rows');
   await touch('touchStart', tx, ty + 40); for (let i = 1; i <= 8; i++) await touch('touchMove', tx, ty + 40 - 100 * i / 8);
@@ -441,6 +454,14 @@ try {
   await rp.goto(preview.baseURL + '/home/');
   await rp.waitForFunction(() => window.HomeDeckLive && HomeDeckLive.state().view === 'livetv', null, { timeout: 15000 });
   await rp.waitForTimeout(800);
+  /* With storage, a tap shows Record: what plays is recorded, the button says Stop recording. */
+  await rp.touchscreen.tap(206, 300); await rp.waitForTimeout(400);
+  const recBtn = await rp.evaluate(() => { const b = document.querySelector('.mb-extra [data-mobile="record"]'), r = b.getBoundingClientRect(); return { shown: getComputedStyle(b).display !== 'none', at: [r.left + r.width / 2, r.top + r.height / 2], text: b.textContent }; });
+  if (recBtn.shown) { await rp.touchscreen.tap(recBtn.at[0], recBtn.at[1]); await rp.waitForTimeout(1200); }
+  const recd = await rp.evaluate(() => ({ list: FrameRecord.list().length, text: document.querySelector('.mb-extra [data-mobile="record"]').textContent, on: document.querySelector('.mb-extra [data-mobile="record"]').classList.contains('is-on') }));
+  check('With storage, Record shows with the controls; a tap records what plays and it says Stop recording', recBtn.shown && recBtn.text === 'Record' && recd.list >= 1 && recd.text === 'Stop recording' && recd.on, [recBtn, recd]);
+  if (recd.on) { await rp.touchscreen.tap(recBtn.at[0], recBtn.at[1]); await rp.waitForTimeout(600); }
+  await rp.touchscreen.tap(206, 300); await rp.waitForTimeout(300);
   await rp.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 13 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 13 }); document.dispatchEvent(u); });
   await rp.waitForTimeout(400);
   await rp.evaluate(() => document.querySelector('[data-z="ltrecbtn"]').click());

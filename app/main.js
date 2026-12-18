@@ -8326,7 +8326,8 @@
   }
   /* The phone app's touch layer (android/web/mobile.js) asks these. */
   if (LIVE_ONLY) window.HomeDeckLive = {
-    state: function () { var t = top(), c = lt.now >= 0 && FI ? FI.channel(lt.now) : null, on = c ? FI.onAir(lt.now) : null; return { name: c ? c.name : '', prog: on && on.now ? on.now.t : '', view: t.id, panel: !!lt.panel, grid: !!lt.grid, menu: !!lt.menu, find: !!lt.find, pick: !!lt.pick, playing: lt.now >= 0, paused: !!lt.paused, shifted: !!lt.shifted, rec: !!lt.recPlay, shift: !!(SHIFT && SHIFT.minutes()), alert: !!(lt.alert || (lt.sleep && lt.sleep.warn)) }; },
+    state: function () { var t = top(), c = lt.now >= 0 && FI ? FI.channel(lt.now) : null, on = c ? FI.onAir(lt.now) : null; return { name: c ? c.name : '', prog: on && on.now ? on.now.t : '',
+      canRec: !!c && recOn() && !lt.recPlay, recNow: !!c && recOn() && !!ltRecUrls()[c.url], shape: c ? ltShapeName(FI.shape(lt.now)) : '', audios: !!c && !lt.recPlay && ltMoreAudio(), view: t.id, panel: !!lt.panel, grid: !!lt.grid, menu: !!lt.menu, find: !!lt.find, pick: !!lt.pick, playing: lt.now >= 0, paused: !!lt.paused, shifted: !!lt.shifted, rec: !!lt.recPlay, shift: !!(SHIFT && SHIFT.minutes()), alert: !!(lt.alert || (lt.sleep && lt.sleep.warn)) }; },
     t: function (text) { return T(text); },
     /* Touch scrolling of a Settings page: by dy stage pixels; false where there is nothing to scroll. */
     scroll: function (dy) {
@@ -8336,6 +8337,10 @@
       before = box._scroll || 0; box._free = true; box._scroll = before + dy; placeDetailRows();
       return box._scroll !== before;
     },
+    /* The controls over the picture: record what plays (or stop), the picture's shape round, the sound tracks. */
+    record: function () { if (top().id === 'livetv' && lt.now >= 0 && recOn() && !lt.recPlay) { ltRecToggle(lt.now); render(); } },
+    shape: function () { if (top().id === 'livetv' && lt.now >= 0) { ltNextShape(lt.now); render(); } },
+    audio: function () { if (top().id === 'livetv' && lt.now >= 0 && ltMoreAudio()) { ltOpenAudio(lt.now); render(); } },
     /* Touch scrolling of the channel list: by dy stage pixels; false when it is not open or did not move. */
     listScroll: function (dy) {
       var el = ltChansEl && ltChansEl._parts, before;

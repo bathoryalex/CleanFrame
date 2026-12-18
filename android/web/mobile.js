@@ -70,6 +70,9 @@
     pause: '<rect x="6.5" y="5.5" width="3.6" height="13" rx="1" fill="currentColor"/><rect x="13.9" y="5.5" width="3.6" height="13" rx="1" fill="currentColor"/>',
     back: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4.2h4.2"/>',
     fwd: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.2h-4.2"/>',
+    rec: '<circle cx="12" cy="12" r="6.5" fill="currentColor" stroke="none"/>',
+    shape: '<path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/>',
+    sound: '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>',
     vol: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
     mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'
   };
@@ -105,10 +108,18 @@
       + '.mb-track{position:relative;width:150px;height:36px;display:flex;align-items:center}.mb-track::before{content:"";position:absolute;left:0;right:0;height:6px;border-radius:3px;background:rgba(246,241,231,.25)}'
       + '.mb-fill{position:absolute;left:0;height:6px;border-radius:3px;background:#f6f1e7}.mb-knob{position:absolute;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:#f6f1e7;box-shadow:0 2px 8px rgba(0,0,0,.4)}'
       + '.mb-ui.no-vol .mb-vol{display:none}'
+      /* Record, the picture's shape and the sound tracks: a row of their own (place()). */
+      + '.mb-extra{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:10px}'
+      + '.mb-extra .mb-btn{min-width:78px;height:54px;padding:0 10px;border-radius:16px;gap:2px}.mb-extra svg{width:20px;height:20px}.mb-extra b{font-size:10px;font-weight:700;line-height:12px;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}'
+      + '.mb-extra .mb-rec svg{color:#e5484d}.mb-extra .mb-rec.is-on{background:rgba(229,72,77,.85);box-shadow:none}.mb-extra .mb-rec.is-on svg{color:#fff;animation:lrv-blink 1.6s ease-in-out infinite}'
+      + '.mb-extra .mb-btn.is-off{display:none}'
       + 'html.is-mobile,html.is-mobile body{background:#000;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}'
       + 'html.is-pip .stage>:not(.ltv),html.is-pip .ltv>:not(.ltv-screen){visibility:hidden!important}html.is-pip .mb-ui{display:none}'
       /* What is drawn but not shown (the channel bar, notes, the status, the hints) takes no touch: under it
          are the list's bottom rows. */
+      /* The programme's line in the table and in its whole description wraps: its scores (IMDb, Metacritic)
+         come last, and on a phone they would run off the screen. */
+      + 'html.is-mobile .ltg-when{flex-wrap:wrap;row-gap:8px}'
       + 'html.is-mobile .ltv-banner:not(.is-on),html.is-mobile .ltv-status:not(.is-on),html.is-mobile .ltv-note:not(.is-on),html.is-mobile .ltv-hint,html.is-mobile .ltv-clock{pointer-events:none}'
       /* No keyboard on the screen: the phone's own types into a real field over the one drawn (main.js
          mbInput), whose text is the field's; Search lists what it finds right under its field. */
@@ -168,6 +179,12 @@
     els.guide = button('guide', '', svg('guide') + '<b></b>'); tap(els.guide, function () { if (live().view === 'livetv') { hide(); send('guide'); } });
     els.gear = button('gear', '', svg('gear') + '<b></b>'); tap(els.gear, function () { hide(); if (window.HomeDeckLive) window.HomeDeckLive.settings(); });
     side.appendChild(els.list); side.appendChild(els.guide); side.appendChild(els.gear);
+    /* Record (the remote's red key), the picture's shape (round), the sound tracks (when there are more). */
+    var extra = document.createElement('div'); extra.className = 'mb-extra';
+    els.rec = button('record', 'mb-rec', svg('rec') + '<b></b>'); tap(els.rec, function () { if (window.HomeDeckLive) window.HomeDeckLive.record(); setTimeout(paint, 200); });
+    els.shape = button('shape', '', svg('shape') + '<b></b>'); tap(els.shape, function () { if (window.HomeDeckLive) window.HomeDeckLive.shape(); setTimeout(paint, 100); });
+    els.sound = button('sound', '', svg('sound') + '<b></b>'); tap(els.sound, function () { hide(); if (window.HomeDeckLive) window.HomeDeckLive.audio(); });
+    extra.appendChild(els.rec); extra.appendChild(els.shape); extra.appendChild(els.sound);
     mid = document.createElement('div'); mid.className = 'mb-mid';
     els.back = button('back10', '', svg('back') + '<b>10</b>'); tap(els.back, function () { send('left'); });
     els.play = button('playpause', 'mb-play', svg('pause')); tap(els.play, function () { send('playpause'); setTimeout(paint, 300); });
@@ -179,7 +196,7 @@
     els.track = document.createElement('div'); els.track.className = 'mb-track'; els.track.setAttribute('data-mobile', 'volume');
     els.track.innerHTML = '<span class="mb-fill"></span><span class="mb-knob"></span>';
     volEl.appendChild(els.mute); volEl.appendChild(els.track);
-    ui.appendChild(side); ui.appendChild(mid); ui.appendChild(els.live); ui.appendChild(volEl);
+    ui.appendChild(side); ui.appendChild(extra); ui.appendChild(mid); ui.appendChild(els.live); ui.appendChild(volEl);
     document.body.appendChild(ui);
     try { zoom(localStorage.getItem('homedeck.mobile.scale')); } catch (e) { /* as it is */ }
     window.addEventListener('resize', function () { setTimeout(place, 50); });
@@ -209,6 +226,9 @@
     if (!ui) return;
     els.list.lastChild.textContent = t('Channels'); els.guide.lastChild.textContent = t('TV guide'); els.gear.lastChild.textContent = t('Settings');
     els.live.lastChild.textContent = t('Live');
+    els.rec.lastChild.textContent = t(st.recNow ? 'Stop recording' : 'Record'); els.rec.className = 'mb-btn mb-rec' + (st.recNow ? ' is-on' : '') + (st.canRec ? '' : ' is-off');
+    els.shape.lastChild.textContent = st.shape || t('Picture'); els.shape.setAttribute('aria-label', t('Picture') + ': ' + (st.shape || ''));
+    els.sound.lastChild.textContent = t('Sound track'); els.sound.className = 'mb-btn' + (st.audios ? '' : ' is-off');
     els.play.innerHTML = svg(st.paused ? 'play' : 'pause');
     els.play.setAttribute('aria-label', t(st.paused ? 'Play' : 'Pause'));
     ui.className = 'mb-ui is-on' + (st.shifted ? ' is-behind' : '') + (readVol() ? '' : ' no-vol');
@@ -216,6 +236,16 @@
   }
   /* The channel bar (the banner: the channel, its programme and the timeline) comes and goes with them. */
   function bar(ms) { try { if (window.HomeDeckLive && window.HomeDeckLive.banner) window.HomeDeckLive.banner(ms); } catch (e) { /* none */ } }
+  /* The row of record, shape and sound: at the top in the middle, held sideways between the volume and the
+     clock; held upright (or where it would meet the volume) under the volume. */
+  function placeExtra(W, H, z) {
+    var ex = ui.querySelector('.mb-extra'), vol = ui.querySelector('.mb-vol'), r, v, w;
+    if (!ex) return;
+    ex.style.cssText = '';
+    r = ex.getBoundingClientRect(); w = r.width;
+    v = vol && !/no-vol/.test(ui.className) ? vol.getBoundingClientRect() : null;
+    if (v && v.width && r.left < v.right + 10) ex.style.cssText = 'top:' + ((v.bottom + 12) / z) + 'px';
+  }
   function show() { if (!ui) return; paint(); keep(); setTimeout(place, 0); }
   /* The controls follow the app's size a little (Settings → Live TV → Size; main.js mbScale): they are large
      for a finger already, and the picture should stay in sight. */
@@ -233,6 +263,7 @@
     if (!side || !mid || !/ is-on/.test(ui.className)) return;
     if (b && b.classList.contains('is-on')) { r = b.getBoundingClientRect(); if (r.height) bt = r.top; }
     side.style.cssText = ''; side.className = 'mb-side';
+    placeExtra(W, H, z);
     if (H > W) {
       side.className = 'mb-side is-row';
       r = side.getBoundingClientRect(); h = r.height; w = r.width;
