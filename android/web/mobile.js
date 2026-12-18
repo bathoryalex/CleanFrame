@@ -108,6 +108,9 @@
       + '@media (orientation:portrait){.mb-side{top:calc(42% + 128px);right:auto;left:50%;transform:translateX(-50%);flex-direction:row}.mb-ui.is-behind .mb-side{top:calc(42% + 168px)}}'
       + 'html.is-mobile,html.is-mobile body{background:#000;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}'
       + 'html.is-pip .stage>:not(.ltv),html.is-pip .ltv>:not(.ltv-screen){visibility:hidden!important}html.is-pip .mb-ui{display:none}'
+      /* What is drawn but not shown (the channel bar, notes, the status, the hints) takes no touch: under it
+         are the list's bottom rows. */
+      + 'html.is-mobile .ltv-banner:not(.is-on),html.is-mobile .ltv-status:not(.is-on),html.is-mobile .ltv-note:not(.is-on),html.is-mobile .ltv-hint,html.is-mobile .ltv-clock{pointer-events:none}'
       /* No keyboard on the screen: the phone's own types into a real field over the one drawn (main.js
          mbInput), whose text is the field's; Search lists what it finds right under its field. */
       + 'html.is-mobile .kb-field .kb-text,html.is-mobile .kb-field .kb-caret,html.is-mobile .ltf-field .ltf-text{visibility:hidden}'

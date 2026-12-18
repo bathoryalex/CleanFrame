@@ -278,8 +278,8 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onStop() {
-        // Sound only: it plays on. The picture-in-picture window closed: now Live TV stops, as it does for
-        // any other app in front.
+        // Sound only: it plays on. Otherwise, no longer on the screen (the picture-in-picture window
+        // closed, another app in front of the phone app): now Live TV stops, as it does for any other app.
         if (soundOnly) { pipKept = false; super.onStop(); return; }
         if (pipKept) { pipKept = false; if (player != null) player.stopForPause(); if (web != null) web.onPause(); }
         super.onStop();
@@ -294,10 +294,11 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
-        // In the picture-in-picture window it plays on, the page too (for timeshift's picture); with
-        // sound only as well.
-        if (inPip() || soundOnly) { pipKept = !soundOnly; super.onPause(); return; }
-        // Another app in front: Live TV stops (the page does so too on visibilitychange).
+        // The phone app (the page allows picture in picture, or sound only plays): it may still be on the
+        // screen, in the window Android opens by itself after this (Android 12 and later, where the window
+        // can come only after onPause) or beside another app; it stops in onStop, once it is not.
+        if (inPip() || soundOnly || pipAllowed) { pipKept = !soundOnly; super.onPause(); return; }
+        // The TV app: another app in front, Live TV stops (the page does so too on visibilitychange).
         if (player != null) player.stopForPause();
         if (web != null) web.onPause();
         super.onPause();

@@ -354,6 +354,12 @@ try {
   check('Opened again while it runs, the phone app stays on Live TV (no Home, not sent away)', again.view === 'livetv' && !again.calls.includes('toBack') && !again.calls.includes('avOpen'), again);
   /* Several channels at once: from a channel's options, then tapped; hidden together, or put in a new group together. */
   await key(13); await page.waitForTimeout(500);
+  /* The bottom row too: the channel bar, not shown, lies there and must take no touch. */
+  const lastRow = () => page.evaluate(() => { const v = document.querySelector('.ltv-chans .ltv-list').getBoundingClientRect(); const rows = [...document.querySelectorAll('.ltv-chans .ltv-row')].filter(r => { const b = r.getBoundingClientRect(); return b.top >= v.top && b.bottom <= v.bottom + 1; }); const r = rows[rows.length - 1].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, +rows[rows.length - 1].getAttribute('data-n')]; });
+  const lr = await lastRow();
+  await hold(lr[0], lr[1]);
+  check('A long press on the list’s bottom row opens its options too', (await st()).menu, [lr, await st()]);
+  await page.waitForTimeout(800); await key(10009); await page.waitForTimeout(300);
   const pickRows = async (n, from = 2) => { for (let i = from; i < from + n; i++) { const c = await page.evaluate(i => { const r = document.querySelector('.ltv-chans .ltv-row[data-i="' + i + '"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, i); await tap(c[0], c[1]); } };
   const r1 = await page.evaluate(() => { const r = document.querySelector('.ltv-chans .ltv-row[data-i="1"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
   await hold(r1[0], r1[1]);

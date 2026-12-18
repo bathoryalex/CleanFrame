@@ -75,7 +75,7 @@ screen, no Home button service, landscape either way round. The TV app's own ent
 
 **Its own branch.** The phone app lives on the `livetv-mobile` branch, as an app of its own. What Live TV
 gains in the TV app is merged into that branch, so the phone app has it too. Its build number
-(`android/mobile-build`) goes after the shared version: *0.80.46-m12*, version code 804612, so each build
+(`android/mobile-build`) goes after the shared version: *0.80.46-m13*, version code 804613, so each build
 installs over the last.
 
 - **Its own icon**, in the style of HomeDeck's (a cream outline over an amber line and a warm glow): a
@@ -94,8 +94,10 @@ installs over the last.
   (`setAutoEnterEnabled`, which also works with gestures and on a folded phone's outer screen); before
   that `onUserLeaveHint` opens it. The window has two buttons: the headphones (sound only) and play /
   pause (the remote's Play/Pause, so timeshift works as in the app). The page says when the window may
-  open and what plays (`HomeDeckAndroid.pipAllow`, `pipState`: Live TV playing on its own). Back from Live
-  TV still puts the app away and stops it.
+  open and what plays (`HomeDeckAndroid.pipAllow`, `pipState`: Live TV playing on its own). While it may,
+  `onPause` does not stop Live TV (the window can come after it, and the app can be beside another one);
+  `onStop`, once the app is no longer on the screen, does. Back from Live TV still puts the app away and
+  stops it.
 - **Sound only.** The window's headphones close it and put the app in the background with Live TV's sound
   playing on, the screen may go off: `AudioService`, a foreground service of the media kind, shows it in
   the phone's media controls (the notification shade, the quick settings' player) with the channel and
