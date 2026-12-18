@@ -226,6 +226,7 @@
     if (!ui) return;
     els.list.lastChild.textContent = t('Channels'); els.guide.lastChild.textContent = t('TV guide'); els.gear.lastChild.textContent = t('Settings');
     els.live.lastChild.textContent = t('Live');
+    setTimeout(placeNote, 0);
     els.rec.lastChild.textContent = t(st.recNow ? 'Stop recording' : 'Record'); els.rec.className = 'mb-btn mb-rec' + (st.recNow ? ' is-on' : '') + (st.canRec ? '' : ' is-off');
     els.shape.lastChild.textContent = st.shape || t('Picture'); els.shape.setAttribute('aria-label', t('Picture') + ': ' + (st.shape || ''));
     els.sound.lastChild.textContent = t('Sound track'); els.sound.className = 'mb-btn' + (st.audios ? '' : ' is-off');
@@ -245,6 +246,17 @@
     r = ex.getBoundingClientRect(); w = r.width;
     v = vol && !/no-vol/.test(ui.className) ? vol.getBoundingClientRect() : null;
     if (v && v.width && r.left < v.right + 10) ex.style.cssText = 'top:' + ((v.bottom + 12) / z) + 'px';
+    placeNote();
+  }
+  /* Live TV's note (Recording: …, what the picture's shape does…) sits at the top of the stage, where this
+     row is: while the controls show, it moves just under the row; it goes back when they hide. */
+  function placeNote() {
+    var note = document.getElementById('ltvNote'), st = document.getElementById('stage'), ex = ui && ui.querySelector('.mb-extra'), er, sr, k;
+    if (!note || !st) return;
+    note.style.top = '';
+    if (!ex || !/ is-on/.test(ui.className)) return;
+    er = ex.getBoundingClientRect(); sr = st.getBoundingClientRect(); k = sr.height / (st.offsetHeight || 1);
+    if (er.height && k) note.style.top = Math.round((er.bottom + 10 - sr.top) / k) + 'px';
   }
   function show() { if (!ui) return; paint(); keep(); setTimeout(place, 0); }
   /* The controls follow the app's size a little (Settings → Live TV → Size; main.js mbScale): they are large
@@ -279,7 +291,7 @@
     side.style.cssText = 'top:' + ((bt - 12 - h) / z) + 'px;transform:none';
   }
   function keep() { clearTimeout(hideT); hideT = setTimeout(hide, SHOW); if (shown() && bare(live())) bar(SHOW); }
-  function hide() { var was = shown(); clearTimeout(hideT); if (ui) ui.className = ui.className.replace(' is-on', ''); if (was && bare(live())) bar(0); }
+  function hide() { var was = shown(); clearTimeout(hideT); if (ui) ui.className = ui.className.replace(' is-on', ''); placeNote(); if (was && bare(live())) bar(0); }
   function shown() { return !!ui && / is-on/.test(ui.className); }
 
   /* ---------- touch ---------- */

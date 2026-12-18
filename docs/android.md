@@ -80,7 +80,7 @@ then it lived on the `livetv-mobile` branch). What is the phone's alone stays ou
 parts (picture in picture, `AudioService`) are switched on only by its manifest and `mobile.js`. Both
 `npm run check:browser` (the TV) and `npm run check:mobile` (the phone) are run for a change to either.
 Its build number (`android/mobile-build`, from 1 again with each new shared version) goes after the
-shared version: *0.80.47-m6*, version code 804706, so each build installs over the last.
+shared version: *0.80.47-m7*, version code 804707, so each build installs over the last.
 
 - **Its own icon**, in the style of HomeDeck's (a cream outline over an amber line and a warm glow): a
   television with rabbit ears, a play mark in the amber on its screen, the amber line its stand. An adaptive icon (Android 8 and later: the launcher's own shape, no white frame; a

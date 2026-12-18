@@ -19,7 +19,7 @@ function mockBridge() {
     avOpen: (url, gen) => { calls.push(['avOpen', url]); window.__gen = gen; setTimeout(() => window.HomeDeckAV && HomeDeckAV.emit(gen, 'prepared'), 30); },
     avPrepare: () => calls.push(['avPrepare']), avPlay: () => calls.push(['avPlay']), avPause: () => calls.push(['avPause']), avStop: () => calls.push(['avStop']), avClose: () => calls.push(['avClose']),
     avTracks: () => '[]', avCurrent: () => '[]', avSelectAudio: () => false, avShape: () => {}, avAhead: () => {},
-    toBack: () => calls.push(['toBack']), pipAllow: on => calls.push(['pipAllow', on]), pipState: (playing, t, sub) => calls.push(['pipState', playing, t, sub]),
+    toBack: () => calls.push(['toBack']), pipAllow: on => calls.push(['pipAllow', on]), pipState: (playing, t, sub) => { calls.push(['pipState', playing, t, sub]); (window.__pipStates = window.__pipStates || []).push(['pipState', playing, t, sub]); },
     volume: () => (window.__vol === undefined ? 7 : window.__vol) + '/15', setVolume: v => { window.__vol = v; calls.push(['setVolume', v]); }
   };
 }
@@ -383,7 +383,7 @@ try {
   check('The remote’s hints are left out', await page.evaluate(() => getComputedStyle(document.getElementById('ltvHint')).display === 'none'));
   for (let i = 0; i < 3 && (await st()).view !== 'livetv'; i++) { await key(10009); await page.waitForTimeout(400); }
   /* What plays goes to the picture-in-picture window and the media controls. */
-  const ps = await page.evaluate(() => __calls.filter(c => c[0] === 'pipState').pop());
+  const ps = await page.evaluate(() => (window.__pipStates || []).slice(-1)[0]);
   check('The page tells Android what plays (for the window’s play / pause and the media controls)', ps && ps[1] === true && /Harbour News|City 24|Weather Now|Cinema One|Classic Films|Sport Plus|Motor TV|Kids Club|Sample/.test(ps[2]) && /Sample show/.test(ps[3]), ps);
   /* Sound only: away, it is not stopped; back, it is not started afresh. */
   await page.evaluate(() => { __calls.length = 0; HomeDeckSound(true); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
@@ -460,6 +460,8 @@ try {
   if (recBtn.shown) { await rp.touchscreen.tap(recBtn.at[0], recBtn.at[1]); await rp.waitForTimeout(1200); }
   const recd = await rp.evaluate(() => ({ list: FrameRecord.list().length, text: document.querySelector('.mb-extra [data-mobile="record"]').textContent, on: document.querySelector('.mb-extra [data-mobile="record"]').classList.contains('is-on') }));
   check('With storage, Record shows with the controls; a tap records what plays and it says Stop recording', recBtn.shown && recBtn.text === 'Record' && recd.list >= 1 && recd.text === 'Stop recording' && recd.on, [recBtn, recd]);
+  const nt = await rp.evaluate(() => { const n = document.getElementById('ltvNote'), e = document.querySelector('.mb-extra'), a = n.getBoundingClientRect(), b = e.getBoundingClientRect(); return { on: n.classList.contains('is-on'), text: n.textContent, noteTop: Math.round(a.top), rowBottom: Math.round(b.bottom), clear: a.top >= b.bottom || a.bottom <= b.top || a.right <= b.left || a.left >= b.right }; });
+  check('Its note (Recording: …) shows under the row of buttons, not behind them', nt.on && /Recording/.test(nt.text) && nt.clear, nt);
   if (recd.on) { await rp.touchscreen.tap(recBtn.at[0], recBtn.at[1]); await rp.waitForTimeout(600); }
   await rp.touchscreen.tap(206, 300); await rp.waitForTimeout(300);
   await rp.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 13 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 13 }); document.dispatchEvent(u); });
