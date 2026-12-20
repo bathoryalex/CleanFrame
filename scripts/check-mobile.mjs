@@ -436,6 +436,19 @@ try {
   await page.evaluate(() => document.querySelector('[data-z="wact"][data-i="0"]').click()); await page.waitForTimeout(600);
   const grp = await page.evaluate(ns => { const g = FrameIPTV.sets().find(x => x.name === 'Evening'); return { made: !!g, all: !!g && ns.every(n => FrameIPTV.inSet(g.id, n)), count: g ? g.list.length : 0 }; }, two);
   check('Add to a group… → New group… puts both picked channels in the new group', two.length === 2 && grp.made && grp.all && grp.count === 2, [two, grp]);
+  /* A channel's options and the lists from them: no row picked out, all the rows, scrolled by the phone itself. */
+  await page.evaluate(() => { for (let i = 1; i <= 40; i++) FrameIPTV.addSet('Group ' + i, 0); });
+  for (let i = 0; i < 3 && !(await st()).panel; i++) { await key(13); await page.waitForTimeout(400); }
+  await page.evaluate(() => HomeDeckLive.options(1)); await page.waitForTimeout(400);
+  const mlit = await page.evaluate(() => [...document.querySelectorAll('.ltv-menu.is-on .ltv-mi')].filter(e => getComputedStyle(e).boxShadow !== 'none' || !/rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(e).backgroundColor)).length);
+  await page.evaluate(() => document.querySelector('[data-action="livetv.menu.sets"]').click()); await page.waitForTimeout(500);
+  const gl = await page.evaluate(() => { const l = document.querySelector('.ltv-pick.is-on .ltp-list'), f = l && l.querySelector('.ltp-row.is-focus'); return { rows: l ? l.querySelectorAll('.ltp-row').length : 0, scrollable: !!l && l.scrollHeight > l.clientHeight + 1, lit: f ? getComputedStyle(f).boxShadow : 'none', top: l ? l.scrollTop : -1 }; });
+  const gc = await page.evaluate(() => { const r = document.querySelector('.ltv-pick.is-on .ltp-list').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.7]; });
+  await touch('touchStart', gc[0], gc[1]); for (let i = 1; i <= 12; i++) { await touch('touchMove', gc[0], gc[1] - 200 * i / 12); await page.waitForTimeout(16); }
+  await touch('touchEnd'); await page.waitForTimeout(700);
+  const gl2 = await page.evaluate(() => ({ top: document.querySelector('.ltv-pick.is-on .ltp-list').scrollTop, keys: 0, focusAt: [...document.querySelectorAll('.ltv-pick.is-on .ltp-row')].findIndex(r => r.classList.contains('is-focus')) }));
+  check('A channel’s options and its Add to a group… list pick out no row; the list has all its rows (40 groups and more) and the phone scrolls it under the finger, moving no focus', mlit === 0 && gl.rows >= 41 && gl.scrollable && gl.lit === 'none' && gl2.top > gl.top + 40 && gl2.focusAt === 0, [mlit, gl, gl2]);
+  await key(10009); await page.waitForTimeout(300); await key(10009); await page.waitForTimeout(300);
   /* No Home in the phone app, not even for the moment before its scripts run: hidden from <head>. */
   check('Home is never drawn in the phone app, hidden from the page’s head before any script', await page.evaluate(() => /\.home,\.bg\{visibility:hidden/.test(document.head.innerHTML) && getComputedStyle(document.querySelector('.home')).visibility === 'hidden'));
   /* Recordings held upright, on a device with storage: the free space beside the title, not over the tabs. */

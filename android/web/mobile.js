@@ -54,6 +54,8 @@
   function zOf(el) { while (el && el.getAttribute) { if (el.getAttribute('data-z')) return el; el = el.parentNode; } return null; }
   function inUi(el) { while (el && el.classList) { if (el.classList.contains('mb-ui')) return true; el = el.parentNode; } return false; }
   function inChans(el) { var p = document.getElementById('ltvPanel'); return !!p && p.contains(el); }
+  /* The list a touch began in, when it is one the phone scrolls itself (mobile CSS: overflow and pan-y). */
+  function boxOf(el) { while (el && el.classList) { if (el.classList.contains('ltp-list') || (el.classList.contains('ltv-menu') && el.classList.contains('is-on'))) return el; el = el.parentNode; } return null; }
   function inPick(el) { var p = document.getElementById('ltvPick'); return !!p && p.contains(el); }
   function inFind(el) { var f = document.querySelector('.ltv-find.is-on'); return !!f && f.contains(el); }
   function inGrid(el) { var g = document.getElementById('ltvGrid'); return !!g && g.contains(el); }
@@ -128,6 +130,14 @@
       + 'html.is-mobile #mbInput::placeholder{color:rgba(246,241,231,.45);font-weight:400}'
       + 'html.is-mobile .wifi-char-row .kb.mb-acts .kb-row{justify-content:center;gap:24px}html.is-mobile .kb.mb-acts .kb-key{font-size:30px}html.is-mobile .kb.mb-acts .kb-ok{background:#f3efe6;color:#15181a}'
       + 'html.is-mobile .ltf-res{left:96px;right:96px;top:230px}html.is-mobile .ltf-note{display:none}'
+      /* A channel's options and the lists opened from them (groups, logo, programme guide, sound track, a
+         programme's or a recording's options): no row picked out (a tap does it), the list as tall as the
+         screen allows and scrolled by the phone itself, with its own swing, where it does not fit. */
+      + 'html.is-mobile .ltv-mi.is-focus{background:none;box-shadow:none}html.is-mobile .ltp-row.is-focus{background:none;box-shadow:none}'
+      + 'html.is-mobile .ltp-card{max-height:calc(100% - 64px);display:flex;flex-direction:column}'
+      + 'html.is-mobile .ltp-list,html.is-mobile .ltv-menu{overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:none}'
+      + 'html.is-mobile .ltp-list{flex:1 1 auto;min-height:0}html.is-mobile .ltp-list>*,html.is-mobile .ltp-card>*{flex-shrink:0}html.is-mobile .ltp-card>.ltp-list{flex-shrink:1}html.is-mobile .ltv-menu{max-height:calc(100% - 96px)}'
+      + 'html.is-mobile .ltp-list::-webkit-scrollbar,html.is-mobile .ltv-menu::-webkit-scrollbar{display:none}'
       /* The phone app has no Home: never drawn, not even for the moment before Live TV opens. */
       + 'html.is-mobile .home,html.is-mobile .bg{visibility:hidden!important}'
       + 'html.is-mobile .ltv-hint,html.is-mobile .appearance-desc,html.is-mobile .kb-hints>span:not(.kb-count){display:none!important}'
@@ -344,7 +354,7 @@
     clearTimeout(longT); stopFling();
     if (e.touches.length !== 1 || inUi(e.target)) { start = null; if (inUi(e.target)) keep(); return; }
     tp = e.touches[0]; hold(e.target);
-    start = { x: tp.clientX, y: tp.clientY, lx: tp.clientX, ly: tp.clientY, target: e.target, zapped: false, step: stepFor(e.target), trail: [[tp.clientY, Date.now()]] };
+    start = { box: boxOf(e.target), x: tp.clientX, y: tp.clientY, lx: tp.clientX, ly: tp.clientY, target: e.target, zapped: false, step: stepFor(e.target), trail: [[tp.clientY, Date.now()]] };
     moved = false;
     longT = setTimeout(function () {
       var row = start && !moved ? zOf(start.target) : null, z = row ? row.getAttribute('data-z') : '';
@@ -359,6 +369,8 @@
     if (!start) return;
     tp = e.touches[0];
     if (!moved && Math.abs(tp.clientX - start.x) < MOVE && Math.abs(tp.clientY - start.y) < MOVE) return;
+    /* In a list that scrolls by itself the phone moves it (no key, no focus); one that fits stays. */
+    if (start.box) { moved = true; clearTimeout(longT); if (start.box.scrollHeight <= start.box.clientHeight + 1 && e.cancelable) e.preventDefault(); return; }
     /* A drag belongs to what it began on, the picture or a list, to its end. */
     if (!moved) {
       hide(); start.picture = bare(live());
@@ -414,7 +426,7 @@
       if (tr && tr.length > 1 && (start.page || ((start.list || start.grid || start.find || start.recs) && !start.side))) {
         v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);
         if (Math.abs(v) > 0.25 && Date.now() - tr[tr.length - 1][1] < 80) glideOn(-v / scale(), start.page ? window.HomeDeckLive.scroll : start.grid ? window.HomeDeckLive.gridScroll : start.find ? window.HomeDeckLive.findScroll : start.recs ? window.HomeDeckLive.recsScroll : window.HomeDeckLive.listScroll);
-      } else if (start && (start.grid || start.list || start.find || start.recs || start.settings)) {
+      } else if (start && (start.grid || start.list || start.find || start.recs || start.settings || start.box)) {
         /* Sideways over the table or the list: done as the finger went. */
       } else if (tr && tr.length > 1 && !start.picture) {
         v = (tr[tr.length - 1][0] - tr[0][0]) / Math.max(1, tr[tr.length - 1][1] - tr[0][1]);

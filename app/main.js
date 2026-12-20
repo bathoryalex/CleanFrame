@@ -5959,8 +5959,9 @@
     }
     c = FI.channel(p.n); cur = FI.pairedGuide(p.n);
     p.i = clamp(p.i, 0, p.opts.length - 1);
-    first = clamp(p.i - Math.floor(PICK_ROWS / 2), 0, Math.max(0, p.opts.length - PICK_ROWS));
-    for (i = first; i < Math.min(p.opts.length, first + PICK_ROWS); i++) {
+    /* The phone app: all of them, in a list that scrolls by touch (mobile.js). */
+    first = LIVE_ONLY ? 0 : clamp(p.i - Math.floor(PICK_ROWS / 2), 0, Math.max(0, p.opts.length - PICK_ROWS));
+    for (i = first; i < (LIVE_ONLY ? p.opts.length : Math.min(p.opts.length, first + PICK_ROWS)); i++) {
       o = p.opts[i];
       html += '<div class="ltp-row' + (i === p.i ? ' is-focus' : '') + (i === 2 && o.sug ? ' is-first-sug' : '') + (o.sug ? ' is-sug' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.pick.' + i + '"><span class="ltp-tick">' + (o.id === cur ? LT_ICON.tick : '') + '</span>'
         + '<b>' + esc(o.name) + '</b>' + (o.note ? '<i>' + esc(o.note) + '</i>' : '') + '</div>';
@@ -5975,8 +5976,9 @@
   function ltRenderSetPick(p) {
     var c = FI.channel(p.n), first, html = '', i, o;
     p.i = clamp(p.i, 0, p.opts.length - 1);
-    first = clamp(p.i - Math.floor(PICK_ROWS / 2), 0, Math.max(0, p.opts.length - PICK_ROWS));
-    for (i = first; i < Math.min(p.opts.length, first + PICK_ROWS); i++) {
+    /* The phone app: all of them, in a list that scrolls by touch (mobile.js). */
+    first = LIVE_ONLY ? 0 : clamp(p.i - Math.floor(PICK_ROWS / 2), 0, Math.max(0, p.opts.length - PICK_ROWS));
+    for (i = first; i < (LIVE_ONLY ? p.opts.length : Math.min(p.opts.length, first + PICK_ROWS)); i++) {
       o = p.opts[i];
       html += '<div class="ltp-row' + (i === p.i ? ' is-focus' : '') + (o.id === '+' ? ' is-new' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.pick.' + i + '"><span class="ltp-tick">' + (o.id !== '+' && (p.ns ? p.ns.every(function (n) { return FI.inSet(o.id, n); }) : FI.inSet(o.id, p.n)) ? LT_ICON.tick : o.id === '+' ? LT_ICON.plus : '') + '</span>'
         + '<b>' + esc(o.name) + '</b>' + (o.note ? '<i>' + esc(o.note) + '</i>' : '') + '</div>';
@@ -5990,9 +5992,10 @@
   function ltRenderLogoPick(p) {
     var c = FI.channel(p.n), cur = FI.logo(p.n), first, html = '', i, o, auto;
     p.i = clamp(p.i, 0, p.opts.length - 1);
-    first = clamp(p.i - Math.floor(LOGO_ROWS / 2), 0, Math.max(0, p.opts.length - LOGO_ROWS));
+    /* The phone app: all of them, in a list that scrolls by touch (mobile.js). */
+    first = LIVE_ONLY ? 0 : clamp(p.i - Math.floor(LOGO_ROWS / 2), 0, Math.max(0, p.opts.length - LOGO_ROWS));
     auto = (window.FrameLogoBook ? FrameLogoBook.find(c) : '') || c.logo || FI.found(p.n) || '';
-    for (i = first; i < Math.min(p.opts.length, first + LOGO_ROWS); i++) {
+    for (i = first; i < (LIVE_ONLY ? p.opts.length : Math.min(p.opts.length, first + LOGO_ROWS)); i++) {
       o = p.opts[i];
       html += '<div class="ltp-row is-logo' + (i === p.i ? ' is-focus' : '') + '" data-z="ltpick" data-i="' + i + '" data-action="livetv.pick.' + i + '"><span class="ltp-tick">' + (o.id === cur ? LT_ICON.tick : '') + '</span>'
         + ltTile(o.id === '-' ? '' : o.id || auto, '', c) + '<b>' + esc(o.name) + '</b>' + (o.note ? '<i>' + esc(o.note) + '</i>' : '') + '</div>';

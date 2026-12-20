@@ -80,7 +80,7 @@ then it lived on the `livetv-mobile` branch). What is the phone's alone stays ou
 parts (picture in picture, `AudioService`) are switched on only by its manifest and `mobile.js`. Both
 `npm run check:browser` (the TV) and `npm run check:mobile` (the phone) are run for a change to either.
 Its build number (`android/mobile-build`, from 1 again with each new shared version) goes after the
-shared version: *0.80.47-m9*, version code 804709, so each build installs over the last.
+shared version: *0.80.47-m10*, version code 804710, so each build installs over the last.
 
 - **Its own icon**, in the style of HomeDeck's (a cream outline over an amber line and a warm glow): a
   television with rabbit ears, a play mark in the amber on its screen, the amber line its stand. An adaptive icon (Android 8 and later: the launcher's own shape, no white frame; a
@@ -191,6 +191,10 @@ shared version: *0.80.47-m9*, version code 804709, so each build installs over t
   115%: they are large for a finger already), and their named buttons keep clear of the channel bar and
   the clock (`place()` in `mobile.js`, afresh at every turn, fold and unfold: held upright a row in the middle
   under the middle buttons; sideways a column at the right where it fits, else a row above the bar).
+- **A channel's options and the lists from them** (groups, logo, programme guide, sound track, a programme's
+  or a recording's options): no row picked out (a tap does it), all the rows, and where they do not fit
+  the phone scrolls the list itself, with its own swing (`overflow-y: auto` and `touch-action: pan-y` in
+  `mobile.js`; a drag there moves no focus).
 - **Recordings by touch**: all of them on a layer the finger slides, no row picked out (a tap opens one's
   options), the tabs tapped (also on the TV, with a pointer), no details card and no count of where the
   focus is (`ltRecsSlide`, `HomeDeckLive.recsScroll`). Held upright the page is one column: the title, the
