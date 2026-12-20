@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.50';
+  var APP_VERSION = '0.80.51';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -1254,22 +1254,25 @@
      from another page (Rotation, Alexa, Calendar …) stand alone. */
   var pivotSlide = { dir: '', n: 0, until: 0 };
   /* Short page names for the pivot strip (the page titles can be longer). */
-  var PIVOT_NAMES = { editor: 'Apps on Home', wifiqr: 'Wi‑Fi QR', region: 'Date and time' };
+  var PIVOT_NAMES = { editor: 'Apps on Home', wifiqr: 'Wi‑Fi QR', region: 'Date and time', keys: 'Remote buttons' };
   /* A Settings page's name; in the phone app (LIVE_ONLY) Live TV's page is its only one: Settings. */
   function detailName(g) { return T(LIVE_ONLY && g === 'livetv' ? 'Settings' : DETAIL_NAMES[g]); }
   function pivotName(id) { return LIVE_ONLY && id === 'livetv' ? detailName(id) : T(PIVOT_NAMES[id] || DETAIL_NAMES[id]); }
-  var METRO_PIVOTS = [['background', 'layout', 'typography'], ['editor', 'wifiqr', 'region'], ['system', 'connections'], ['alexa', 'spotify', 'calendar', 'kifli', 'bkk', 'livetv']];
+  var METRO_PIVOTS = [['background', 'layout', 'typography'], ['editor', 'wifiqr', 'region'], ['system', 'connections'], ['alexa', 'spotify', 'calendar', 'bkk', 'livetv', 'kifli', 'keys']];
+  /* The pages of Connections in the order of its rows (0.80.51; Kifli came before BKK and Live TV), with Remote buttons last:
+     a list page of its own (alexalist, mode keys), which pivotTo opens and leaves like the others. */
+  function pivotHere(t) { return t.id === 'editor' ? 'editor' : t.id === 'alexalist' && t.mode === 'keys' ? 'keys' : t.group === 'focus' ? 'typography' : t.group; }
   function pivotAvailable(id) { return id === 'connections' ? !!(FA || FS || FC || FK || FT || FI) : id === 'livetv' ? !!FI : id === 'kifli' ? !!FK : id === 'bkk' ? !!FT : id === 'alexa' ? !!FA : id === 'spotify' ? !!FS : id === 'calendar' ? !!FC : true; }
   function pivotOf(group) { var g = group === 'focus' ? 'typography' : group, out = [g]; if (LIVE_ONLY) return out; METRO_PIVOTS.forEach(function (p) { if (p.indexOf(g) >= 0) out = p.filter(pivotAvailable); }); return out; }
   function pivotTo(t, dir) {
-    var here = t.id === 'editor' ? 'editor' : t.group === 'focus' ? 'typography' : t.group, list = pivotOf(here), to = list[list.indexOf(here) + dir], below;
+    var here = pivotHere(t), list = pivotOf(here), to = list[list.indexOf(here) + dir], below;
     if (!to) return false;
     if (t.id === 'editor') closeEditor(t); else { cancelLook(); S.err = null; pop(); }
     below = top();
     if (below && below.id === 'settings') { below.f.id = to; S.settingsFocus = to; }
     /* Alexa · Spotify · Calendar: back on Connections, the row of the page you ended on is focused. */
-    if (below && below.id === 'appearance' && below.group === 'connections') { below.f.action = 'conn.' + to; S.detailFocus.connections = 'conn.' + to; }
-    if (to === 'editor') openEditor('settings'); else openAppearance(to);
+    if (below && below.id === 'appearance' && below.group === 'connections') { below.f.action = to === 'keys' ? 'alexa.list.keys' : 'conn.' + to; S.detailFocus.connections = below.f.action; }
+    if (to === 'editor') openEditor('settings'); else if (to === 'keys') openAlexaList('keys'); else openAppearance(to);
     /* The rows of the new page slide a little from the side moved towards; the pivot header stays and
        only its highlight and underline move (renderPivotHead). */
     pivotSlide = { dir: dir > 0 ? 'next' : 'prev', n: (pivotSlide.n || 0) + 1, until: Date.now() + 400 };
@@ -1289,10 +1292,11 @@
     if (metroOn() && t.id === 'editor') cur = 'editor';
     else if (metroOn() && t.id === 'appearance') cur = t.group === 'focus' ? 'typography' : t.group;
     else if (metroOn() && t.id === 'wallpaper') cur = 'background';
+    else if (metroOn() && t.id === 'alexalist' && t.mode === 'keys') cur = 'keys';
     if (!cur) { pivotHead.className = 'pivot-head'; pivotHead._key = ''; return; }
     list = pivotOf(cur); key = list.join('|') + '|' + S.c.lang;
     strip = pivotHead.lastChild;
-    pivotHead.firstChild.textContent = t.id === 'editor' ? T('Settings') : '';
+    pivotHead.firstChild.textContent = t.id === 'editor' ? T('Settings') : cur === 'keys' ? T('Connections') : '';
     if (pivotHead._key !== key) {
       pivotHead._key = key;
       strip.innerHTML = list.map(function (id) { return '<span class="pivot-item" data-id="' + id + '">' + esc(pivotName(id)) + '</span>'; }).join('') + '<i class="pivot-bar"></i>';
@@ -1311,7 +1315,7 @@
     strip.style.transform = shift ? 'translate3d(' + (-shift) + 'px,0,0)' : '';
     mask = wide > view ? 'linear-gradient(90deg,' + (shift > 0 ? 'transparent ' + shift + 'px,#000 ' + (shift + 140) + 'px,' : '#000 0,') + (wide - shift > view + 1 ? '#000 ' + (shift + view - 160) + 'px,transparent ' + (shift + view) + 'px' : '#000 100%') + ')' : '';
     strip.style.webkitMaskImage = mask; strip.style.maskImage = mask;
-    pivotHead.className = 'pivot-head is-on' + (t.id === 'editor' ? ' has-label' : '');
+    pivotHead.className = 'pivot-head is-on' + (t.id === 'editor' || cur === 'keys' ? ' has-label' : '');
   }
   var DETAIL_NAMES = { editor: 'Apps on Home', calendar: 'Calendar', background: 'Background', layout: 'Layout', typography: 'Style', focus: 'Style', rotation: 'Rotation', region: 'Date and time', wifiqr: 'Wifi QR code settings', alexa: 'Alexa', spotify: 'Spotify', kifli: 'Kifli', bkk: 'BKK departures', livetv: 'Live TV', connections: 'Connections', dateinfo: 'Date details', system: 'System' };
   var PARENT = { rotation: 'background', alexa: 'connections', spotify: 'connections', kifli: 'connections', bkk: 'connections', livetv: 'connections', calendar: 'connections', dateinfo: 'region' };
@@ -4568,6 +4572,37 @@
   };
 
   /* ---------- Phone sign-in screen, shared by Alexa and Spotify ---------- */
+  /* The QR screens (0.80.51): one card, the code on the left; on the right what it is for, three steps of
+     which the current one is lit, how it stands (with a bar while something is sent), and a short privacy
+     line beside the button. qrFrame builds it; qrState lights the steps and draws the bar. */
+  var STEP_SCAN = ['Scan the code', 'with your phone’s camera'];
+  function pairCard(svc) {
+    return {
+      alexa: { kick: 'Connect', name: 'Alexa', icon: 'alexa', sub: 'Lights, switches and readings from your Alexa devices.', steps: [STEP_SCAN, ['Sign in to Amazon', 'on the page that opens'], ['Paste the empty page’s address', 'and send it to the TV']] },
+      spotify: { kick: 'Connect', name: 'Spotify', icon: 'note', sub: 'What you play on Spotify, on Home.', steps: [STEP_SCAN, ['Sign in to Spotify', 'and allow access'], ['Back on the page', 'it sends the sign-in by itself']] },
+      kifli: { kick: 'Connect', name: 'Kifli', icon: 'van', sub: 'Your next delivery on Home.', steps: [STEP_SCAN, ['Sign in to Kifli', 'and allow access'], ['Paste the address Kifli opens', 'the page that does not load']] },
+      calendar: { kick: 'Connect', name: 'Calendar', icon: 'calendar', sub: 'Your next events under the clock on Home.', steps: [STEP_SCAN, ['Copy the secret iCal address', 'from Google Calendar or Outlook'], ['Paste and send', 'the TV connects by itself']] },
+      bkk: { kick: 'Connect', name: 'BKK departures', icon: 'bus', sub: 'The next departures from your stops on Home.', steps: [STEP_SCAN, ['Enter your FUTÁR API key', 'free at opendata.bkk.hu'], ['Choose up to three routes', 'and send them to the TV']] },
+      livetv: { kick: 'Connect', name: 'Live TV', icon: 'tv', sub: 'Your M3U playlist, or single channels.', steps: [STEP_SCAN, ['Paste the playlist address', 'or single channels, one per line'], ['Send them to the TV', 'it checks which ones are on air']] },
+      ratings: { kick: 'Live TV', name: 'Film ratings', icon: 'star', sub: 'IMDb and Metacritic scores in the guide.', steps: [STEP_SCAN, ['Get a free OMDb key', 'at omdbapi.com, by email'], ['Paste the key and send it', 'the TV checks it with OMDb']] }
+    }[svc];
+  }
+  function qrFrame(o) {
+    return '<div class="qrc" data-slot="card"><div class="qrc-left"><div class="qrc-code"><canvas class="phone-qr" width="440" height="440" data-slot="qr"></canvas></div><p class="phone-url qrc-url" data-slot="url"></p></div>'
+      + '<div class="qrc-right"><p class="qrc-kick"><span class="qrc-ico">' + icon(o.icon) + '</span>' + esc(T(o.kick)) + '</p>'
+      + '<h2 class="qrc-title">' + esc(T(o.title)) + '</h2>' + (o.sub ? '<p class="qrc-sub">' + esc(T(o.sub)) + '</p>' : '')
+      + '<ol class="qrc-steps" data-slot="steps">' + o.steps.map(function (s, i) { return '<li class="qrc-step"><span class="qrc-n">' + (i + 1) + '</span><b>' + esc(T(s[0])) + '</b><i>' + esc(T(s[1])) + '</i></li>'; }).join('') + '</ol>'
+      + (o.hint ? '<p class="qrc-hint">' + esc(T(o.hint)) + '</p>' : '')
+      + '<div class="qrc-live"><p class="phone-status qrc-status" data-slot="status" aria-live="polite"></p><div class="qrc-bar" data-slot="bar"></div></div>'
+      + '<div class="qrc-foot"><p class="phone-note qrc-note">' + icon('lock') + '<span>' + esc(T(o.note)) + '</span></p><div class="phone-acts qrc-acts" data-slot="acts"></div></div></div></div>';
+  }
+  /* now: the step being done (0-2), 3 when all are; bar: 0-1, or null for none; done: the card's job is over. */
+  function qrState(el, now, bar, done) {
+    var steps = el.steps ? el.steps.children : [], i;
+    for (i = 0; i < steps.length; i++) steps[i].className = 'qrc-step' + (i < now ? ' is-done' : i === now ? ' is-now' : '');
+    if (el.bar) setHTML(el.bar, bar === null || bar === undefined ? '' : '<i style="width:' + Math.round(clamp(bar, 0, 1) * 100) + '%"></i>');
+    if (el.card) el.card.className = 'qrc' + (done ? ' is-done' : '') + (bar === null || bar === undefined ? '' : ' has-bar');
+  }
   function pairInfo(svc) {
     if (svc === 'livetv') return { st: lt, page: LIVETV_PAGE, title: 'Live TV playlist',
       steps: ['Scan the code with your phone.', 'Paste your M3U playlist address, or the addresses of single channels, one per line.', 'Send them to the TV. It checks which ones are on air, and you choose what to keep.'],
@@ -4926,6 +4961,7 @@
         for (i = 0; i < rows.length; i++) if (rows[i].id === id) t.f.i = i;
         return;
       }
+      if ((k === 'left' || k === 'right') && t.mode === 'keys' && metroOn() && !LIVE_ONLY && pivotTo(t, k === 'left' ? -1 : 1)) return;
       if (k === 'back' || (k === 'left' && t.inline)) pop();
       else if (k === 'up' && t.f.i > 0) { t.f.i--; while (t.f.i > 0 && rows[t.f.i].header) t.f.i--; }
       else if (k === 'down' && t.f.i < rows.length - 1) { t.f.i++; while (t.f.i < rows.length - 1 && rows[t.f.i].header) t.f.i++; }
@@ -7498,32 +7534,23 @@
       return '<h2 class="msg-title">' + esc(T(m.title)) + '</h2><p class="msg-line">' + esc(T(m.line)) + '</p><p class="msg-note">' + esc(T(m.note)) + '</p><div class="msg-acts" data-slot="acts"></div>';
     },
     phone: function () {
-      return '<div class="phone-panel"><h2 class="s-title">' + T('Your picture') + '</h2>'
-        + '<div class="phone-body"><div class="phone-qr-card"><canvas class="phone-qr" width="360" height="360" data-slot="qr"></canvas><p class="phone-url" data-slot="url"></p></div>'
-        + '<div class="phone-copy"><ol class="phone-steps"><li>' + T('Scan the code with your phone.') + '</li><li>' + (SEND_PAGE ? T('On the page that opens, choose a photo or a short video.') : T('On the page that opens, tap ^ beside the message field, then “Attach local file” and choose a photo or a short video.')) + '</li><li>' + T('Send it. The TV sets it as your background in a few seconds.') + '</li></ol>'
-        + '<p class="phone-hint">' + T('You can close this screen: the TV keeps listening while it is on.') + '</p>'
-        + '<p class="phone-status" data-slot="status" aria-live="polite"></p><p class="phone-note">' + T('The photo passes through ntfy.sh on a private channel and is deleted there after a few hours. The TV keeps its own copy.') + '</p>'
-        + '<div class="phone-acts" data-slot="acts"></div></div></div></div>';
+      return qrFrame({ kick: 'Background', title: 'Your picture', icon: 'phone', sub: 'A photo or a short video from your phone as the background.',
+        steps: [STEP_SCAN, SEND_PAGE ? ['Choose a photo or a short video', 'on the page that opens'] : ['Attach a photo or a short video', 'tap ^ beside the message field, then “Attach local file”'], ['Send it', 'the TV sets it in a few seconds']],
+        hint: 'You can close this screen: the TV keeps listening while it is on.',
+        note: 'The photo passes through ntfy.sh on a private channel and is deleted there after a few hours. The TV keeps its own copy.' });
     },
     pair: function (t) {
-      var p = pairInfo(t.mode);
-      return '<div class="phone-panel alexa-pair"><h2 class="s-title">' + T(p.title) + '</h2>'
-        + '<div class="phone-body"><div class="phone-qr-card"><canvas class="phone-qr" width="360" height="360" data-slot="qr"></canvas><p class="phone-url" data-slot="url"></p></div>'
-        + '<div class="phone-copy"><ol class="phone-steps">' + p.steps.map(function (step) { return '<li>' + T(step) + '</li>'; }).join('') + '</ol>'
-        + '<p class="phone-status" data-slot="status" aria-live="polite"></p><p class="phone-note">' + T(p.note) + '</p>'
-        + '<div class="phone-acts" data-slot="acts"></div></div></div></div>';
+      var p = pairInfo(t.mode), c = pairCard(t.mode);
+      return qrFrame({ kick: c.kick, title: c.name, icon: c.icon, sub: c.sub, steps: c.steps, note: p.note });
     },
     backup: function (t) {
       var exp = t.mode === 'export';
-      var steps = exp
-        ? ['Scan the code with your phone.', 'On the page that opens, save the backup file (for example to Google Drive or Files).', 'Keep the file and your pass-phrase safe. You need both to restore.']
-        : ['Scan the code with your phone.', 'On the page that opens, choose your saved backup file and send it.', 'The TV then asks for your pass-phrase and writes your settings back.'];
-      return '<div class="phone-panel"><h2 class="s-title">' + T(exp ? 'Create a backup' : 'Restore from a backup') + '</h2>'
-        + '<div class="phone-body"><div class="phone-qr-card"><canvas class="phone-qr" width="360" height="360" data-slot="qr"></canvas><p class="phone-url" data-slot="url"></p></div>'
-        + '<div class="phone-copy"><ol class="phone-steps">' + steps.map(function (s) { return '<li>' + T(s) + '</li>'; }).join('') + '</ol>'
-        + '<p class="phone-status" data-slot="status" aria-live="polite"></p>'
-        + '<p class="phone-note">' + T('The file is encrypted with your pass-phrase. Only the encrypted file passes through ntfy.sh, on a private channel, and is deleted there after a few hours.') + '</p>'
-        + '<div class="phone-acts" data-slot="acts"></div></div></div></div>';
+      return qrFrame(exp ? { kick: 'Backup', title: 'Create a backup', icon: 'download', sub: 'Everything you set, encrypted with your pass-phrase.',
+          steps: [STEP_SCAN, ['Save the backup file', 'for example to Google Drive or Files'], ['Keep the file and your pass-phrase', 'you need both to restore']],
+          note: 'The file is encrypted with your pass-phrase. Only the encrypted file passes through ntfy.sh, on a private channel, and is deleted there after a few hours.' }
+        : { kick: 'Backup', title: 'Restore from a backup', icon: 'upload', sub: 'Your settings back from a saved file.',
+          steps: [STEP_SCAN, ['Choose your backup file', 'and send it from the page'], ['Enter your pass-phrase', 'the TV writes your settings back']],
+          note: 'The file is encrypted with your pass-phrase. Only the encrypted file passes through ntfy.sh, on a private channel, and is deleted there after a few hours.' });
     },
     usbprobe: function () {
       return '<div class="rt usbp"><h2 class="s-title">' + T(TB('USB timeshift test', 'Timeshift storage test')) + '</h2><p class="s-sub" data-slot="sub"></p>'
@@ -7570,7 +7597,7 @@
         + '<div class="phone-acts ltr-acts" data-slot="acts"></div></div>';
     },
     alexalist: function () {
-      return '<div class="alexa-pick"><h2 class="s-title" data-slot="title"></h2><p class="s-sub" data-slot="sub"></p><div class="alexa-list" data-slot="list"></div>'
+      return '<div class="alexa-pick" data-slot="root"><h2 class="s-title" data-slot="title"></h2><p class="s-sub" data-slot="sub"></p><div class="alexa-list" data-slot="list"></div>'
         + '<div class="row-cue alexa-before" data-slot="before" aria-hidden="true">' + icon('up') + '</div><div class="row-cue alexa-after" data-slot="after" aria-hidden="true">' + icon('down') + '</div></div>';
     },
     wifitype: function () {
@@ -7692,6 +7719,7 @@
       if (el.qr._payload !== url && window.qrcode) { drawQr(el.qr, url); el.qr._payload = url; }
       setHTML(el.url, esc((SEND_PAGE || url).replace(/^https:\/\//, '').replace(/\/$/, '')));
       setHTML(el.status, '<span class="phone-dot is-' + phase + '"></span>' + esc(text));
+      qrState(el, /^(done|nostill|unsaved)$/.test(phase) ? 3 : /^(downloading|processing)$/.test(phase) ? 2 : 0, phase === 'downloading' ? (custom.percent || 0) / 100 : null, /^(done|nostill|unsaved)$/.test(phase));
       setHTML(el.acts, '<button type="button" tabindex="-1" class="btn is-focus" data-z="act" data-i="0" data-action="phone.done"><span>' + T(custom.phase === 'done' ? 'Done' : 'Close') + '</span></button>');
     },
     pair: function (t, el) {
@@ -7701,6 +7729,7 @@
       if (st.url && el.qr._payload !== st.url && window.qrcode) { drawQr(el.qr, st.url); el.qr._payload = st.url; }
       setHTML(el.url, esc(p.page.replace(/^https:\/\//, '').replace(/\/$/, '')));
       setHTML(el.status, '<span class="phone-dot is-' + dot + '"></span>' + esc(text));
+      qrState(el, st.phase === 'done' ? 3 : st.phase === 'registering' ? 2 : 0, st.phase === 'registering' && st.prog ? st.prog[0] / Math.max(1, st.prog[1]) : null, st.phase === 'done');
       setHTML(el.acts, '<button type="button" tabindex="-1" class="btn is-focus" data-z="act" data-i="0" data-action="pair.ok"><span>' + T(st.phase === 'done' ? 'Done' : st.phase === 'failed' ? 'Try again' : 'Close') + '</span></button>');
     },
     kifli: function (t, el) {
@@ -7835,7 +7864,8 @@
     backup: function (t, el) {
       var exp = t.mode === 'export';
       var text = {
-        sending: !bk.sendState || bk.sendState.done ? T('Saving to your phone… scan the code and save the file.')
+        sending: !bk.sendState ? T('Saving to your phone… scan the code and save the file.')
+          : bk.sendState.done ? T('Sent. Scan the code and save the file on your phone.')
           : bk.sendState.busy ? T('ntfy.sh refuses more messages for now ({0} of {1} parts sent; {2}). HomeDeck keeps trying.', bk.sendState.sent, bk.sendState.n, bk.sendState.why)
           : bk.sendState.failed ? T('The parts do not get through to ntfy.sh ({0} of {1} sent; {2}). HomeDeck keeps trying.', bk.sendState.sent, bk.sendState.n, bk.sendState.why)
           : bk.sendState.n > 1 ? T('Sending the backup: {0} of {1} parts… scan the code meanwhile.', bk.sendState.sent, bk.sendState.n) : T('Saving to your phone… scan the code and save the file.'),
@@ -7848,7 +7878,10 @@
       var dot = bk.phase === 'sending' && bk.sendState && bk.sendState.failed ? 'offline' : { sending: 'waiting', waiting: 'waiting', got: 'processing', badpass: 'offline', empty: 'offline', done: 'done', reloaded: 'done' }[bk.phase] || 'connecting';
       if (bk.url && el.qr._payload !== bk.url && window.qrcode) { drawQr(el.qr, bk.url); el.qr._payload = bk.url; }
       setHTML(el.url, bk.url ? esc(BACKUP_PAGE.replace(/^https:\/\//, '').replace(/\/$/, '')) : '');
-      setHTML(el.status, '<span class="phone-dot is-' + dot + '"></span>' + esc(text));
+      setHTML(el.status, '<span class="phone-dot is-' + (dot === 'waiting' && bk.sendState && bk.sendState.done ? 'done' : dot) + '"></span>' + esc(text));
+      var sendBar = exp && bk.phase === 'sending' && bk.sendState && bk.sendState.n > 1 ? bk.sendState.sent / bk.sendState.n : null;
+      qrState(el, exp ? 0 : bk.phase === 'done' || bk.phase === 'reloaded' ? 3 : bk.phase === 'got' || bk.phase === 'badpass' ? 2 : 0, sendBar, !exp && (bk.phase === 'done' || bk.phase === 'reloaded'));
+      if (el.card && sendBar !== null && bk.sendState.done) el.card.className += ' is-sent';
       var act = bk.phase === 'badpass' || (bk.phase === 'got' && !exp) ? T('Try again') : bk.phase === 'done' ? T('Done') : T('Close');
       setHTML(el.acts, '<button type="button" tabindex="-1" class="btn is-focus" data-z="act" data-i="0" data-action="backup.ok"><span>' + esc(act) + '</span></button>');
     },
@@ -7935,7 +7968,8 @@
     alexalist: function (t, el) {
       var rows = alexaRows(t), words = alexaListText(t), html = '', i, r, sub, below = S.stack[S.stack.indexOf(t) - 1];
       /* Metro (0.80.45): the way there in the title, as Settings › its page › this list. */
-      setHTML(el.title, metroOn() && below ? '<span class="crumb-up">' + esc(below.id === 'alexalist' ? alexaListText(below)[0] : below.id === 'appearance' ? detailName(below.group) : T('Settings')) + '</span><em class="crumb-sep">›</em>' + esc(words[0]) : esc(words[0]));
+      if (el.root) el.root.className = 'alexa-pick' + (metroOn() && t.mode === 'keys' ? ' is-pivot' : '');
+      setHTML(el.title, metroOn() && t.mode === 'keys' ? '' : metroOn() && below ? '<span class="crumb-up">' + esc(below.id === 'alexalist' ? alexaListText(below)[0] : below.id === 'appearance' ? detailName(below.group) : T('Settings')) + '</span><em class="crumb-sep">›</em>' + esc(words[0]) : esc(words[0]));
       sub = LIST_NEEDS_DEVICES[t.mode] && alexaOn() && alexa.loading && !alexa.list ? T('Loading your Alexa devices…') : alexa.listErr && LIST_NEEDS_DEVICES[t.mode] ? alexaErrText(alexa.listErr) : words[1];
       setHTML(el.sub, esc(sub));
       if (t.f.i < t.top) t.top = t.f.i;

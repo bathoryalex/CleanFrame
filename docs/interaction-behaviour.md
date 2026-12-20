@@ -785,6 +785,12 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.51
+
+- **The QR screens are one card.** Connecting Alexa, Spotify, a calendar, BKK, Live TV, film ratings or Kifli, sending Your picture, and making or restoring a backup: the code on the left; on the right what it is for (its icon, name and one line), three short steps of which the current one is lit (ticked once done), the status with a bar while something is sent (a backup's parts, Live TV's addresses, a picture's download), and the privacy note as a short line with a lock beside the button. When it is connected, every step is ticked and the code fades.
+- **The Connections pivot follows its rows** (Metro): Alexa, Spotify, Calendar, BKK departures, Live TV, Kifli; Kifli came before BKK and Live TV. **Remote buttons** is its last page: ◀ ▶ reach it and leave it like the others, the pivot is its title with *‹ Connections* above, and Back returns to its row.
+- Checked in the browser. Not checked on the TV, the box or a phone.
+
 ## 0.80.50
 
 - **A private relay instead of ntfy.sh.** Since 16 December 2026 ntfy.sh refuses messages published from web pages (HTTP 403 *blocked*), so no phone page could send to the TV (connecting Spotify, a calendar, Live TV, BKK, ratings, Kifli, Alexa, Your picture, restoring a backup) and the TV could not send a backup. A build with `.local/relay.json` uses a small relay of one's own on Cloudflare Workers instead ([relay.md](relay.md)); its address and secret key are only in that build and in the TV's QR codes, which hand it to the phone pages. The texts then say *your relay* instead of ntfy.sh.
