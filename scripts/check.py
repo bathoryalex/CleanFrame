@@ -64,3 +64,12 @@ for js in list(app.glob('*.js')) + list((app / 'assets').glob('*.js')):
 missing = sorted(h for h in used if h not in allowed and not h.endswith('.github.io') and not h.startswith('alexa.amazon'))
 assert not missing, 'Hosts used by the app but not allowed in config.xml: ' + ', '.join(missing)
 print('Widget identity, version and bundled resources are valid.')
+# The phone pages send through the relay the TV names in the QR code (docs/relay.js), never ntfy.sh directly:
+# ntfy.sh has refused messages from web pages since 16 December 2026 (docs/relay.md).
+for page in sorted((root / 'docs').glob('*/index.html')):
+    text = page.read_text(encoding='utf-8')
+    if 'ntfy' not in text:
+        continue
+    assert '<script src="../relay.js"></script>' in text, page.name + ': loads ../relay.js'
+    assert "'https://ntfy.sh/' +" not in text, str(page.relative_to(root)) + ': sends to ntfy.sh directly; use window.HomeDeckRelay'
+assert "window.FrameRelay = '';" in (app / 'relay.js').read_text(encoding='utf-8'), 'app/relay.js must stay empty in the repository'

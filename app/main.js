@@ -26,7 +26,13 @@
   var I18N = window.CleanFrameI18n || {};
   function T(text) {
     var dict = S && S.c && I18N[S.c.lang], out = dict && dict.hasOwnProperty(text) ? dict[text] : text, args = arguments;
+    if (window.FrameRelay && out.indexOf('ntfy.sh') >= 0) out = ownRelayWords(out);
     return args.length > 1 ? out.replace(/\{(\d)\}/g, function (m, n) { return args[+n + 1]; }) : out;
+  }
+  /* A TV built with a private relay (app/relay.js, docs/relay.md) does not use ntfy.sh: its texts name the relay instead. */
+  function ownRelayWords(s) {
+    return s.replace(/az ntfy\.sh-n\b/g, 'a saját továbbítódon').replace(/az ntfy\.sh-ig\b/g, 'a saját továbbítódig').replace(/az ntfy\.sh-hoz\b/g, 'a saját továbbítódhoz')
+      .replace(/Az ntfy\.sh\b/g, 'A saját továbbítód').replace(/^ntfy\.sh\b/, 'Your relay').replace(/ntfy\.sh\b/g, 'your relay');
   }
   window.FrameText = T;
   /* Saved preferences outside the appearance bundle: they apply at once and load nothing. */
@@ -1808,7 +1814,13 @@
     return (pageKeyNow = k);
   }
   function pageCode() { var P = window.FramePKCE, k = pageKey(); return P && k ? P.hex(P.sha256(P.asciiBytes(k))).slice(0, 16).toUpperCase().match(/.{4}/g).join('-') : ''; }
-  function withPageKey(url) { return url && pageKey() ? url + '&o=' + pageKey() : url; }
+  /* The fragment of every QR code: the TV's page key (docs/lock.js) and, with a private relay, its address and
+     secret key (docs/relay.js); a fragment never reaches GitHub. */
+  function withPageKey(url) {
+    if (!url) return url;
+    if (pageKey()) url += '&o=' + pageKey();
+    return RELAY !== 'https://ntfy.sh' ? url + '&relay=' + encodeURIComponent(RELAY) : url;
+  }
   /* ---------- Spotify: now playing and the remote's media keys ---------- */
   var spot = { now: null, err: '', timer: null, busy: false, pair: null, phase: 'idle', url: '', detail: '' };
   var SPOTIFY_ACTIONS = { 'spotify:toggle': 'Spotify: play or pause', 'spotify:next': 'Spotify: next track', 'spotify:prev': 'Spotify: previous track' };

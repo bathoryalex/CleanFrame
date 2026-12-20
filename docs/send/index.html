@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <script src="../lock.js"></script>
+<script src="../relay.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#11171a">
@@ -74,7 +75,7 @@
   // ntfy.sh takes 2 MB per attachment without an account, so larger videos travel in parts that
   // the TV joins again. TOTAL keeps one video within the relay's per-visitor storage.
   var LIMIT = window.__frameHomeLimit || 1900000, TOTAL = window.__frameHomeTotal || 16000000, MIN_RATE = window.__frameHomeMinRate || 1500000;
-  var RELAY = 'https://ntfy.sh', STILL_TAG = 'frame-home-still', PART_TAG = 'frame-home-part';
+  var RELAY = window.HomeDeckRelay || 'https://ntfy.sh', STILL_TAG = 'frame-home-still', PART_TAG = 'frame-home-part';
   var TEXT = {
     en: {},
     hu: {
@@ -103,9 +104,10 @@
     failed: 'Could not send ({0}). Please try again.', notMedia: 'That is not a picture or a video.'
   };
   var lang = /^hu\b/i.test(navigator.language || '') ? 'hu' : 'en';
-  function t(key) { var s = (TEXT[lang] && TEXT[lang][key]) || EN[key] || key, a = arguments; return s.replace(/\{(\d)\}/g, function (m, n) { return a[+n + 1]; }); }
+  var words = window.HomeDeckRelayWords || function (s) { return s; };
+  function t(key) { var s = words((TEXT[lang] && TEXT[lang][key]) || EN[key] || key), a = arguments; return s.replace(/\{(\d)\}/g, function (m, n) { return a[+n + 1]; }); }
   document.documentElement.lang = lang;
-  Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) { var v = TEXT[lang] && TEXT[lang][el.getAttribute('data-t')]; if (v) el.textContent = v; });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) { var v = TEXT[lang] && TEXT[lang][el.getAttribute('data-t')]; el.textContent = words(v || el.textContent); });
 
   var topic = decodeURIComponent((location.hash || '').slice(1).split('&')[0]).trim(); // the TV adds its key after '&'
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(topic)) { document.body.className = 'no-channel'; return; }

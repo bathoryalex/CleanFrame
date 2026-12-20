@@ -1,0 +1,15 @@
+# HomeDeck relay on Cloudflare Workers (docs/relay.md). The secret key is not here: it is set with
+#   npx wrangler secret put RELAY_KEY
+# and kept, with the relay's address, in .local/relay.json, which only the local builds read.
+name = "homedeck-relay"
+main = "worker.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "TOPICS"
+class_name = "Topic"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Topic"]

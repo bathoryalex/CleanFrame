@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <script src="../lock.js"></script>
+<script src="../relay.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#11171a">
@@ -116,7 +117,7 @@
   }
   function post(msg, done) {
     var x = new XMLHttpRequest();
-    x.open('POST', 'https://ntfy.sh/' + frag.t, true);
+    x.open('POST', window.HomeDeckRelay + '/' + frag.t, true);
     x.setRequestHeader('Tags', 'frame-home-livetv');
     x.onload = function () { done(x.status >= 200 && x.status < 300, x.status); };
     x.onerror = function () { done(false, 0); };

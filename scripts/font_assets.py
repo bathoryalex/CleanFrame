@@ -64,10 +64,36 @@ def font_overlay(root=ROOT, include_private=True):
     return assets
 
 
+def relay_overlay(root=ROOT):
+    """A private relay (docs/relay.md) from ignored .local/relay.json: {"url": "https://…", "key": "…"}.
+
+    Its address and secret key go into relay.js and its host into config.xml's access list, only in the
+    local package; the repository's relay.js stays empty."""
+    source = root / '.local' / 'relay.json'
+    if not source.is_file():
+        return {}
+    cfg = json.loads(source.read_text(encoding='utf-8'))
+    url, key = str(cfg.get('url', '')).rstrip('/'), str(cfg.get('key', ''))
+    if not re.fullmatch(r'https://[A-Za-z0-9.-]+', url) or not re.fullmatch(r'[A-Za-z0-9_-]{20,80}', key):
+        raise ValueError('.local/relay.json needs "url" (https://host) and "key" (20-80 letters, digits, - or _)')
+    config = (root / 'app' / 'config.xml').read_text(encoding='utf-8')
+    anchor = '<access origin="https://ntfy.sh" subdomains="true"/>'
+    if config.count(anchor) != 1:
+        raise ValueError('config.xml: the ntfy.sh access line was not found once')
+    config = config.replace(anchor, anchor + '\n  <access origin="' + url + '" subdomains="false"/>')
+    return {
+        'relay.js': ('/* Private relay, from .local/relay.json at build time (docs/relay.md). */\n'
+                     'window.FrameRelay = ' + json.dumps(url + '/' + key) + ';\n').encode(),
+        'config.xml': config.encode(),
+    }
+
+
 def write_widget_archive(output, root=ROOT, include_private=True):
     """Create an unsigned archive without reading signing or device settings."""
     app = root / 'app'
     overlay = font_overlay(root, include_private)
+    if include_private:
+        overlay.update(relay_overlay(root))
     with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED, allowZip64=False) as package:
         for source in sorted(app.rglob('*')):
             if source.is_symlink():

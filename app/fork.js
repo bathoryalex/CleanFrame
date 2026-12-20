@@ -25,8 +25,11 @@ window.FrameFork = {
   /* The phone pages, the Spotify app and the Kifli client below are this fork owner's: its pages open only
      for the owner's TV (docs/lock.js). A copy needs its own GitHub Pages address, Spotify app and Kifli
      client; README → Your own copy shows how to get them. */
-  /* Your picture arrives through this ntfy server. The channel name is generated on the TV. */
-  relay: 'https://ntfy.sh',
+  /* Phone pages and the TV pass messages through this relay; the channel names are made on the TV. A build with
+     .local/relay.json uses a private relay (docs/relay.md) through app/relay.js. ntfy.sh, the default, has
+     refused messages published from web pages since 16 December 2026, so without one the phone pages and
+     the backup cannot send. */
+  relay: window.FrameRelay || 'https://ntfy.sh',
   /* The QR code opens this page (docs/send/ on GitHub Pages) with the channel in the URL fragment.
      Leave it empty to open the ntfy.sh web page instead. */
   sendPage: 'https://bathoryalex.github.io/CleanFrame/send/',
