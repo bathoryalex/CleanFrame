@@ -123,24 +123,33 @@
     rSend.addEventListener('click', function () {
       if (!chosen) return;
       rSend.disabled = true; rSay(t('rSending'));
-      var body = b64url(utf8Bytes(chosen)), id = newId(), n = Math.max(1, Math.ceil(body.length / CHUNK)), parts = [], i, left = 0, failed = false;
+      /* One part after the other: ntfy.sh refuses a quick burst of many (HTTP 429), so a refused part
+         waits and goes again. */
+      var body = b64url(utf8Bytes(chosen)), id = newId(), n = Math.max(1, Math.ceil(body.length / CHUNK)), parts = [], i, at = 0, tries = 0;
       for (i = 0; i < n; i++) parts.push({ id: id, i: i, n: n, code: body.slice(i * CHUNK, (i + 1) * CHUNK) || '.' });
-      left = parts.length;
-      parts.forEach(function (p) {
+      function next() {
+        if (at >= parts.length) { rSay(t('rSent'), 'ok'); return; }
+        if (parts.length > 1) rSay(t('rSending') + ' ' + at + ' / ' + parts.length);
         var x = new XMLHttpRequest();
         x.open('POST', RELAY + '/' + topic, true);
-        x.onload = function () { if (!(x.status >= 200 && x.status < 300)) failed = true; if (!--left) done(); };
-        x.onerror = function () { failed = true; if (!--left) done(); };
-        x.send(JSON.stringify(p));
-      });
-      function done() { if (failed) { rSend.disabled = false; rSay(t('rFailed'), 'warn'); } else rSay(t('rSent'), 'ok'); }
+        x.onload = function () {
+          if (x.status >= 200 && x.status < 300) { at++; tries = 0; setTimeout(next, 250); return; }
+          retry(x.status === 429 ? 12000 : 5000);
+        };
+        x.onerror = function () { retry(5000); };
+        x.send(JSON.stringify(parts[at]));
+      }
+      function retry(ms) { if (++tries >= 8) { rSend.disabled = false; rSay(t('rFailed'), 'warn'); return; } setTimeout(next, ms); }
+      next();
     });
     return;
   }
 
   /* Export: collect the TV's numbered parts, join them, and offer the file to save. */
   var eStatus = document.getElementById('eStatus'), eActions = document.getElementById('eActions'), eSave = document.getElementById('eSave'), eShare = document.getElementById('eShare');
-  var sets = {}, got = false, since = Math.floor(Date.now() / 1000) - 5;
+  /* The channel is new for every transfer: read it from its start, so parts the TV sent before this page
+     opened count too (and a phone clock that is off hides none). */
+  var sets = {}, got = false, since = 'all';
   function eSay(text, kind) { eStatus.textContent = text; eStatus.className = 'status' + (kind ? ' ' + kind : ''); }
   eSay(t('eReceiving'));
   function filename() { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; }; return 'frame-home-backup-' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '.json'; }
@@ -185,7 +194,7 @@
         try { msg = JSON.parse(env.message || ''); } catch (e2) { continue; }
         if (take(msg)) return;
       }
-      if (!got) setTimeout(poll, x.status === 429 ? 15000 : 4000);
+      if (!got) setTimeout(poll, x.status === 429 ? 15000 : 5000);
     };
     x.onerror = function () { if (!got) setTimeout(poll, 5000); };
     x.send();

@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.47';
+  var APP_VERSION = '0.80.48';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -4638,7 +4638,8 @@
       if (!text) { bk.mode = 'export'; bk.phase = 'empty'; bk.url = ''; push({ id: 'backup', mode: 'export', f: { b: 0 } }); return true; }
       bk.mode = 'export'; bk.phase = 'sending'; bk.detail = ''; bk.topic = FB.topic(); bk.text = text;
       bk.url = withPageKey(BACKUP_PAGE + '#t=' + bk.topic);
-      bk.send = FB.send(RELAY, bk.topic, text);
+      bk.sendState = null;
+      bk.send = FB.send(RELAY, bk.topic, text, function (st) { bk.sendState = st; if (top().id === 'backup') render(); });
       push({ id: 'backup', mode: 'export', f: { b: 0 } });
       return true;
     }
@@ -7822,14 +7823,17 @@
     backup: function (t, el) {
       var exp = t.mode === 'export';
       var text = {
-        sending: T('Saving to your phone… scan the code and save the file.'),
+        sending: !bk.sendState || bk.sendState.done ? T('Saving to your phone… scan the code and save the file.')
+          : bk.sendState.failed ? T('ntfy.sh does not answer ({0} of {1} parts sent). HomeDeck keeps trying; you can also try again later.', bk.sendState.sent, bk.sendState.n)
+          : bk.sendState.busy ? T('ntfy.sh asks HomeDeck to slow down ({0} of {1} parts sent). It keeps trying.', bk.sendState.sent, bk.sendState.n)
+          : bk.sendState.n > 1 ? T('Sending the backup: {0} of {1} parts… scan the code meanwhile.', bk.sendState.sent, bk.sendState.n) : T('Saving to your phone… scan the code and save the file.'),
         empty: T('There is nothing to back up yet.'),
         waiting: T('Waiting for your backup file from the phone…'),
         got: T('File received. Enter your pass-phrase on the TV.'),
         badpass: T(bk.detail === 'bad-version' ? 'This backup is from a newer version of HomeDeck.' : bk.detail === 'bad-file' ? 'That file is not a HomeDeck backup.' : 'Wrong pass-phrase, or the file is damaged. OK tries again.'),
         done: T('Restored. HomeDeck is reloading…'), reloaded: T('Restored.')
       }[bk.phase] || (exp ? T('Saving to your phone…') : T('Waiting for your backup file from the phone…'));
-      var dot = { sending: 'waiting', waiting: 'waiting', got: 'processing', badpass: 'offline', empty: 'offline', done: 'done', reloaded: 'done' }[bk.phase] || 'connecting';
+      var dot = bk.phase === 'sending' && bk.sendState && bk.sendState.failed ? 'offline' : { sending: 'waiting', waiting: 'waiting', got: 'processing', badpass: 'offline', empty: 'offline', done: 'done', reloaded: 'done' }[bk.phase] || 'connecting';
       if (bk.url && el.qr._payload !== bk.url && window.qrcode) { drawQr(el.qr, bk.url); el.qr._payload = bk.url; }
       setHTML(el.url, bk.url ? esc(BACKUP_PAGE.replace(/^https:\/\//, '').replace(/\/$/, '')) : '');
       setHTML(el.status, '<span class="phone-dot is-' + dot + '"></span>' + esc(text));
@@ -8323,7 +8327,7 @@
     out.wallpaperPicker = t.id === 'wallpaper' ? { candidate: WALLS[t.i].id, applied: S.c.wall, shown: S.wallShown, pending: t.previewDue || S.wallPending,
       queuedApplying: !!t.applyPending, applyPending: t.applyPending, failed: t.failedId, zone: t.f.zone, top: t.top, visible: WALL_VISIBLE, backdrop: IMG.bg.src } : null;
     out.undo = S.undo.map(function (u) { return u.label; }); out.storageOk = storageOk;
-    out.backup = { phase: bk.phase, mode: bk.mode, url: bk.url, detail: bk.detail, hasFile: !!bk.text };
+    out.backup = { phase: bk.phase, mode: bk.mode, url: bk.url, detail: bk.detail, hasFile: !!bk.text, send: bk.sendState };
     out.appVersion = APP_VERSION;
     return JSON.parse(JSON.stringify(out));
   };

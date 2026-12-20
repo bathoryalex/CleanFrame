@@ -785,6 +785,12 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.48
+
+- **A backup reaches the phone again.** Until now the TV sent every part of the backup to ntfy.sh again every 8 seconds while its code was on screen. ntfy.sh allows only a short burst of requests and so many messages a day, so once the Live TV settings made the backup longer the relay soon refused the parts and the phone never had them all. Now the TV sends each part once, one after the other (parts are three times longer, so there are fewer); a part the relay refuses waits and goes again, and the TV shows how many parts have gone (*Sending the backup: 2 of 5 parts…*) or that ntfy.sh asks it to slow down. The phone page reads the channel from its start, so it has the parts sent before it was opened. Restoring from the phone sends the parts one after the other too.
+- **Live TV's logo cache stays out of the backup.** The logos found for channels without one can be most of the saved settings; the TV finds them again after a restore.
+- Checked in the browser. Not checked on the TV, the box or a phone.
+
 ## 0.80.47
 
 - **Several channels at once.** A channel's options (▶ in the channel list) have *Select several…*: the channel is picked, and a card beside the list says how many and what can be done with them. In the list OK picks the focused channel or lets it go (a ring on each row, filled when picked); ▶ goes to the card, where ▲ ▼ choose and OK does it: *Hide* (or *Show again*, when all of them are hidden), *Favourite* (or *Not favourite*), *Add to a group…* (the groups of one's own, a new one too, for all of them together) and *Done*. ◀ returns to the list; Back in the list leaves it all.

@@ -21,7 +21,7 @@
   /* The storage keys that make up a backup. Weather and holiday caches are left out (they refill on
      their own), and only these exact names are ever written back on restore. */
   var KEYS = ['cleanframe.home.v1', 'cleanframe.alexa.v1', 'cleanframe.spotify.v1', 'cleanframe.calendar.v1', 'cleanframe.kifli.v1', 'cleanframe.bkk.v1', 'cleanframe.pages.v1', 'cleanframe.iptv.v1'];
-  var MAGIC = 'FHBK', VERSION = 1, ITERS = 20000, CHUNK = 1200;
+  var MAGIC = 'FHBK', VERSION = 1, ITERS = 20000, CHUNK = 1200, SEND_CHUNK = 3600;
 
   /* ---------- bytes and text ---------- */
   function utf8Bytes(str) {
@@ -61,9 +61,17 @@
   function xor(data, ks) { var out = new Uint8Array(data.length), i; for (i = 0; i < data.length; i++) out[i] = data[i] ^ ks[i]; return out; }
 
   /* ---------- the file ---------- */
+  /* Live TV keeps a cache of the logos it found for every channel; it can be most of the backup, and
+     the TV finds the logos again by itself, so the backup leaves it out. */
+  function lean(v) {
+    var o; try { o = JSON.parse(v); } catch (e) { return v; }
+    if (!o || typeof o !== 'object' || !('found' in o || 'foundAt' in o)) return v;
+    delete o.found; delete o.foundAt;
+    return JSON.stringify(o);
+  }
   function collect() {
     var keys = {}, i, v;
-    for (i = 0; i < KEYS.length; i++) { try { v = localStorage.getItem(KEYS[i]); } catch (e) { v = null; } if (typeof v === 'string') keys[KEYS[i]] = v; }
+    for (i = 0; i < KEYS.length; i++) { try { v = localStorage.getItem(KEYS[i]); } catch (e) { v = null; } if (typeof v === 'string') keys[KEYS[i]] = KEYS[i] === 'cleanframe.iptv.v1' ? lean(v) : v; }
     return keys;
   }
   /* make(pass) → the encrypted file text, or '' if there is nothing worth saving. */
@@ -116,28 +124,56 @@
   }
 
   /* ---------- relay: small numbered parts ---------- */
-  function parts(text) {
+  /* Parts of up to 3600 characters still fit one ntfy.sh message (4096 bytes), so the TV sends a third as
+     many as with the phone page's 1200. */
+  function parts(text, size) {
+    size = size || CHUNK;
     var body = P.b64url(utf8Bytes(text)), id = P.b64url(P.randomBytes(9)).replace(/[^A-Za-z0-9]/g, '').slice(0, 12),
-      n = Math.max(1, Math.ceil(body.length / CHUNK)), out = [], i;
-    for (i = 0; i < n; i++) out.push({ id: id, i: i, n: n, code: body.slice(i * CHUNK, (i + 1) * CHUNK) || '.' });
+      n = Math.max(1, Math.ceil(body.length / size)), out = [], i;
+    for (i = 0; i < n; i++) out.push({ id: id, i: i, n: n, code: body.slice(i * size, (i + 1) * size) || '.' });
     return out;
   }
   function validPart(m) {
     return m && typeof m.id === 'string' && /^[A-Za-z0-9]{1,16}$/.test(m.id) && typeof m.code === 'string'
-      && m.code.length <= CHUNK + 1 && /^[A-Za-z0-9_.-]+$/.test(m.code)
+      && m.code.length <= SEND_CHUNK + 1 && /^[A-Za-z0-9_.-]+$/.test(m.code)
       && typeof m.n === 'number' && m.n >= 1 && m.n <= 400 && typeof m.i === 'number' && m.i >= 0 && m.i < m.n;
   }
-  /* send(relay, topic, text) posts the parts and returns resend()/stop() so a late phone still catches them. */
-  function send(relay, topic, text) {
-    var ps = parts(text), stopped = false, timer = 0;
-    function post() { ps.forEach(function (p) { if (!stopped) P.request({ method: 'POST', url: relay + '/' + encodeURIComponent(topic), body: JSON.stringify(p) }, function () {}); }); }
-    function loop() { if (stopped) return; post(); timer = setTimeout(loop, 8000); }
-    loop();
-    return { stop: function () { stopped = true; clearTimeout(timer); } };
+  /* send(relay, topic, text, onState) posts each part once, one after the other, and returns stop().
+     ntfy.sh allows a burst of about 60 requests, then one every few seconds, and only so many messages a
+     day; until 0.80.47 the TV posted every part again every 8 seconds, which soon used that up, so the
+     relay refused the parts and the phone never had them all. Now a refused part waits and is tried again,
+     and the phone page reads the channel from its start (since=all), so nothing has to be sent twice.
+     Two late rounds still reach a phone page from before 0.80.48, which read only what came after it opened.
+     onState({ sent, n, busy, failed, done }) follows the progress. */
+  function send(relay, topic, text, onState) {
+    var ps = parts(text, SEND_CHUNK), stopped = false, timer = 0, at = 0, sent = 0, tries = 0, round = 0, ROUNDS = [45000, 120000];
+    function tell(o) { if (onState && !stopped) { try { onState({ sent: sent, n: ps.length, busy: !!o.busy, failed: !!o.failed, done: sent >= ps.length }); } catch (e) { /* the screen went */ } } }
+    function next() {
+      if (stopped) return;
+      if (at >= ps.length) {
+        if (round < ROUNDS.length && ps.length <= 12) { timer = setTimeout(function () { at = 0; round++; next(); }, ROUNDS[round]); }
+        return;
+      }
+      P.request({ method: 'POST', url: relay + '/' + encodeURIComponent(topic), body: JSON.stringify(ps[at]) }, function (r) {
+        if (stopped) return;
+        if (r.status >= 200 && r.status < 300) {
+          tries = 0; at++; if (!round) { sent = at; tell({}); }
+          timer = setTimeout(next, 250); return;
+        }
+        tries++;
+        if (!round) tell({ busy: r.status === 429, failed: tries >= 8 });
+        if (round && tries >= 2) { tries = 0; at = ps.length; next(); return; }
+        timer = setTimeout(next, r.status === 429 ? 12000 : 5000);
+      });
+    }
+    tell({}); next();
+    return { stop: function () { stopped = true; clearTimeout(timer); }, n: ps.length };
   }
   /* receive(relay, topic, onText) collects the parts of one transfer, joins them and calls onText(text). */
   function receive(relay, topic, onText) {
-    var since = Math.floor(Date.now() / 1000) - 5, stopped = false, timer = 0, sets = {};
+    /* The channel is new for every transfer, so all it holds is ours: reading it from the start (since=all)
+       catches parts sent before this looked, and a clock that is off does not hide any. */
+    var since = 'all', stopped = false, timer = 0, sets = {};
     function take(m) {
       if (!validPart(m)) return false;
       var set = sets[m.id] || (sets[m.id] = { n: m.n, parts: [], got: 0 });

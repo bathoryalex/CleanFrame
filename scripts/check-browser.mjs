@@ -4851,8 +4851,10 @@ try {
       && Object.keys(rt.ok.keys).sort().join() === 'cleanframe.alexa.v1,cleanframe.calendar.v1,cleanframe.home.v1' && /Ági/.test(rt.ok.keys['cleanframe.calendar.v1']), rt);
 
     // 2) the export UI sends numbered parts that decrypt back
-    const posts = [];
+    const posts = []; let refuse = 1; current.__expectedFailures.push('ntfy.sh/framehome-bk-');
+    await current.evaluate(() => localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'https://example.com/list.m3u', hide: ['https://example.com/a.m3u8'], found: { 'https://example.com/b.m3u8': 'https://example.com/b.png' }, foundAt: 5 })));
     await current.route(u => /framehome-bk-/.test(u.href), async route => {
+      if (route.request().method() === 'POST' && refuse > 0) { refuse--; return route.fulfill({ status: 429, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }); }
       if (route.request().method() === 'POST') { posts.push(route.request().postData()); return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }); }
       return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: '' });
     });
@@ -4860,10 +4862,17 @@ try {
     check('Create a backup opens the pass-phrase keyboard', (await state()).view === 'wifitype');
     await typeKeys('secret12'); await act('kb.ok');
     check('The export view opens on its own channel', (await state()).view === 'backup' && (await state()).backup.mode === 'export' && /\/backup\/#t=framehome-bk-/.test((await state()).backup.url));
-    await new Promise(r => setTimeout(r, 400));
-    const file1 = joinParts(posts.map(p => JSON.parse(p)));
-    const dec = await current.evaluate(t => { const r = FrameBackup.read('secret12', t); return { ok: r.ok, keys: r.ok ? Object.keys(r.keys).sort().join() : '' }; }, file1);
+    await current.waitForFunction(() => ShoreQA.state().backup.send && ShoreQA.state().backup.send.busy, null, { timeout: 4000 }).catch(() => {});
+    const busy = await state();
+    check('A part ntfy.sh refuses (429) waits, and the TV says so', busy.backup.send && busy.backup.send.busy && /slow down|lassításra/.test(await current.locator('.stage').textContent()), busy.backup.send);
+    await current.waitForFunction(() => ShoreQA.state().backup.send && ShoreQA.state().backup.send.done, null, { timeout: 20000 });
+    await new Promise(r => setTimeout(r, 1500));
+    const sentParts = posts.map(p => JSON.parse(p));
+    const file1 = joinParts(sentParts);
+    const dec = await current.evaluate(t => { const r = FrameBackup.read('secret12', t); return { ok: r.ok, keys: r.ok ? Object.keys(r.keys).sort().join() : '', iptv: r.ok ? r.keys['cleanframe.iptv.v1'] : '' }; }, file1);
     check('The sent file decrypts with the pass-phrase', posts.length >= 1 && dec.ok && /cleanframe.home.v1/.test(dec.keys), { posts: posts.length, dec });
+    check('Each part goes once, not again every few seconds', sentParts.length === sentParts[0].n && new Set(sentParts.map(m => m.i)).size === sentParts.length, { posts: sentParts.length, n: sentParts[0].n });
+    check('The backup keeps the Live TV settings but not the logo cache', /a\.m3u8/.test(dec.iptv) && !/found/.test(dec.iptv), dec.iptv);
     await nav('back');
 
     // 3) restore: a received file is applied and the app reloads
@@ -4880,6 +4889,18 @@ try {
     await current.waitForFunction(() => ShoreQA.state().backup.phase === 'reloaded');
     check('Restore decrypts the file and writes the settings back', restored.cals && restored.cals[0] && restored.cals[0].name === 'FromBackup', restored);
     await current.unroute(u => /framehome-bk-[a-z0-9]+\/json/i.test(u.href)).catch(() => {});
+
+    // 3b) the export phone page reads the channel from its start, so parts sent before it opened count
+    const big = await current.evaluate(() => { localStorage.setItem('cleanframe.pages.v1', JSON.stringify({ filler: 'x'.repeat(9000) })); return FrameBackup.make('pw7', '1'); });
+    const bigParts = await current.evaluate(t => FrameBackup._parts(t, 3600), big);
+    const ephone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), asked = [];
+    await ephone.route('https://ntfy.sh/**', async route => { asked.push(route.request().url());
+      const all = /since=all/.test(route.request().url());
+      await route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: all ? bigParts.map(p => JSON.stringify({ event: 'message', message: JSON.stringify(p) })).join('\n') + '\n' : '' }); });
+    await ephone.goto('file://' + root + 'docs/backup/index.html#t=framehome-bk-abcdefghijklmnopqrst');
+    const eok = await ephone.waitForFunction(() => /ok/.test(document.getElementById('eStatus').className), null, { timeout: 8000 }).then(() => true, () => false);
+    check('The export phone page catches parts sent before it opened', bigParts.length > 1 && eok && /since=all/.test(asked[0] || ''), { parts: bigParts.length, asked: asked.slice(0, 2) });
+    await ephone.close();
 
     // 4) the restore phone page turns a chosen file into the same numbered parts the TV reads
     const phone = await preview.browser.newPage({ viewport: { width: 390, height: 844 } }), pposts = [];
