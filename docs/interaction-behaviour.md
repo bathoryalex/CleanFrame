@@ -785,6 +785,11 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.49
+
+- **The backup screen says why the parts do not get through.** When ntfy.sh refuses a part (HTTP 429, too many messages), the line says so with the status and ntfy's own short reason (*ntfy.sh refuses more messages for now (0 of 12 parts sent; HTTP 429 · …)*); when the relay does not answer or answers otherwise, after three tries it says *The parts do not get through to ntfy.sh*, with the status or *no answer*. 0.80.48 showed *does not answer* for both.
+- Checked in the browser. Not checked on the TV, the box or a phone.
+
 ## 0.80.48
 
 - **A backup reaches the phone again.** Until now the TV sent every part of the backup to ntfy.sh again every 8 seconds while its code was on screen. ntfy.sh allows only a short burst of requests and so many messages a day, so once the Live TV settings made the backup longer the relay soon refused the parts and the phone never had them all. Now the TV sends each part once, one after the other (parts are three times longer, so there are fewer); a part the relay refuses waits and goes again, and the TV shows how many parts have gone (*Sending the backup: 2 of 5 parts…*) or that ntfy.sh asks it to slow down. The phone page reads the channel from its start, so it has the parts sent before it was opened. Restoring from the phone sends the parts one after the other too.

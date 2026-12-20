@@ -144,10 +144,15 @@
      relay refused the parts and the phone never had them all. Now a refused part waits and is tried again,
      and the phone page reads the channel from its start (since=all), so nothing has to be sent twice.
      Two late rounds still reach a phone page from before 0.80.48, which read only what came after it opened.
-     onState({ sent, n, busy, failed, done }) follows the progress. */
+     onState({ sent, n, busy, failed, why, done }) follows the progress; why is what the relay last said. */
   function send(relay, topic, text, onState) {
     var ps = parts(text, SEND_CHUNK), stopped = false, timer = 0, at = 0, sent = 0, tries = 0, round = 0, ROUNDS = [45000, 120000];
-    function tell(o) { if (onState && !stopped) { try { onState({ sent: sent, n: ps.length, busy: !!o.busy, failed: !!o.failed, done: sent >= ps.length }); } catch (e) { /* the screen went */ } } }
+    function tell(o) { if (onState && !stopped) { try { onState({ sent: sent, n: ps.length, busy: !!o.busy, failed: !!o.failed, why: o.why || '', done: sent >= ps.length }); } catch (e) { /* the screen went */ } } }
+    /* What the relay said, for the screen: the HTTP status and ntfy's own short error, or that nothing came back. */
+    function why(r) {
+      var e = r.json && typeof r.json.error === 'string' ? r.json.error.replace(/[^\x20-\x7e]/g, '').slice(0, 80) : '';
+      return r.status ? 'HTTP ' + r.status + (e ? ' · ' + e : '') : 'no answer';
+    }
     function next() {
       if (stopped) return;
       if (at >= ps.length) {
@@ -161,7 +166,7 @@
           timer = setTimeout(next, 250); return;
         }
         tries++;
-        if (!round) tell({ busy: r.status === 429, failed: tries >= 8 });
+        if (!round) tell({ busy: r.status === 429, failed: r.status !== 429 && tries >= 3, why: why(r) });
         if (round && tries >= 2) { tries = 0; at = ps.length; next(); return; }
         timer = setTimeout(next, r.status === 429 ? 12000 : 5000);
       });

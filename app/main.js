@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.48';
+  var APP_VERSION = '0.80.49';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -7824,8 +7824,8 @@
       var exp = t.mode === 'export';
       var text = {
         sending: !bk.sendState || bk.sendState.done ? T('Saving to your phone… scan the code and save the file.')
-          : bk.sendState.failed ? T('ntfy.sh does not answer ({0} of {1} parts sent). HomeDeck keeps trying; you can also try again later.', bk.sendState.sent, bk.sendState.n)
-          : bk.sendState.busy ? T('ntfy.sh asks HomeDeck to slow down ({0} of {1} parts sent). It keeps trying.', bk.sendState.sent, bk.sendState.n)
+          : bk.sendState.busy ? T('ntfy.sh refuses more messages for now ({0} of {1} parts sent; {2}). HomeDeck keeps trying.', bk.sendState.sent, bk.sendState.n, bk.sendState.why)
+          : bk.sendState.failed ? T('The parts do not get through to ntfy.sh ({0} of {1} sent; {2}). HomeDeck keeps trying.', bk.sendState.sent, bk.sendState.n, bk.sendState.why)
           : bk.sendState.n > 1 ? T('Sending the backup: {0} of {1} parts… scan the code meanwhile.', bk.sendState.sent, bk.sendState.n) : T('Saving to your phone… scan the code and save the file.'),
         empty: T('There is nothing to back up yet.'),
         waiting: T('Waiting for your backup file from the phone…'),

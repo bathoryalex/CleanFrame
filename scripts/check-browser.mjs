@@ -4854,7 +4854,7 @@ try {
     const posts = []; let refuse = 1; current.__expectedFailures.push('ntfy.sh/framehome-bk-');
     await current.evaluate(() => localStorage.setItem('cleanframe.iptv.v1', JSON.stringify({ url: 'https://example.com/list.m3u', hide: ['https://example.com/a.m3u8'], found: { 'https://example.com/b.m3u8': 'https://example.com/b.png' }, foundAt: 5 })));
     await current.route(u => /framehome-bk-/.test(u.href), async route => {
-      if (route.request().method() === 'POST' && refuse > 0) { refuse--; return route.fulfill({ status: 429, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }); }
+      if (route.request().method() === 'POST' && refuse > 0) { refuse--; return route.fulfill({ status: 429, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"code":42901,"http":429,"error":"limit reached"}' }); }
       if (route.request().method() === 'POST') { posts.push(route.request().postData()); return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }); }
       return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: '' });
     });
@@ -4864,7 +4864,7 @@ try {
     check('The export view opens on its own channel', (await state()).view === 'backup' && (await state()).backup.mode === 'export' && /\/backup\/#t=framehome-bk-/.test((await state()).backup.url));
     await current.waitForFunction(() => ShoreQA.state().backup.send && ShoreQA.state().backup.send.busy, null, { timeout: 4000 }).catch(() => {});
     const busy = await state();
-    check('A part ntfy.sh refuses (429) waits, and the TV says so', busy.backup.send && busy.backup.send.busy && /slow down|lassításra/.test(await current.locator('.stage').textContent()), busy.backup.send);
+    check('A part ntfy.sh refuses (429) waits, and the TV says so', busy.backup.send && busy.backup.send.busy && /refuses more messages for now \(0 of \d+ parts sent; HTTP 429 · limit reached\)/.test(await current.locator('.stage').textContent()), busy.backup.send);
     await current.waitForFunction(() => ShoreQA.state().backup.send && ShoreQA.state().backup.send.done, null, { timeout: 20000 });
     await new Promise(r => setTimeout(r, 1500));
     const sentParts = posts.map(p => JSON.parse(p));
@@ -4889,6 +4889,12 @@ try {
     await current.waitForFunction(() => ShoreQA.state().backup.phase === 'reloaded');
     check('Restore decrypts the file and writes the settings back', restored.cals && restored.cals[0] && restored.cals[0].name === 'FromBackup', restored);
     await current.unroute(u => /framehome-bk-[a-z0-9]+\/json/i.test(u.href)).catch(() => {});
+
+    // 3a) a relay that does not answer: after a few tries the state says so, with the reason
+    current.__expectedFailures.push('relay.invalid/');
+    await current.route('https://relay.invalid/**', route => route.abort());
+    const lost = await current.evaluate(() => new Promise(res => { let last = null; const s = FrameBackup.send('https://relay.invalid', 'framehome-bk-lost', 'x'.repeat(100), st => { last = st; if (st.failed) { s.stop(); res(st); } }); setTimeout(() => { s.stop(); res(last); }, 16000); }));
+    check('A relay that does not answer is reported as such, with why', lost && lost.failed && !lost.busy && lost.why === 'no answer' && lost.sent === 0, lost);
 
     // 3b) the export phone page reads the channel from its start, so parts sent before it opened count
     const big = await current.evaluate(() => { localStorage.setItem('cleanframe.pages.v1', JSON.stringify({ filler: 'x'.repeat(9000) })); return FrameBackup.make('pw7', '1'); });
