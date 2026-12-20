@@ -4873,7 +4873,8 @@ try {
     check('The sent file decrypts with the pass-phrase', posts.length >= 1 && dec.ok && /cleanframe.home.v1/.test(dec.keys), { posts: posts.length, dec });
     check('Each part goes once, not again every few seconds', sentParts.length === sentParts[0].n && new Set(sentParts.map(m => m.i)).size === sentParts.length, { posts: sentParts.length, n: sentParts[0].n });
     check('The backup keeps the Live TV settings but not the logo cache', /a\.m3u8/.test(dec.iptv) && !/found/.test(dec.iptv), dec.iptv);
-    await nav('back');
+    await act('backup.ok');
+    check('Close (OK) on the export screen closes it', (await state()).view !== 'backup' && (await state()).view !== 'wifitype', (await state()).view);
 
     // 3) restore: a received file is applied and the app reloads
     const file = await current.evaluate(() => { localStorage.setItem('cleanframe.calendar.v1', JSON.stringify({ cals: [{ id: 'c9', url: 'https://calendar.google.com/calendar/ical/z/private-9/basic.ics', name: 'FromBackup' }] })); return FrameBackup.make('pw123', '1'); });

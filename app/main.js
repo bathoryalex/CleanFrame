@@ -4655,7 +4655,7 @@
   V.backup = {
     sheet: true,
     key: function (t, k) {
-      if (k === 'ok' && t.mode === 'export' && bk.phase !== 'empty') { openBkPass('export'); return; }
+      /* OK on the export screen is its Close button (0.80.49 and before it opened the pass-phrase keyboard again). */
       if (k === 'ok' && t.mode === 'import' && (bk.phase === 'badpass' || bk.phase === 'got')) { openBkPass('import'); return; }
       if (k === 'back' || k === 'ok') closeBackup();
     },
