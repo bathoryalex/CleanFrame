@@ -8,18 +8,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openPreview, root } from './browser.mjs';
 
-const WRANGLER = process.env.WRANGLER;
-if (!WRANGLER) { console.log('SKIP set WRANGLER to the wrangler binary to run the relay checks'); process.exit(0); }
+const WRANGLER = process.env.WRANGLER, LIVE = process.env.RELAY_LIVE === '1';
+if (!WRANGLER && !LIVE) { console.log('SKIP set WRANGLER to the wrangler binary to run the relay checks (or RELAY_LIVE=1 for the published relay in .local/relay.json)'); process.exit(0); }
 const results = [];
 function check(name, pass, detail) {
   results.push({ name, pass: !!pass });
-  console.log((pass ? 'PASS ' : 'FAIL ') + name + (pass || detail === undefined ? '' : '  ' + JSON.stringify(detail).slice(0, 600)));
+  console.log((pass ? 'PASS ' : 'FAIL ') + name + (pass || detail === undefined ? '' : '  ' + JSON.stringify(detail).split(KEY).join('KEY').slice(0, 600)));
 }
-const PORT = 8000 + Math.floor(Math.random() * 900), KEY = 'checkkey-' + Math.random().toString(36).slice(2) + 'abcdefghij';
-const BASE = 'http://127.0.0.1:' + PORT, RELAY = BASE + '/' + KEY, state = mkdtempSync(join(tmpdir(), 'hd-relay-'));
-const dev = spawn(WRANGLER, ['dev', '--local', '--ip', '127.0.0.1', '--port', String(PORT), '--var', 'RELAY_KEY:' + KEY, '--persist-to', state],
+/* RELAY_LIVE=1: the published relay of .local/relay.json, whose key is never printed. */
+const live = LIVE ? JSON.parse(readFileSync(root + '.local/relay.json', 'utf8')) : null;
+const PORT = 8000 + Math.floor(Math.random() * 900), KEY = live ? live.key : 'checkkey-' + Math.random().toString(36).slice(2) + 'abcdefghij';
+const BASE = live ? live.url.replace(/\/$/, '') : 'http://127.0.0.1:' + PORT, RELAY = BASE + '/' + KEY, state = mkdtempSync(join(tmpdir(), 'hd-relay-'));
+const dev = live ? null : spawn(WRANGLER, ['dev', '--local', '--ip', '127.0.0.1', '--port', String(PORT), '--var', 'RELAY_KEY:' + KEY, '--persist-to', state],
   { cwd: root + 'relay', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, stdio: ['ignore', 'pipe', 'pipe'] });
-let log = ''; dev.stdout.on('data', d => { log += d; }); dev.stderr.on('data', d => { log += d; });
+let log = live ? 'Ready on' : ''; if (dev) { dev.stdout.on('data', d => { log += d; }); dev.stderr.on('data', d => { log += d; }); }
 const until = async (fn, ms = 20000) => { const end = Date.now() + ms; for (;;) { try { const v = await fn(); if (v) return v; } catch (e) { /* not yet */ } if (Date.now() > end) return null; await new Promise(r => setTimeout(r, 250)); } };
 let preview;
 try {
@@ -114,7 +116,7 @@ try {
   check('The relay checks ran', false, String(e && e.stack || e));
 } finally {
   if (preview) await preview.close();
-  dev.kill('SIGTERM');
+  if (dev) dev.kill('SIGTERM');
   rmSync(state, { recursive: true, force: true });
 }
 const failed = results.filter(r => !r.pass).length;

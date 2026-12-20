@@ -99,7 +99,7 @@ A separate Android app from the same code: *HomeDeck Live TV* (`app.homedeck.liv
 
 ## Your picture
 
-Settings → Background → **Picture from phone** shows a QR code for a private [ntfy.sh](https://ntfy.sh) channel that the TV creates for itself.
+Settings → Background → **Picture from phone** shows a QR code for a private channel that the TV creates for itself, on its relay: your own ([A private relay](docs/relay.md)) or [ntfy.sh](https://ntfy.sh), which since 16 December 2026 no longer takes pictures from web pages. Where this README says ntfy.sh, a private relay does the same.
 
 1. Scan the code with your phone. HomeDeck's own [send page](docs/send/index.html) opens (served by GitHub Pages; the channel name travels in the URL fragment, which is never sent to a server).
 2. Choose a photo or a short video. Photos are resized on the phone to cover 1920 x 1080 and compressed until they are at most 1.9 MB, because ntfy.sh accepts attachments up to 2 MB without an account. Videos up to 16 MB go unchanged, in original quality: anything over 1.9 MB is split into numbered parts that the TV joins again. Only videos over 16 MB (up to 60 seconds) are re-encoded on the phone with WebCodecs, into a silent H.264 MP4 at 1080p or 720p and never below 1.5 Mbit/s; if that quality cannot be kept the page says so instead of sending a blocky video. This needs Android Chrome or iOS 16.4 or later. The MP4 is assembled with the vendored [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) (MIT).
@@ -257,7 +257,7 @@ The phone pages of this repository (`https://bathoryalex.github.io/CleanFrame/�
 
    Put the `client_id` from the answer into `kifli.clientId` and keep `kifli.redirect` as it is.
 4. **BKK departures.** Nothing goes in the code: each TV uses its owner's free FUTÁR key, which you get by registering at [opendata.bkk.hu](https://opendata.bkk.hu/) (*Key management*) and enter on your phone when choosing the departures. Film ratings likewise use each owner's free OMDb key ([omdbapi.com](https://www.omdbapi.com/apikey.aspx)).
-5. **Alexa, the calendar, Live TV, backups and Your picture** need nothing registered; they only use your pages and the public ntfy.sh relay.
+5. **A relay.** The phone pages and the backups pass through a relay. ntfy.sh, the default, has refused messages published from web pages since 16 December 2026, so a copy needs its own: a small Cloudflare Worker in [`relay/`](relay/), free for one home. [A private relay](docs/relay.md) shows how to publish it; its address and secret key stay in the ignored `.local/relay.json`, and only your builds and your TV's QR codes carry them. Alexa, the calendar, Live TV, backups and Your picture need nothing else registered.
 6. **Your own lock (optional).** [`docs/lock.js`](docs/lock.js) does nothing on any address but the one in its `OWNER`. To keep your pages for your own TV, set `OWNER` to your Pages host and add your TV's code (Settings → System → *Phone pages code*) to `CODES`. Every TV makes its own random key; the QR codes carry it to the pages, and the code is the start of its SHA-256.
 
 Then set the Home row, the app ID and the weather location in `app/fork.js` (see *Configure*) and follow *Put it on a TV*.

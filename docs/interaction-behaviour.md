@@ -785,6 +785,12 @@ Events are one grid, so names, times and titles line up in columns across both d
 
 - **Timeshift: ◀ and ▶ from a pause, and saying why not.** Paused live, ◀ and ▶ both start the recording, 10 s before or after where it paused (▶ that would pass live just goes on). Paused before the recording had begun, it starts from about where it paused. When nothing can be moved in, ◀ while paused, ▶ while paused, REW and FF say why in a note at the top of the picture: timeshift is off (and where to turn it on), the recording has only just started, or what keeps this channel from being recorded. Live TV's own note replaces the Home toast, which sat under the picture. The paused hints show ◀ ▶ *10 seconds* when there is a recording.
 
+## 0.80.50
+
+- **A private relay instead of ntfy.sh.** Since 16 December 2026 ntfy.sh refuses messages published from web pages (HTTP 403 *blocked*), so no phone page could send to the TV (connecting Spotify, a calendar, Live TV, BKK, ratings, Kifli, Alexa, Your picture, restoring a backup) and the TV could not send a backup. A build with `.local/relay.json` uses a small relay of one's own on Cloudflare Workers instead ([relay.md](relay.md)); its address and secret key are only in that build and in the TV's QR codes, which hand it to the phone pages. The texts then say *your relay* instead of ntfy.sh.
+- **Close closes the backup's export screen.** OK there opened the pass-phrase keyboard again.
+- Checked in the browser and with the relay in Cloudflare's local runtime. Not checked on the TV, the box or a phone.
+
 ## 0.80.49
 
 - **The backup screen says why the parts do not get through.** When ntfy.sh refuses a part (HTTP 429, too many messages), the line says so with the status and ntfy's own short reason (*ntfy.sh refuses more messages for now (0 of 12 parts sent; HTTP 429 · …)*); when the relay does not answer or answers otherwise, after three tries it says *The parts do not get through to ntfy.sh*, with the status or *no answer*. 0.80.48 showed *does not answer* for both.
