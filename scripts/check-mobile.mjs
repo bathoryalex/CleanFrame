@@ -449,6 +449,17 @@ try {
   const gl2 = await page.evaluate(() => ({ top: document.querySelector('.ltv-pick.is-on .ltp-list').scrollTop, keys: 0, focusAt: [...document.querySelectorAll('.ltv-pick.is-on .ltp-row')].findIndex(r => r.classList.contains('is-focus')) }));
   check('A channel’s options and its Add to a group… list pick out no row; the list has all its rows (40 groups and more) and the phone scrolls it under the finger, moving no focus', mlit === 0 && gl.rows >= 41 && gl.scrollable && gl.lit === 'none' && gl2.top > gl.top + 40 && gl2.focusAt === 0, [mlit, gl, gl2]);
   await key(10009); await page.waitForTimeout(300); await key(10009); await page.waitForTimeout(300);
+  /* The row of groups, upright: scrolled sideways by the phone itself; a drag moves no group, a tap chooses one and keeps it in sight. */
+  for (let i = 0; i < 3 && !(await st()).panel; i++) { await key(13); await page.waitForTimeout(400); }
+  const tv0 = await page.evaluate(() => { const v = document.querySelector('.ltv-tabview'); return { sw: v.scrollWidth, cw: v.clientWidth, sl: v.scrollLeft, sel: document.querySelector('.ltv-tab.is-sel .ltv-name').textContent, arrows: getComputedStyle(document.querySelector('.ltv-tabs'), '::after').display }; });
+  const tvc = await page.evaluate(() => { const r = document.querySelector('.ltv-tabview').getBoundingClientRect(); return [r.left + r.width * 0.8, r.top + r.height / 2]; });
+  await touch('touchStart', tvc[0], tvc[1]); for (let i = 1; i <= 12; i++) { await touch('touchMove', tvc[0] - 160 * i / 12, tvc[1]); await page.waitForTimeout(16); }
+  await touch('touchEnd'); await page.waitForTimeout(700);
+  const tv1 = await page.evaluate(() => { const v = document.querySelector('.ltv-tabview'); return { sl: v.scrollLeft, sel: document.querySelector('.ltv-tab.is-sel .ltv-name').textContent }; });
+  const pickTab = await page.evaluate(() => { const v = document.querySelector('.ltv-tabview').getBoundingClientRect(); const t = [...document.querySelectorAll('.ltv-tab')].find(e => { const r = e.getBoundingClientRect(); return r.left > v.left + 20 && r.right < v.right - 20 && !e.classList.contains('is-sel'); }); const r = t.getBoundingClientRect(); return { name: t.querySelector('.ltv-name').textContent, at: [r.left + r.width / 2, r.top + r.height / 2] }; });
+  await tap(pickTab.at[0], pickTab.at[1]); await page.waitForTimeout(400);
+  const tv2 = await page.evaluate(() => { const v = document.querySelector('.ltv-tabview').getBoundingClientRect(), s = document.querySelector('.ltv-tab.is-sel'), r = s.getBoundingClientRect(); return { sel: s.querySelector('.ltv-name').textContent, seen: r.left >= v.left - 1 && r.right <= v.right + 1 }; });
+  check('Upright, the groups scroll sideways under the finger (no arrows, no group moved by it), and a tap chooses one, kept in sight', tv0.sw > tv0.cw && tv0.arrows === 'none' && tv1.sl > tv0.sl + 60 && tv1.sel === tv0.sel && tv2.sel === pickTab.name && tv2.seen, [tv0, tv1, pickTab.name, tv2]);
   /* No Home in the phone app, not even for the moment before its scripts run: hidden from <head>. */
   check('Home is never drawn in the phone app, hidden from the page’s head before any script', await page.evaluate(() => /\.home,\.bg\{visibility:hidden/.test(document.head.innerHTML) && getComputedStyle(document.querySelector('.home')).visibility === 'hidden'));
   /* Recordings held upright, on a device with storage: the free space beside the title, not over the tabs. */
@@ -485,6 +496,8 @@ try {
   await rp.touchscreen.tap(206, 300); await rp.waitForTimeout(300);
   await rp.evaluate(() => { const e = new KeyboardEvent('keydown', { bubbles: true }); Object.defineProperty(e, 'keyCode', { get: () => 13 }); document.dispatchEvent(e); const u = new KeyboardEvent('keyup', { bubbles: true }); Object.defineProperty(u, 'keyCode', { get: () => 13 }); document.dispatchEvent(u); });
   await rp.waitForTimeout(400);
+  const rb = await rp.evaluate(() => { const b = document.querySelector('.ltv-recbtn.is-on'), f = document.querySelector('.ltv-findbtn'), st = document.getElementById('stage'), k = st.getBoundingClientRect().width / st.offsetWidth; return { w: Math.round(b.getBoundingClientRect().width / k), fw: Math.round(f.getBoundingClientRect().width / k), name: getComputedStyle(b.querySelector('.ltv-name')).display }; });
+  check('In the phone app Recordings is a round button like Search, leaving the groups room', rb.w === rb.fw && rb.name === 'none', rb);
   await rp.evaluate(() => document.querySelector('[data-z="ltrecbtn"]').click());
   await rp.waitForFunction(() => !!document.querySelector('.lrv-space svg'), null, { timeout: 8000 }).catch(() => {});
   await rp.screenshot({ path: root + '.local/qa/mobile-upright-recordings.png' });

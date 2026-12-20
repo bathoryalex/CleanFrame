@@ -55,7 +55,7 @@
   function inUi(el) { while (el && el.classList) { if (el.classList.contains('mb-ui')) return true; el = el.parentNode; } return false; }
   function inChans(el) { var p = document.getElementById('ltvPanel'); return !!p && p.contains(el); }
   /* The list a touch began in, when it is one the phone scrolls itself (mobile CSS: overflow and pan-y). */
-  function boxOf(el) { while (el && el.classList) { if (el.classList.contains('ltp-list') || (el.classList.contains('ltv-menu') && el.classList.contains('is-on'))) return el; el = el.parentNode; } return null; }
+  function boxOf(el) { while (el && el.classList) { if (el.classList.contains('ltp-list') || el.classList.contains('ltv-tabview') || (el.classList.contains('ltv-menu') && el.classList.contains('is-on'))) return el; el = el.parentNode; } return null; }
   function inPick(el) { var p = document.getElementById('ltvPick'); return !!p && p.contains(el); }
   function inFind(el) { var f = document.querySelector('.ltv-find.is-on'); return !!f && f.contains(el); }
   function inGrid(el) { var g = document.getElementById('ltvGrid'); return !!g && g.contains(el); }
@@ -138,6 +138,12 @@
       + 'html.is-mobile .ltp-list,html.is-mobile .ltv-menu{overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:none}'
       + 'html.is-mobile .ltp-list{flex:1 1 auto;min-height:0}html.is-mobile .ltp-list>*,html.is-mobile .ltp-card>*{flex-shrink:0}html.is-mobile .ltp-card>.ltp-list{flex-shrink:1}html.is-mobile .ltv-menu{max-height:calc(100% - 96px)}'
       + 'html.is-mobile .ltp-list::-webkit-scrollbar,html.is-mobile .ltv-menu::-webkit-scrollbar{display:none}'
+      /* The channel list's row of groups: scrolled sideways by the phone itself (no faded edges, no
+         arrows); Recordings a round button like Search, its count a small badge. */
+      + 'html.is-mobile .ltv-tabview{overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior:contain;scrollbar-width:none;-webkit-mask-image:none!important;mask-image:none!important}'
+      + 'html.is-mobile .ltv-tabview::-webkit-scrollbar{display:none}html.is-mobile .ltv-tabs::before,html.is-mobile .ltv-tabs::after{display:none!important}html.is-mobile .ltv-tabrow{transition:none}'
+      + 'html.is-mobile .ltv-recbtn{width:60px;padding:0;justify-content:center;gap:0}html.is-mobile .ltv-recbtn .ltv-name{display:none}'
+      + 'html.is-mobile .ltv-recbtn .ltv-count{position:absolute;top:-6px;right:-6px;min-width:26px;height:26px;padding:0 6px;box-sizing:border-box;border-radius:13px;background:#e5484d;color:#fff;font-size:16px;font-weight:700;line-height:26px;text-align:center;opacity:1}'
       /* The phone app has no Home: never drawn, not even for the moment before Live TV opens. */
       + 'html.is-mobile .home,html.is-mobile .bg{visibility:hidden!important}'
       + 'html.is-mobile .ltv-hint,html.is-mobile .appearance-desc,html.is-mobile .kb-hints>span:not(.kb-count){display:none!important}'
@@ -370,7 +376,7 @@
     tp = e.touches[0];
     if (!moved && Math.abs(tp.clientX - start.x) < MOVE && Math.abs(tp.clientY - start.y) < MOVE) return;
     /* In a list that scrolls by itself the phone moves it (no key, no focus); one that fits stays. */
-    if (start.box) { moved = true; clearTimeout(longT); if (start.box.scrollHeight <= start.box.clientHeight + 1 && e.cancelable) e.preventDefault(); return; }
+    if (start.box) { moved = true; clearTimeout(longT); if (start.box.scrollHeight <= start.box.clientHeight + 1 && start.box.scrollWidth <= start.box.clientWidth + 1 && e.cancelable) e.preventDefault(); return; }
     /* A drag belongs to what it began on, the picture or a list, to its end. */
     if (!moved) {
       hide(); start.picture = bare(live());

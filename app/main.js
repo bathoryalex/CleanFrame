@@ -5907,6 +5907,22 @@
     }).join('') + '</div></div>');
     row = ltTabRow(); sel = row && row.children[lt.g];
     if (!sel) return;
+    /* The phone app: the row scrolls by touch, as the phone does it (mobile.js: no edges faded, no arrows);
+       where it was is kept when the row is drawn again, and a group chosen comes into sight. */
+    if (LIVE_ONLY) {
+      view = row.parentNode;
+      if (!ltGroupsEl._heard) { ltGroupsEl._heard = true; ltGroupsEl.addEventListener('scroll', function (e) { if (e.target && e.target.classList && e.target.classList.contains('ltv-tabview')) lt.tabScroll = e.target.scrollLeft; }, true); }
+      view.scrollLeft = lt.tabScroll || 0;
+      if (lt.tabSeen !== lt.g + '|' + gs.length) {
+        lt.tabSeen = lt.g + '|' + gs.length;
+        x = sel.offsetLeft; w = sel.offsetWidth;
+        if (x < view.scrollLeft + 16) view.scrollLeft = Math.max(0, x - 16);
+        else if (x + w > view.scrollLeft + view.clientWidth - 16) view.scrollLeft = x + w - view.clientWidth + 16;
+        lt.tabScroll = view.scrollLeft;
+      }
+      row.style.transform = ''; ltGroupsEl.className = 'ltv-tabs';
+      return;
+    }
     /* Positions inside the row; the focused tab keeps clear of the faded edges (130 px), and the row
        stops where its ends are. */
     x = sel.offsetLeft; w = sel.offsetWidth; view = row.parentNode.clientWidth || 1100;
