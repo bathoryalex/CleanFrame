@@ -392,11 +392,12 @@ async function wallpaper() {
   await current.waitForFunction(() => ShoreQA.state().view === 'wallpaper' && ShoreQA.state().settingsGroup === 'wallpaper');
 }
 const wallpaperSettled = id => current.waitForFunction(expected => !ShoreQA.state().pending && ShoreQA.state().shown.wall === expected, id);
+/* Metro's wallpapers are one row of cards (0.80.52: the only look); "visible" is across the row. */
 const wallpaperRowVisible = id => current.waitForFunction(expected => {
-  const list = document.querySelector('.wallpaper-list'), row = document.querySelector('[data-action="wallpaper.choose.' + expected + '"]');
+  const list = document.querySelector('#appearanceChoices'), row = document.querySelector('[data-action="wallpaper.choose.' + expected + '"]');
   if (!list || !row || getComputedStyle(row).visibility === 'hidden') return false;
   const bounds = list.getBoundingClientRect(), r = row.getBoundingClientRect();
-  return r.top >= bounds.top - 1 && r.bottom <= bounds.bottom + 1;
+  return r.left >= bounds.left - 1 && r.right <= bounds.right + 1;
 }, id);
 const wallpaperSaved = () => current.evaluate(() => {
   const s = ShoreQA.state(), bg = document.getElementById('sheetBg'), veil = document.querySelector('.sheet-veil');
@@ -404,26 +405,28 @@ const wallpaperSaved = () => current.evaluate(() => {
   return { stored: localStorage.getItem('cleanframe.home.v1'), committed: s.committed, writes: s.writes, attempts: window.__storageAttempts,
     backdrop: { src: bg.currentSrc || bg.src, opacity: bgStyle.opacity, filter: bgStyle.filter, veil: veilStyle.background, veilOpacity: veilStyle.opacity } };
 });
-const wallpaperApplied = () => current.locator('.wallpaper-choice[aria-checked="true"]').evaluateAll(elements => elements.map(e => e.getAttribute('data-action')));
+/* What is saved: storage, the committed choice and the writes. While browsing, the Settings backdrop follows the
+   preview (it is part of the wallpaper's bundle), so it is not part of "nothing was saved". */
+const savedOnly = w => ({ stored: w.stored, committed: w.committed, writes: w.writes, attempts: w.attempts });
+const wallpaperApplied = () => current.locator('[data-action^="wallpaper.choose."][aria-checked="true"]').evaluateAll(elements => elements.map(e => e.getAttribute('data-action')));
 const wallpaperBundle = () => current.evaluate(() => Object.fromEntries(['photo', 'matImg'].map(id => [id, document.getElementById(id).currentSrc || document.getElementById(id).src])));
 const previewFrame = () => current.evaluate(() => {
   const e = document.getElementById('scene'), r = e.getBoundingClientRect(), css = getComputedStyle(e);
   return { x: r.x, y: r.y, width: r.width, height: r.height, radius: css.borderRadius, transform: css.transform };
 });
 const wallpaperListGeometry = () => current.evaluate(() => {
-  const list = document.querySelector('.wallpaper-list'), bounds = list.getBoundingClientRect(), rows = [...list.querySelectorAll('.wallpaper-choice')];
+  const list = document.querySelector('#appearanceChoices'), bounds = list.getBoundingClientRect(), rows = [...list.querySelectorAll('.wall-card')];
   const fullyVisible = [], partlyVisible = [], clippedParts = [];
   rows.forEach(row => {
     const r = row.getBoundingClientRect(), action = row.getAttribute('data-action');
     const visible = getComputedStyle(row).visibility !== 'hidden';
-    if (visible && r.bottom > bounds.top + 1 && r.top < bounds.bottom - 1) partlyVisible.push(action);
-    if (visible && r.top >= bounds.top - 1 && r.bottom <= bounds.bottom + 1) fullyVisible.push(action);
-    const parts = [...row.querySelectorAll('.setting-name, .setting-tick svg')].map(e => e.getBoundingClientRect());
+    if (visible && r.right > bounds.left + 1 && r.left < bounds.right - 1) partlyVisible.push(action);
+    if (visible && r.left >= bounds.left - 1 && r.right <= bounds.right + 1) fullyVisible.push(action);
+    const parts = [...row.querySelectorAll('.cc-name, .cc-mini')].map(e => e.getBoundingClientRect());
     if (parts.some(p => p.x < r.x - 1 || p.right > r.right + 1 || p.y < r.y - 1 || p.bottom > r.bottom + 1)) clippedParts.push(action);
-    const name = row.querySelector('.setting-name'), tick = row.querySelector('.setting-tick svg');
-    if (name && tick && name.getBoundingClientRect().right > tick.getBoundingClientRect().left + 1) clippedParts.push(action);
   });
-  return { fullyVisible, partlyVisible, clippedParts, focus: ShoreQA.state().focusAction, bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }, top: ShoreQA.state().wallpaperPicker.top };
+  const shift = (/translate3d\((-?[\d.]+)px/.exec(list.firstChild.style.transform || '') || [0, 0])[1];
+  return { fullyVisible, partlyVisible, clippedParts, focus: ShoreQA.state().focusAction, bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }, top: -shift };
 });
 async function editor() { await scene('settings'); await act('settings.editor'); await current.waitForFunction(() => document.querySelector('[data-action^="editor.tile."]')); await current.waitForFunction(() => !ShoreQA.state().catalog.loading); }
 async function remove(id) { await act('editor.tile.' + id); await act('editor.remove.' + id); }
@@ -663,11 +666,7 @@ try {
   });
   await run('Alexa: phone sign-in, readings, switches, groups and colour buttons', async () => {
     await page(); await scene('settings');
-    const cards = await current.evaluate(() => [...document.querySelectorAll('.settings-card')].map(e => { return { id: e.getAttribute('data-id'), left: e.offsetLeft, top: e.offsetTop, bottom: e.offsetTop + e.offsetHeight + e.offsetParent.getBoundingClientRect().top }; }));
-    const cardGroups = await current.evaluate(() => [...document.querySelectorAll('.settings-group')].map(g => [...g.querySelectorAll('.settings-card')].map(e => e.getAttribute('data-id'))));
-    check('Settings shows three equal columns of three equal cards, Connections before System', cardGroups.length === 3 && cardGroups[0].join() === 'background,layout,typography' && cardGroups[1].join() === 'editor,wifiqr,region' && cardGroups[2].join() === 'lang,connections,system' && await current.evaluate(() => new Set([...document.querySelectorAll('.settings-card')].map(e => e.offsetWidth + 'x' + e.offsetHeight)).size === 1 && new Set([...document.querySelectorAll('.settings-group')].map(e => e.offsetWidth + 'x' + e.offsetHeight)).size === 1) && cards.every(c => c.bottom <= 1000), cardGroups);
-    await nav('down', 'down', 'right', 'right');
-    check('Arrows move down a column and across to the same place in the next', await current.evaluate(() => document.querySelector('.settings-card.is-focus').getAttribute('data-id')) === 'system');
+    check('Settings open as live tiles: Metro is the only look (0.80.52)', await current.evaluate(() => !!document.querySelector('.settings-grid.is-metro .metro-tile') && !document.querySelector('.settings-grid.is-columns')));
     await act('settings.group.connections'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'connections');
     await act('conn.alexa'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'alexa');
     await act('alexa.connect');
@@ -1185,9 +1184,9 @@ try {
   await run('Settings: Metro look with live tiles and pivots', async () => {
     await page();
     await group('typography');
-    check('Style offers the Settings look: Original or Metro', same(await current.evaluate(() => [...document.querySelectorAll('[data-action^="choice.settingsLook."]')].map(e => e.getAttribute('data-action'))), ['choice.settingsLook.original', 'choice.settingsLook.metro']));
-    await act('choice.settingsLook.metro');
-    check('Metro is saved', (await stored()).settingsLook === 'metro');
+    check('Style no longer offers a Settings look', await current.evaluate(() => !document.querySelector('[data-action^="choice.settingsLook."],[data-action="select.settingsLook"]')));
+    await page({ seed: baseline({ settingsLook: 'original' }) });
+    check('A saved Original look opens as Metro', (await state()).settingsLook === 'metro');
     await scene('settings'); await current.waitForTimeout(400);
     const ov = await current.evaluate(() => { const g = document.querySelector('.settings-grid'), t = id => document.querySelector('.metro-tile[data-id="' + id + '"]');
       return { cls: g.className, groups: [...g.querySelectorAll('.metro-head')].map(e => e.textContent), sizes: ['background', 'editor', 'lang', 'connections'].map(id => t(id) ? t(id).className.match(/is-(large|wide|small)/)[1] : ''),
@@ -1293,8 +1292,6 @@ try {
     await nav('back'); await current.waitForTimeout(200); l = await lp();
     check('Back again returns to the row on the page', l.view === 'appearance' && l.page && l.row === 'alexa.list.keys', l);
     await nav('back'); await current.waitForTimeout(200);
-    await current.evaluate(() => ShoreQA.activate('settings.group.typography')); await current.waitForTimeout(200); await act('choice.settingsLook.original'); await scene('settings'); await current.waitForTimeout(300);
-    check('Original brings back the three columns of cards', await current.evaluate(() => /is-columns/.test(document.querySelector('.settings-grid').className) && !document.querySelector('.metro-tile')));
   });
   await run('Apps on Home in the pivot, where Home starts to scroll, Type focus and one hint', async () => {
     await page({ seed: baseline({ settingsLook: 'metro', dockStyle: 'modern' }) });
@@ -1673,7 +1670,7 @@ try {
     current.__tvMsg = null;
     check('The TV keeps the address and reads the playlist once', await current.evaluate(a => JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).url === a, address) && lists === 1);
     await nav('ok');
-    check('The Live TV settings show the channel count and only the host', await current.evaluate(() => { const t = document.querySelector('[data-action="livetv.open"]').textContent; return /19 channels/.test(t) && /iptv\.example/.test(t) && !/password|get\.php/.test(document.body.innerText); }), await current.evaluate(() => [ShoreQA.where().view, document.querySelector('[data-action="livetv.open"]') && document.querySelector('[data-action="livetv.open"]').textContent]));
+    check('The Live TV settings show the channel count and nothing secret from the address', await current.evaluate(() => { const t = document.querySelector('[data-action="livetv.open"]').textContent; return /19 channels/.test(t) && !/password|get\.php/.test(document.body.innerText); }), await current.evaluate(() => [ShoreQA.where().view, document.querySelector('[data-action="livetv.open"]') && document.querySelector('[data-action="livetv.open"]').textContent]));
     await scene('home');
     check('The tile joins Home at the end', (await state()).committed.home.at(-1) === 'livetv' && await current.evaluate(() => !!document.querySelector('[data-action="home.app.livetv"] .mark')));
     await act('home.app.livetv');
@@ -2162,19 +2159,19 @@ try {
     check('Without the browser’s own unpacking, the built-in inflate gives the same text (stored, fast and best compression)', back.every(t => t === xml.repeat(60)), back.map(t => t && t.length));
     await nav('back');
     await group('connections'); await act('conn.livetv');
-    check('Load ahead is automatic, and says how many channels load more', await current.evaluate(() => /Load ahead: automatic.*\(1 so far\)/.test(document.querySelector('[data-action="livetv.buffer"]').textContent)), await current.evaluate(() => document.querySelector('[data-action="livetv.buffer"]').textContent));
+    check('Load ahead is automatic, and says how many channels load more', await current.evaluate(() => /Load ahead[\s\S]*\(1 so far\)[\s\S]*Automatic/.test(document.querySelector('[data-action="livetv.buffer"]').textContent)), await current.evaluate(() => document.querySelector('[data-action="livetv.buffer"]').textContent));
     await act('livetv.buffer');
-    check('OK sets it to 6 seconds for every channel and forgets the slow ones', await current.evaluate(() => /Load ahead: 6 seconds/.test(document.querySelector('[data-action="livetv.buffer"]').textContent) && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).buf === 6 && !Object.keys(JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).slow).length));
+    check('OK sets it to 6 seconds for every channel and forgets the slow ones', await current.evaluate(() => /Load ahead[\s\S]*?6 seconds/i.test(document.querySelector('[data-action="livetv.buffer"]').textContent) && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).buf === 6 && !Object.keys(JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).slow).length));
     await act('livetv.buffer');
-    check('Load ahead goes from 6 to 15 seconds and is kept', await current.evaluate(() => /Load ahead: 15 seconds/.test(document.querySelector('[data-action="livetv.buffer"]').textContent) && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).buf === 15));
+    check('Load ahead goes from 6 to 15 seconds and is kept', await current.evaluate(() => /Load ahead[\s\S]*?15 seconds/i.test(document.querySelector('[data-action="livetv.buffer"]').textContent) && JSON.parse(localStorage.getItem('cleanframe.iptv.v1')).buf === 15));
     const rowOf = async target => { for (let i = 0; i < 14; i++) { const d = await current.evaluate(t => { const all = [...document.querySelectorAll('#appearanceRows [data-action]')].map(e => e.getAttribute('data-action')); return all.indexOf(t) - all.indexOf(ShoreQA.state().focusAction); }, target); if (!d) break; await nav(d > 0 ? 'down' : 'up'); } return current.evaluate(t => { const r = document.querySelector('[data-action="' + t + '"]'), v = r.querySelector('.set-value'), l = r.querySelector('.set-label'); return { focus: ShoreQA.state().focusAction, hint: document.getElementById('appearanceDesc').textContent, chev: !!r.querySelector('.set-chev'), value: v ? v.textContent : '', wraps: v ? v.scrollWidth <= v.clientWidth + 1 : false, under: v && l ? v.getBoundingClientRect().top >= l.getBoundingClientRect().bottom - 2 : false, cut: !!l && l.scrollWidth > l.clientWidth + 1 }; }, target); };
     const buf = await rowOf('livetv.buffer');
     check('A row that changes its value says Change on OK, with no ▸ at its end', buf.focus === 'livetv.buffer' && /^OK\s*Change/.test(buf.hint) && !buf.chev, buf);
     check('…and its long description goes under the name in full, wrapping instead of “…”, without “OK changes it”', buf.under && buf.wraps && !buf.cut && !/OK changes it/.test(buf.value), buf);
     const opens = await rowOf('livetv.open');
-    check('A row that opens something still says Open, with its ▸', opens.focus === 'livetv.open' && /^OK\s*Open/.test(opens.hint) && opens.chev, opens);
+    check('Open Live TV, the page’s head card, says Open on OK (Metro: a card, no ▸)', opens.focus === 'livetv.open' && /^OK\s*Open/.test(opens.hint), opens);
     await current.screenshot({ path: out + 'settings-livetv-rows.png' });
-    check('Settings say how many channels the guide covers', await current.evaluate(() => /5 channels · iptv\.example · Programme guide for 3 channels/.test(document.querySelector('[data-action="livetv.open"]').textContent)), await current.evaluate(() => document.querySelector('[data-action="livetv.open"]').textContent));
+    check('Settings say how many channels the guide covers', await current.evaluate(() => /5 channels[\s\S]*Programme guide for 3 channels/.test(document.querySelector('[data-action="livetv.open"]').textContent)), await current.evaluate(() => document.querySelector('[data-action="livetv.open"]').textContent));
   });
   await run('Live TV: tabs arranged by hand, a logo of one’s choice, and reminders for programmes to come', async () => {
     await page();
@@ -2389,9 +2386,9 @@ try {
     await nav('back');
     await current.waitForFunction(() => ShoreQA.where().view !== 'livetv');
     await group('connections'); await act('conn.livetv');
-    check('Settings name the order too', await current.evaluate(() => /Channel order: A to Z/.test(document.querySelector('[data-action="livetv.sort"]').textContent)));
+    check('Settings name the order too', await current.evaluate(() => /Channel order[\s\S]*?A to Z/i.test(document.querySelector('[data-action="livetv.sort"]').textContent)));
     await act('livetv.sort');
-    check('…and change it', (await saved()).sort === 'list' && await current.evaluate(() => /Channel order: As in the playlist/.test(document.querySelector('[data-action="livetv.sort"]').textContent)));
+    check('…and change it', (await saved()).sort === 'list' && await current.evaluate(() => /Channel order[\s\S]*?As in the playlist/i.test(document.querySelector('[data-action="livetv.sort"]').textContent)));
   });
   await run('Live TV: several channels at once with the remote: picked with OK, hidden together, put in a group together', async () => {
     await page();
@@ -2528,7 +2525,6 @@ try {
       return ['a', 'b', 'c', 'd', 'e'].map(k => !!FrameIPTV.down('http://rule.example/' + k)); });
     check('A mark does not run out: a failed check or play stays until an answer (a play, or for a play failure a check at least 30 minutes later)', same(rule, [true, true, true, false, false]), rule);
     /* 0.80.45: in Metro, Open Live TV is the page's head card: the counts, how many answer, and its button; a long page fades at its foot. */
-    await group('typography'); await act('choice.settingsLook.metro');
     await group('connections'); await act('conn.livetv'); await current.waitForTimeout(300);
     const lp = await current.evaluate(() => { const h = document.querySelector('#appearance .set-hero'); return { focus: (document.querySelector('#appearance .set-row.is-focus') || {}).getAttribute('data-action'), head: h ? h.querySelector('.hero-text b').textContent : '', btn: h ? h.querySelector('.hero-btn').textContent : '', chips: h ? [...h.querySelectorAll('.sd-chip')].map(e => e.textContent) : [], fade: document.querySelector('#appearance .appearance-rows').classList.contains('has-after') }; });
     check('In Metro, Open Live TV is the head card: 30 channels and 1 playlist, how many answer, and its button', lp.focus === 'livetv.open' && lp.head === '30 channels · 1 playlist' && lp.btn === 'Open Live TV' && lp.chips.some(c => /^\d+ answering$/.test(c)), lp);
@@ -2614,9 +2610,9 @@ try {
     await nav('back'); await nav('back'); await nav('back'); await current.waitForTimeout(300);
     /* Off in Settings: nothing is asked. */
     await group('connections'); await act('conn.livetv'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
-    check('Settings → Live TV can turn the check off', /Check the channels: on/.test(await current.evaluate(() => document.querySelector('[data-action="livetv.check"]').textContent)));
+    check('Settings → Live TV can turn the check off', /Check the channels[\s\S]*?on/i.test(await current.evaluate(() => document.querySelector('[data-action="livetv.check"]').textContent)));
     await act('livetv.check');
-    check('…and keeps it', /Check the channels: off/.test(await current.evaluate(() => document.querySelector('[data-action="livetv.check"]').textContent)) && await current.evaluate(() => localStorage.getItem('cleanframe.iptv.nocheck.v1') === '1'));
+    check('…and keeps it', /Check the channels[\s\S]*?off/i.test(await current.evaluate(() => document.querySelector('[data-action="livetv.check"]').textContent)) && await current.evaluate(() => localStorage.getItem('cleanframe.iptv.nocheck.v1') === '1'));
     await current.evaluate(() => { const u = FrameIPTV._up(); Object.keys(u).forEach(k => { delete u[k]; }); });
     asked.length = 0;
     await nav('back'); await nav('back'); await current.waitForTimeout(300);
@@ -3265,7 +3261,7 @@ try {
     check('Fresh install: Modern dock, minimal icons with names, icon controls, centred thin clock with seconds and date, Metro Settings', st.dockStyle === 'modern' && st.iconStyle === 'minimal' && st.apps === 'both' && st.controls === 'icons' && st.clockPos === 'center' && st.clockStyle === 'thin' && st.seconds === 'on' && st.date === 'on' && st.settingsLook === 'metro' && st.topStyle === 'bar', st);
     await page();
     const old = await state();
-    check('Saved preferences keep their own values (an update changes nothing)', old.dockStyle === 'shelf' && old.clockPos === 'corner' && old.settingsLook === 'original', old);
+    check('Saved preferences keep their own values (an update changes nothing), but Settings are Metro (the only look since 0.80.52)', old.dockStyle === 'shelf' && old.clockPos === 'corner' && old.settingsLook === 'metro', old);
   });
   await run('A saved separate-widgets top bar comes back as the Dock bar', async () => {
     await page({ seed: baseline({ topStyle: 'cards', controls: 'icons' }) });
@@ -3741,14 +3737,14 @@ try {
     r = await look();
     check('Leaving Live TV deletes the recording', !r.files.some(f => /\.ts$|\.m3u8$/.test(f)) && (await state()).view !== 'livetv', r.files);
     await group('connections'); await act('conn.livetv'); await current.waitForFunction(() => ShoreQA.state().settingsGroup === 'livetv');
-    check('Settings → Live TV has the timeshift row, with how long it keeps', (await call('actions')).includes('livetv.shift') && /Timeshift to a USB drive: 30 minutes/.test(await current.evaluate(() => document.body.textContent)));
+    check('Settings → Live TV has the timeshift row, with how long it keeps', (await call('actions')).includes('livetv.shift') && /Timeshift to a USB drive[\s\S]*?30 minutes/i.test(await current.evaluate(() => document.body.textContent)));
     const lateRow = await current.evaluate(() => { const r = document.querySelector('[data-action="livetv.reclate"]'); if (!r) return null; const v = r.querySelector('.set-value'), l = r.querySelector('.set-label'); return { chev: !!r.querySelector('.set-chev'), value: v.textContent, fits: v.scrollWidth <= v.clientWidth + 1, under: v.getBoundingClientRect().top >= l.getBoundingClientRect().bottom - 2, lines: Math.round(v.getBoundingClientRect().height / parseFloat(getComputedStyle(v).lineHeight)) }; });
-    check('Recordings go on after the end: no ▸, and the whole description shows under the name, on more lines', !!lateRow && !lateRow.chev && lateRow.fits && lateRow.under && lateRow.lines >= 2 && /what records now too\.$/.test(lateRow.value), lateRow);
+    check('Recordings go on after the end: no ▸, and the whole description shows under the name, wrapping where it needs', !!lateRow && !lateRow.chev && lateRow.fits && lateRow.under && lateRow.lines >= 1 && /what records now too\.$/.test(lateRow.value), lateRow);
     await act('livetv.shift');
-    const okChanges =  /Timeshift to a USB drive: 1 hour/.test(await current.evaluate(() => document.body.textContent)) && await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.shift.v1')).minutes === 60);
+    const okChanges =  /Timeshift to a USB drive[\s\S]*?1 hour/i.test(await current.evaluate(() => document.body.textContent)) && await current.evaluate(() => JSON.parse(localStorage.getItem('cleanframe.shift.v1')).minutes === 60);
     check('OK changes how long it keeps: 30 minutes, 1 hour, 2 hours, Off', okChanges);
     await act('livetv.shift'); await act('livetv.shift');
-    check('… and Off', /Timeshift to a USB drive: Off/.test(await current.evaluate(() => document.body.textContent)));
+    check('… and Off', /Timeshift to a USB drive[\s\S]*?Off/i.test(await current.evaluate(() => document.body.textContent)));
     /* Off: Pause works as before, and ◀ says where to turn timeshift on, over the picture. */
     await nav('back'); await nav('back'); await current.waitForTimeout(400);
     await key(405);
@@ -5098,7 +5094,7 @@ try {
     await nav('ok');
     check('OK opens the list with the applied choice focused', await current.evaluate(() => !!document.querySelector('.set-select-wrap.is-open') && document.querySelector('.select-opt.is-focus').getAttribute('aria-checked') === 'true' && ShoreQA.where().focusCount === 1));
     const over = await current.evaluate(() => { const next = document.querySelector('.set-row[data-action="select.iconStyle"]').getBoundingClientRect(), pop = document.querySelector('.set-select-wrap.is-open .select-pop').getBoundingClientRect(), card = document.querySelector('.set-card').getBoundingClientRect(), scene = document.getElementById('scene').getBoundingClientRect(); return { nextTop: Math.round(next.top), popTop: Math.round(pop.top), popBottom: Math.round(pop.bottom), card: Math.round(card.top), scene: Math.round(scene.top) }; });
-    check('The list opens over the rows below instead of pushing them down', over.nextTop < over.popBottom && over.nextTop > over.popTop - 120, over);
+    check('The list opens in place under its row, and the rows below make room (Metro)', over.popTop < over.nextTop && over.popBottom <= over.nextTop, over);
     check('The preview lines up with the first card', Math.abs(over.card - over.scene) <= 6, over);
     await nav('up', 'back');
     check('Back closes the list without applying', same(await settingsSnapshot(), before) && await current.evaluate(() => !document.querySelector('.set-select-wrap.is-open')) && (await state()).view === 'appearance');
@@ -5348,8 +5344,9 @@ try {
         await current.locator('[data-action="' + firstRadio.action + '"]').dispatchEvent('mouseover');
         check(name + ' pointer hover does not apply a choice', same(await settingsSnapshot(), before));
       }
+      const endedOn = (await state()).settingsGroup, tile = endedOn ? 'settings.group.' + (endedOn === 'focus' ? 'typography' : endedOn) : 'settings.editor'; // ◀ ▶ move along the Metro pivot
       await nav('back');
-      check(name + ' Back cancels the unconfirmed choice', same(await settingsSnapshot(), before) && (await state()).focusAction === 'settings.group.' + (name === 'focus' ? 'typography' : name));
+      check(name + ' Back cancels the unconfirmed choice', same(await settingsSnapshot(), before) && (await state()).focusAction === tile, [tile, (await state()).focusAction]);
     }
     check('Browsing Settings does not launch a native app', (await current.evaluate(() => __tv.calls.length)) === 0);
     await group('background'); await act('background.rotation'); const before = await settingsSnapshot();
@@ -5421,6 +5418,7 @@ try {
       check('Inactive Material ignores pointer focus and application', same(await settingsSnapshot(), before) && (await state()).focusAction === focusBefore);
       await walkEnabledChoices();
       check('Remote navigation skips inactive Material', same(await settingsSnapshot(), before));
+      await group('focus'); // ◀ ▶ move along the Metro pivot, so the walk may end on another page
       const reason = await current.locator('.set-note:visible').allTextContents();
       check('Inactive Material has a visible explanation', reason.some(text => /material/i.test(text) && text.length > 20), reason);
     }
@@ -5464,7 +5462,7 @@ try {
   });
   await run('Settings Back cancels pending assets and late callbacks', async () => {
     await page(); await group('focus'); const before = await settingsSnapshot();
-    const held = [], pattern = '**/*-field-frost.jpg';
+    const held = [], pattern = u => u.pathname.endsWith('-field-frost.jpg'); // the address has ?cf=… after it
     let releaseImages;
     const blocked = new Promise(resolve => { releaseImages = resolve; });
     await current.route(pattern, async route => { held.push(route.request().url()); await blocked; await route.continue(); });
@@ -5498,11 +5496,12 @@ try {
   await run('Settings choice failure and explicit retry', async () => {
     await page(); await group('focus'); const original = await settingsSnapshot();
     current.__expectedFailures.push('-field-frost.jpg');
-    await current.route('**/*-field-frost.jpg', route => route.abort('failed'));
+    const frostFails = u => u.pathname.endsWith('-field-frost.jpg');
+    await current.route(frostFails, route => route.abort('failed'));
     await choice('material', 'frost'); await current.waitForFunction(() => !ShoreQA.state().pending);
     check('Failed image keeps the applied radio and Home', same(await settingsSnapshot(), original) && (await radios()).some(r => r.action === 'choice.material.soft' && r.checked === 'true'));
     check('Failed explicit choice exposes Retry', (await call('actions')).includes('settings.retry'));
-    await current.unroute('**/*-field-frost.jpg'); await act('settings.retry'); await ready();
+    await current.unroute(frostFails); await act('settings.retry'); await ready();
     check('Retry applies the same failed choice', (await state()).look.material === 'frost' && (await state()).shown.material === 'frost' && (await state()).writes === original.writes + 1);
     await group('background'); const before = await settingsSnapshot();
     await current.evaluate(() => { __failWrites = true; }); await choice('bg', 'dark');
@@ -5550,11 +5549,12 @@ try {
     check('Wallpaper Back returns to its Background row', (await state()).settingsGroup === 'background' && (await state()).focusAction === 'background.wallpaper');
     await scene('home'); const target = walls.find(w => w.id !== original && w.id !== walls[1].id).id;
     current.__expectedFailures.push('/' + target + '-');
-    await current.route('**/*' + target + '-*.jpg', route => route.abort('failed'));
+    const failing = u => new RegExp('/' + target + '-[^/]*\\.jpg$').test(u.pathname);
+    await current.route(failing, route => route.abort('failed'));
     const before = await stored(); await call('look', { wall: target });
     await current.waitForFunction(() => !ShoreQA.state().pending, null, { timeout: 15000 });
     check('Failed load keeps saved and displayed photo', same(await stored(), before) && (await state()).shown.wall === original);
-    await current.unroute('**/*' + target + '-*.jpg'); await look({ wall: target });
+    await current.unroute(failing); await look({ wall: target });
     check('Material can recover after failure', (await state()).shown.wall === target);
   });
   await run('Wallpaper child keeps the Settings frame at both sizes', async () => {
@@ -5566,13 +5566,13 @@ try {
       await group('background'); const frame = await previewFrame(), before = await wallpaperSaved();
       await act('background.wallpaper');
       await current.waitForFunction(() => ShoreQA.state().view === 'wallpaper');
-      const names = await current.locator('.wallpaper-choice .setting-name').allTextContents();
+      const names = await current.locator('.wall-card .cc-name').allTextContents();
       check(layout + ' Wallpaper shows all fifteen named choices at ' + width, same(names, walls.map(w => w.name)), names);
       check('Wallpaper entry keeps the existing Home frame ' + layout + '/' + width, same(await previewFrame(), frame));
       const first = await wallpaperListGeometry();
-      check('Wallpaper list shows about six rows with contained labels ' + layout + '/' + width, first.fullyVisible.length >= 5 && first.fullyVisible.length <= 6 && first.partlyVisible.length <= 7 && first.clippedParts.length === 0 && first.fullyVisible.includes(first.focus) && (await call('where')).focusCount === 1, first);
+      check('Wallpaper cards: about four whole in the row, with contained labels ' + layout + '/' + width, first.fullyVisible.length >= 4 && first.fullyVisible.length <= 6 && first.partlyVisible.length <= 7 && first.clippedParts.length === 0 && first.fullyVisible.includes(first.focus) && (await call('where')).focusCount === 1, first);
       await nav('down', 'down'); await wallpaperSettled(walls[2].id);
-      check('Browsing preserves saved photo and Settings backdrop ' + layout + '/' + width, same(await wallpaperSaved(), before));
+      check('Browsing preserves the saved photo ' + layout + '/' + width, same(savedOnly(await wallpaperSaved()), savedOnly(before)));
       check('Browsing stays in the same right Home frame ' + layout + '/' + width, same(await previewFrame(), frame));
       check('Applied tick stays separate from preview focus ' + layout + '/' + width, same(await wallpaperApplied(), ['wallpaper.choose.' + before.committed.wall]) && (await state()).focusAction === 'wallpaper.choose.' + walls[2].id && (await state()).shown.wall === walls[2].id && (await call('where')).focusCount === 1);
       await current.screenshot({ path: out + 'wallpaper-' + layout + '-' + width + '.jpg', quality: 90 });
@@ -5584,7 +5584,7 @@ try {
     await page(); await wallpaper(); const before = await wallpaperSaved();
     check('Applied wallpaper omits the redundant Apply hint', !/apply.*photo/i.test(await current.locator('#appearanceDesc').innerText()));
     await nav('down'); await wallpaperSettled(walls[1].id);
-    check('A browsed photo is not saved by focus', same(await wallpaperSaved(), before));
+    check('A browsed photo is not saved by focus', same(savedOnly(await wallpaperSaved()), savedOnly(before)));
     check('Unsaved preview explains the OK action', /apply.*photo/i.test(await current.locator('#appearanceDesc').innerText()));
     await nav('ok'); await ready();
     const applied = await wallpaperSaved();
@@ -5592,13 +5592,13 @@ try {
     check('Successful apply clears its redundant Apply hint', !/apply.*photo/i.test(await current.locator('#appearanceDesc').innerText()));
     check('Applied photo updates the committed Settings backdrop', applied.backdrop.src.includes('/' + walls[1].id + '-panel.jpg'));
     await nav('ok'); await current.keyboard.down('Enter'); await current.keyboard.down('Enter'); await current.keyboard.up('Enter');
-    check('Repeated OK on the applied photo is a no-op', same(await wallpaperSaved(), applied));
+    check('Repeated OK on the applied photo is a no-op', same(savedOnly(await wallpaperSaved()), savedOnly(applied)));
     await nav('down'); await wallpaperSettled(walls[2].id); await nav('back'); await ready();
-    check('Back after apply restores the latest applied photo', (await state()).shown.wall === walls[1].id && same(await wallpaperSaved(), applied) && (await state()).focusAction === 'background.wallpaper');
+    check('Back after apply restores the latest applied photo', (await state()).shown.wall === walls[1].id && same(savedOnly(await wallpaperSaved()), savedOnly(applied)) && (await state()).focusAction === 'background.wallpaper');
     await act('background.wallpaper');
     check('Reopening starts at the applied photo', (await state()).focusAction === 'wallpaper.choose.' + walls[1].id && (await state()).wallpaperPicker.candidate === walls[1].id);
     await current.locator('[data-action="wallpaper.choose.' + walls[3].id + '"]').hover();
-    check('Pointer hover does not apply or preview another photo', same(await wallpaperSaved(), applied) && (await state()).shown.wall === walls[1].id);
+    check('Pointer hover does not apply or preview another photo', same(savedOnly(await wallpaperSaved()), savedOnly(applied)) && (await state()).shown.wall === walls[1].id);
     await current.locator('[data-action="wallpaper.choose.' + walls[3].id + '"]').click(); await ready();
     check('A pointer row click applies that photo once', (await state()).committed.wall === walls[3].id && (await state()).writes === applied.writes + 1 && (await state()).view === 'wallpaper');
     await act('wallpaper.back'); await ready();
@@ -5615,9 +5615,9 @@ try {
     const end = await wallpaperListGeometry();
     check('Last wallpaper scrolls fully into view', end.fullyVisible.includes('wallpaper.choose.' + walls.at(-1).id) && end.top > 0 && end.clippedParts.length === 0, end);
     await nav('down', 'down');
-    check('Down at the catalogue end does not wrap', (await state()).focusAction === 'wallpaper.choose.' + walls.at(-1).id && same(await wallpaperSaved(), before));
-    await nav('left'); check('Left from a scrolled row reaches Back', (await state()).focusAction === 'wallpaper.back');
-    await nav('right'); check('Right from Back restores the scrolled candidate', (await state()).focusAction === 'wallpaper.choose.' + walls.at(-1).id);
+    check('Down at the catalogue end does not wrap', (await state()).focusAction === 'wallpaper.choose.' + walls.at(-1).id && same(savedOnly(await wallpaperSaved()), savedOnly(before)));
+    await nav('left'); check('Left browses back along the row of cards (Metro)', (await state()).focusAction === 'wallpaper.choose.' + walls.at(-2).id);
+    await nav('right'); check('Right returns to the last card', (await state()).focusAction === 'wallpaper.choose.' + walls.at(-1).id);
     const top = (await state()).wallpaperPicker.top;
     await nav(...Array(walls.length - 1 - top).fill('up')); await wallpaperSettled(walls[top].id);
     await nav('up'); await wallpaperSettled(walls[top - 1].id);
@@ -5626,7 +5626,7 @@ try {
     const start = await wallpaperListGeometry();
     check('Returning to the first wallpaper resets scrolling', start.top === 0 && start.fullyVisible.includes('wallpaper.choose.' + walls[0].id), start);
     await nav('up', 'up');
-    check('Repeated Up stops at Back with no preference writes', (await state()).focusAction === 'wallpaper.back' && same(await wallpaperSaved(), before));
+    check('Repeated Up stops at Back with no preference writes', (await state()).focusAction === 'wallpaper.back' && same(savedOnly(await wallpaperSaved()), savedOnly(before)));
   });
   await run('Wallpaper rapid browsing debounces work and OK is never lost', async () => {
     await page(); await wallpaper(); const before = await wallpaperSaved();
@@ -5637,28 +5637,28 @@ try {
     check('Rapid browsing updates row focus before loading the preview', immediate.action === 'wallpaper.choose.' + walls[3].id && immediate.shown === walls[0].id, immediate);
     await wallpaperSettled(walls[3].id);
     const resources = await current.evaluate(() => performance.getEntriesByType('resource').map(r => ({ name: r.name, start: r.startTime })));
-    const latest = resources.find(r => r.name.endsWith('/wallpapers/' + walls[3].id + '.jpg'));
+    const latest = resources.find(r => new URL(r.name).pathname.endsWith('/wallpapers/' + walls[3].id + '.jpg'));
     check('Preview work waits for focus to settle', latest && latest.start - immediate.at >= 100, { delay: latest && latest.start - immediate.at });
     check('Fast skipped rows do not load their full wallpaper bundles', !resources.some(r => [walls[1].id, walls[2].id].some(id => r.name.endsWith('/wallpapers/' + id + '.jpg') || r.name.includes('/materials/' + id + '-'))));
-    check('Debounced preview never saves from focus', same(await wallpaperSaved(), before));
+    check('Debounced preview never saves from focus', same(savedOnly(await wallpaperSaved()), savedOnly(before)));
     await nav('down', 'ok');
     await current.waitForFunction(id => ShoreQA.state().committed.wall === id && !ShoreQA.state().pending, walls[4].id);
     check('OK during focus debounce applies the current candidate once', (await state()).writes === before.writes + 1 && (await state()).shown.wall === walls[4].id && (await state()).view === 'wallpaper');
   });
   await run('Wallpaper newer previews cancel older queued applies', async () => {
     await page(); await wallpaper(); const before = await wallpaperSaved();
-    const first = walls[1].id, latest = walls[2].id, pattern = '**/wallpapers/' + first + '.jpg', held = [];
+    const first = walls[1].id, latest = walls[2].id, pattern = u => u.pathname.endsWith('/wallpapers/' + first + '.jpg'), held = [];
     let release;
     const blocked = new Promise(resolve => { release = resolve; });
     await current.route(pattern, async route => { held.push(route.request().url()); await blocked; await route.continue(); });
     try {
       await nav('down'); await current.waitForFunction(id => ShoreQA.state().pending && ShoreQA.state().pending.target.wall === id, first);
-      await nav('ok'); check('OK while loading records one explicit apply request', !!(await state()).wallpaperPicker.applyPending && same(await wallpaperSaved(), before));
+      await nav('ok'); check('OK while loading records one explicit apply request', !!(await state()).wallpaperPicker.applyPending && same(savedOnly(await wallpaperSaved()), savedOnly(before)));
       await nav('down'); await wallpaperSettled(latest);
-      check('Browsing away cancels the queued apply', !(await state()).wallpaperPicker.applyPending && same(await wallpaperSaved(), before));
+      check('Browsing away cancels the queued apply', !(await state()).wallpaperPicker.applyPending && same(savedOnly(await wallpaperSaved()), savedOnly(before)));
       check('Latest preview installs a matching photo and material bundle', Object.values(await wallpaperBundle()).every(src => src.includes('/' + latest)), await wallpaperBundle());
       release(); await current.waitForLoadState('networkidle');
-      check('Older completion cannot overwrite or apply the latest preview', held.length > 0 && (await state()).shown.wall === latest && Object.values(await wallpaperBundle()).every(src => src.includes('/' + latest)) && same(await wallpaperSaved(), before));
+      check('Older completion cannot overwrite or apply the latest preview', held.length > 0 && (await state()).shown.wall === latest && Object.values(await wallpaperBundle()).every(src => src.includes('/' + latest)) && same(savedOnly(await wallpaperSaved()), savedOnly(before)));
       await nav('back'); await ready();
       check('Back restores the complete committed bundle after rapid browsing', Object.values(await wallpaperBundle()).every(src => src.includes('/' + before.committed.wall)));
     } finally { release(); await current.unroute(pattern); }
@@ -5669,7 +5669,7 @@ try {
     const applied = await wallpaperSaved();
     for (const [index, back] of [[2, 'remote'], [3, 'pointer']]) {
       if ((await state()).view !== 'wallpaper') await act('background.wallpaper');
-      const target = walls[index].id, pattern = '**/wallpapers/' + target + '.jpg', held = [];
+      const target = walls[index].id, pattern = u => u.pathname.endsWith('/wallpapers/' + target + '.jpg'), held = [];
       let release;
       const blocked = new Promise(resolve => { release = resolve; });
       await current.route(pattern, async route => { held.push(route.request().url()); await blocked; await route.continue(); });
@@ -5678,34 +5678,34 @@ try {
         await current.waitForFunction(() => !!ShoreQA.state().pending && !!ShoreQA.state().wallpaperPicker.applyPending);
         if (back === 'remote') await nav('back'); else await current.locator('[data-action="wallpaper.back"]').click();
         await ready();
-        check(back + ' Back cancels pending apply and returns to Wallpaper row', (await state()).focusAction === 'background.wallpaper' && (await state()).shown.wall === applied.committed.wall && same(await wallpaperSaved(), applied));
+        check(back + ' Back cancels pending apply and returns to Wallpaper row', (await state()).focusAction === 'background.wallpaper' && (await state()).shown.wall === applied.committed.wall && same(savedOnly(await wallpaperSaved()), savedOnly(applied)));
         release(); await current.waitForLoadState('networkidle');
-        check(back + ' Back ignores late completion and keeps latest applied photo', held.length > 0 && (await state()).shown.wall === applied.committed.wall && same(await wallpaperSaved(), applied));
+        check(back + ' Back ignores late completion and keeps latest applied photo', held.length > 0 && (await state()).shown.wall === applied.committed.wall && same(savedOnly(await wallpaperSaved()), savedOnly(applied)));
       } finally { release(); await current.unroute(pattern); }
     }
   });
   await run('Wallpaper preview failure restores committed photo and retries preview only', async () => {
     await page(); await wallpaper(); const before = await wallpaperSaved();
     await nav('down'); await wallpaperSettled(walls[1].id);
-    const target = walls[2].id, pattern = '**/wallpapers/' + target + '.jpg';
+    const target = walls[2].id, pattern = u => u.pathname.endsWith('/wallpapers/' + target + '.jpg');
     current.__expectedFailures.push('/wallpapers/' + target + '.jpg');
     await current.route(pattern, route => route.abort('failed'));
     await nav('down'); await current.waitForFunction(() => ShoreQA.actions().includes('wallpaper.retry'));
-    check('Failed browse restores the committed frame rather than another unsaved preview', (await state()).shown.wall === before.committed.wall && same(await wallpaperSaved(), before) && same(await wallpaperApplied(), ['wallpaper.choose.' + before.committed.wall]));
+    check('Failed browse restores the committed frame rather than another unsaved preview', (await state()).shown.wall === before.committed.wall && same(savedOnly(await wallpaperSaved()), savedOnly(before)) && same(await wallpaperApplied(), ['wallpaper.choose.' + before.committed.wall]));
     check('Failed candidate remains identified for retry', (await state()).wallpaperPicker.candidate === target && /couldn.t|failed|try again/i.test(await current.locator('#appearance').innerText()));
     await current.unroute(pattern); await act('wallpaper.retry'); await wallpaperSettled(target);
-    check('Retrying a failed browse does not authorise a save', same(await wallpaperSaved(), before) && !(await state()).wallpaperPicker.applyPending);
+    check('Retrying a failed browse does not authorise a save', same(savedOnly(await wallpaperSaved()), savedOnly(before)) && !(await state()).wallpaperPicker.applyPending);
     check('Successful preview Retry returns focus to its candidate', (await state()).focusAction === 'wallpaper.choose.' + target);
     await nav('ok'); await ready();
     check('Explicit OK can apply the recovered preview', (await state()).committed.wall === target && (await state()).writes === before.writes + 1);
   });
   await run('Wallpaper explicit apply and storage failures preserve applied state', async () => {
     await page(); await wallpaper(); const before = await wallpaperSaved();
-    const target = walls[2].id, pattern = '**/wallpapers/' + target + '.jpg';
+    const target = walls[2].id, pattern = u => u.pathname.endsWith('/wallpapers/' + target + '.jpg');
     current.__expectedFailures.push('/wallpapers/' + target + '.jpg');
     await current.route(pattern, route => route.abort('failed'));
     await act('wallpaper.choose.' + target); await current.waitForFunction(() => ShoreQA.actions().includes('wallpaper.retry'));
-    check('Failed explicit apply changes no committed photo, tick or storage', same(await wallpaperSaved(), before) && same(await wallpaperApplied(), ['wallpaper.choose.' + before.committed.wall]));
+    check('Failed explicit apply changes no committed photo, tick or storage', same(savedOnly(await wallpaperSaved()), savedOnly(before)) && same(await wallpaperApplied(), ['wallpaper.choose.' + before.committed.wall]));
     await current.unroute(pattern); await act('wallpaper.retry'); await ready();
     check('Retry preserves explicit apply intent and stays in the picker', (await state()).committed.wall === target && (await state()).writes === before.writes + 1 && (await state()).view === 'wallpaper');
     const applied = await wallpaperSaved(), requests = [];
@@ -5727,18 +5727,19 @@ try {
     await current.route(pattern, route => route.abort('failed'));
     await wallpaper();
     await current.waitForFunction(id => {
-      const slot = document.querySelector('[data-action="wallpaper.choose.' + id + '"] .wallpaper-thumb');
+      const slot = document.querySelector('[data-action="wallpaper.choose.' + id + '"] .cc-mini');
       return slot && slot.classList.contains('is-missing');
     }, target.id);
     await nav(...Array(5).fill('down')); await wallpaperSettled(target.id);
     const fallback = await current.evaluate(id => {
-      const row = document.querySelector('[data-action="wallpaper.choose.' + id + '"]'), slot = row.querySelector('.wallpaper-thumb'), img = slot.querySelector('img');
+      const row = document.querySelector('[data-action="wallpaper.choose.' + id + '"]'), slot = row.querySelector('.cc-mini'), img = slot.querySelector('img');
       const r = row.getBoundingClientRect(), b = slot.getBoundingClientRect();
-      return { name: row.textContent, slotVisible: getComputedStyle(slot).display !== 'none' && b.width > 0 && b.height > 0,
+      const other = document.querySelector('.wall-card:not([data-action$=".' + id + '"]) .cc-mini').getBoundingClientRect();
+      return { name: row.textContent, otherRatio: other.width / other.height, slotVisible: getComputedStyle(slot).display !== 'none' && b.width > 0 && b.height > 0,
         ratio: b.width / b.height, inside: b.left >= r.left && b.right <= r.right && b.top >= r.top && b.bottom <= r.bottom,
         imageHidden: !img || getComputedStyle(img).display === 'none' || getComputedStyle(img).visibility === 'hidden' };
     }, target.id);
-    check('Broken thumbnail keeps its named 16:9 slot without a broken image glyph', fallback.name.includes(target.name) && fallback.slotVisible && fallback.inside && Math.abs(fallback.ratio - 16 / 9) < 0.05 && fallback.imageHidden, fallback);
+    check('Broken thumbnail keeps its named slot, the size of the others, without a broken image glyph', fallback.name.includes(target.name) && fallback.slotVisible && fallback.inside && Math.abs(fallback.ratio - fallback.otherRatio) < 0.02 && fallback.imageHidden, fallback);
     await nav('ok'); await ready();
     check('A missing thumbnail does not prevent applying its full photo', (await state()).committed.wall === target.id && Object.values(await wallpaperBundle()).every(src => src.includes('/' + target.id)));
   });

@@ -4,7 +4,7 @@
 
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
-  var APP_VERSION = '0.80.51';
+  var APP_VERSION = '0.80.52';
   var CAP = 9, SCRIM_Y = 560, DOCK_BOTTOM = 1032; // the Dock sits 48 px above the bottom edge; names and actions go above it
   var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 200, th: 156, pitch: 206 } }; // icons-only tiles leave room under the icon for the focused app's name
   var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
@@ -36,7 +36,7 @@
   }
   window.FrameText = T;
   /* Saved preferences outside the appearance bundle: they apply at once and load nothing. */
-  var PREF_VALUES = { lang: ['en', 'hu'], clock: ['24', '12'], date: ['off', 'on'], clockPos: ['corner', 'center', 'large'], weather: ['off', 'now', 'day'], spotifyShow: ['on', 'off'], kifliShow: ['on', 'off'], bkkShow: ['on', 'off'], keyHints: ['auto', 'pressed', 'always', 'off'], switchStyle: ['both', 'icons', 'text'], clockStyle: ['classic', 'thin', 'led', 'flip'], seconds: ['off', 'on'], layoutView: ['dock', 'tiles', 'modern'], holidays: ['off', 'on'], namedays: ['off', 'on'], calShow: ['on', 'off'], topStyle: ['bar'], settingsLook: ['original', 'metro'], homeLayout: ['default', 'custom'], bkkView: ['full', 'compact'] };
+  var PREF_VALUES = { lang: ['en', 'hu'], clock: ['24', '12'], date: ['off', 'on'], clockPos: ['corner', 'center', 'large'], weather: ['off', 'now', 'day'], spotifyShow: ['on', 'off'], kifliShow: ['on', 'off'], bkkShow: ['on', 'off'], keyHints: ['auto', 'pressed', 'always', 'off'], switchStyle: ['both', 'icons', 'text'], clockStyle: ['classic', 'thin', 'led', 'flip'], seconds: ['off', 'on'], layoutView: ['dock', 'tiles', 'modern'], holidays: ['off', 'on'], namedays: ['off', 'on'], calShow: ['on', 'off'], topStyle: ['bar'], settingsLook: ['metro'], homeLayout: ['default', 'custom'], bkkView: ['full', 'compact'] };
   var PREF_NAMES = { default: 'Default', custom: 'Custom', full: 'Full', compact: 'Compact', en: 'English', hu: 'Magyar', '24': '24-hour', '12': '12-hour', corner: 'Corner', center: 'Centre', large: 'Large', off: 'Off', on: 'On', now: 'Basic', day: 'Full', both: 'Both', icons: 'Icons', text: 'Text', classic: 'Classic', thin: 'Thin', led: 'LED', flip: 'Flip', list: 'List', dock: 'Dock', tiles: 'Tiles', modern: 'Modern dock', cards: 'Separate widgets', bar: 'Dock', original: 'Original', metro: 'Metro' };
   WALLS.forEach(function (w) { w.ut = w.ut || { tr: 'light', br: 'light' }; w.frostVeil = w.frostVeil || .12; });
   var MODES = [
@@ -587,7 +587,7 @@
       alexaReadings: cleanReadings(s), alexaSwitches: cleanSwitches(s), alexaGroups: cleanGroups(s.alexaGroups), alexaKeys: cleanKeys(s.alexaKeys), alexaIcons: cleanIcons(s.alexaIcons), alexaNames: cleanNames(s.alexaNames),
       spotifyShow: pick(s.spotifyShow, PREF_VALUES.spotifyShow, 'on'), kifliShow: pick(s.kifliShow, PREF_VALUES.kifliShow, 'on'), bkkShow: pick(s.bkkShow, PREF_VALUES.bkkShow, 'on'), keyHints: pick(s.keyHints === 'on' || s.keyHints === 'top' ? 'auto' : s.keyHints, PREF_VALUES.keyHints, 'auto'), switchStyle: pick(s.switchStyle, PREF_VALUES.switchStyle, 'both'),
       clockStyle: pick(s.clockStyle, PREF_VALUES.clockStyle, 'classic'), seconds: pick(s.seconds, PREF_VALUES.seconds, 'off'), dockStyle: s.dockStyle === 'tiles' || s.dockStyle === 'modern' ? s.dockStyle : 'shelf',
-      holidays: pick(s.holidays, PREF_VALUES.holidays, 'off'), namedays: pick(s.namedays, PREF_VALUES.namedays, 'off'), calShow: pick(s.calShow, PREF_VALUES.calShow, 'on'), topStyle: 'bar', settingsLook: pick(s.settingsLook, PREF_VALUES.settingsLook, 'original'),
+      holidays: pick(s.holidays, PREF_VALUES.holidays, 'off'), namedays: pick(s.namedays, PREF_VALUES.namedays, 'off'), calShow: pick(s.calShow, PREF_VALUES.calShow, 'on'), topStyle: 'bar', settingsLook: 'metro',
       homeLayout: pick(s.homeLayout, PREF_VALUES.homeLayout, 'default'), homeWidths: cleanWidths(s.homeWidths), bkkView: pick(s.bkkView, PREF_VALUES.bkkView, 'full'), homeCells: cleanCells(s.homeCells)
     };
   }
@@ -1204,7 +1204,8 @@
   var METRO_TILES = { background: [0, 0, 2, 2], layout: [0, 2, 1, 1], typography: [1, 2, 1, 1], editor: [0, 0, 2, 1], wifiqr: [0, 1, 2, 1], region: [0, 2, 2, 1],
     lang: [0, 0, 1, 1], system: [1, 0, 1, 1], connections: [0, 1, 2, 2] };
   var METRO_TINT = { layout: '157,184,232', typography: '231,179,200', editor: '159,208,207', wifiqr: '232,184,150', region: '196,178,230', lang: '169,211,184', system: '227,163,160', connections: '170,188,214' };
-  function metroOn() { return S.c.settingsLook === 'metro'; }
+  /* Settings have only the Metro look since 0.80.52; the Original look and its choice in Style are gone. */
+  function metroOn() { return true; }
   function metroRects() {
     var out = {};
     settingsGroups().forEach(function (g, gi) { g.ids.forEach(function (id) { var m = METRO_TILES[id] || [0, 0, 1, 1]; out[id] = { x: gi * 3 + m[0], y: m[1], w: m[2], h: m[3] }; }); });
@@ -1349,8 +1350,7 @@
         reason: inactive ? T('Materials are available with a Photo background.') : '' }
     ]; }
     if (t.group === 'typography' || t.group === 'focus') return [{ id: 'clockStyle', title: T('Clock style'), horizontal: true, items: options('clockStyle', PREF_VALUES.clockStyle) },
-      { id: 'font', title: T('Font'), items: options('font', LOOK_VALUES.font) }].concat(focusSections())
-      .concat([{ id: 'settingsLook', title: T('Settings look'), horizontal: true, items: options('settingsLook', PREF_VALUES.settingsLook) }]);
+      { id: 'font', title: T('Font'), items: options('font', LOOK_VALUES.font) }].concat(focusSections());
     if (t.group === 'rotation') return [{ id: 'mode', title: '', items: options('mode', MODES.map(function (m) { return m.id; }), flat),
       reason: flat ? T('Choose Photo in Background to use rotation.') : T('Timed changes pause while Settings or another panel is open.') }];
     if (t.group === 'region') return [
@@ -7417,6 +7417,14 @@
   }
   /* Metro (0.80.43): the wallpapers are a row of cards under the Home preview, like the other choices; the
      Background page stays on the left. ◀ ▶ (or ▲ ▼) browse, OK applies, Back returns. */
+  /* A wallpaper card whose small picture does not load keeps its place and name, with a plain tile instead. */
+  var thumbMissing = {};
+  if (appearanceChoices) appearanceChoices.addEventListener('error', function (ev) {
+    var img = ev.target, id = img && img.getAttribute && img.getAttribute('data-wall');
+    if (!id || img.className !== 'cm-photo') return;
+    thumbMissing[id] = true; if (img.parentNode) img.parentNode.className = 'cc-mini is-missing';
+    if (img.parentNode) img.parentNode.removeChild(img);
+  }, true);
   function renderWallpaperMetro(t) {
     var shown = wall(S.wallShown) || wall(S.c.wall), candidate = WALLS[t.i], note, status, hint, page = { id: 'appearance', group: 'background', f: { action: 'background.wallpaper' } };
     appearanceEl.className = 'appearance settings-v2 detail-wallpaper is-metro';
@@ -7428,7 +7436,7 @@
     setHTML(appearanceChoices, '<div class="choice-cards wall-cards" role="radiogroup" aria-label="' + esc(T('Wallpaper')) + '">' + WALLS.map(function (w, i) {
       var applied = w.id === S.c.wall, near = Math.abs(i - t.i) <= 7;
       return '<button type="button" tabindex="-1" class="choice-card wall-card' + (t.f.zone === 'photo' && i === t.i ? ' is-focus' : '') + (applied ? ' is-applied' : '') + '" role="radio" aria-checked="' + applied + '" aria-busy="' + (t.previewDue === w.id || S.wallPending === w.id) + '"'
-        + ' data-z="wall-choice" data-i="' + i + '" data-action="wallpaper.choose.' + w.id + '"><span class="cc-mini">' + (near ? '<img class="cm-photo" src="' + esc(wallAsset(w.id, 'thumb')) + '" alt="">' : '') + '</span><span class="cc-name">' + esc(T(w.name)) + '</span>'
+        + ' data-z="wall-choice" data-i="' + i + '" data-action="wallpaper.choose.' + w.id + '"><span class="cc-mini' + (thumbMissing[w.id] ? ' is-missing' : '') + '">' + (near && !thumbMissing[w.id] ? '<img class="cm-photo" data-wall="' + esc(w.id) + '" src="' + esc(wallAsset(w.id, 'thumb')) + '" alt="">' : '') + '</span><span class="cc-name">' + esc(T(w.name)) + '</span>'
         + (applied ? '<span class="cc-now">' + icon('check') + esc(T('Current')) + '</span>' : '') + '</button>';
     }).join('') + '</div>');
     placeCardRow('choice-area is-under');
@@ -8231,6 +8239,9 @@
     if (action === 'appearance.bg' && top().id === 'appearance' && top().group === 'background') action = 'background.wallpaper';
     if (action === 'settings.appearance' && top().id === 'settings') action = 'settings.group.background';
     for (i = 0; i < els.length; i++) if ((renderedAction(els[i]) || els[i].getAttribute('data-drop')) && els[i].getAttribute('data-action') === action) { pointAt(els[i]); return true; }
+    /* An On/Off choice is one switch row in Metro (select.<axis>): choosing a value flips it if it differs. */
+    var m = /^choice\.([A-Za-z]+)\.(on|off)$/.exec(action);
+    if (m) for (i = 0; i < els.length; i++) if (els[i].getAttribute('data-action') === 'select.' + m[1] && renderedAction(els[i])) { if (S.c[m[1]] !== m[2]) pointAt(els[i]); return true; }
     return false;
   }
   function pointAt(el) {
